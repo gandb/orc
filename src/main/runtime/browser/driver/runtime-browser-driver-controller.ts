@@ -2,11 +2,7 @@ import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runti
 
 type RuntimeBrowserDriverControllerDeps = {
   notifyChanged: (browserPageId: string, next: RuntimeTerminalDriverState) => void
-  /** The page's screencasts: their viewers hear who drives it, and a reclaim ends the phone's. */
-  screencasts: {
-    publishBrowserDriver: (browserPageId: string, driver: RuntimeTerminalDriverState) => void
-    cancelScreencast: (browserPageId: string) => void
-  }
+  cancelScreencast: (browserPageId: string) => void
 }
 
 export class RuntimeBrowserDriverController {
@@ -38,12 +34,11 @@ export class RuntimeBrowserDriverController {
       this.drivers.set(browserPageId, next)
     }
     this.deps.notifyChanged(browserPageId, next)
-    this.deps.screencasts.publishBrowserDriver(browserPageId, next)
   }
 
   reclaimForDesktop(browserPageId: string): boolean {
     this.set(browserPageId, { kind: 'desktop' })
-    this.deps.screencasts.cancelScreencast(browserPageId)
+    this.deps.cancelScreencast(browserPageId)
     return true
   }
 }

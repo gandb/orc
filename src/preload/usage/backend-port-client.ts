@@ -6,8 +6,7 @@ import {
   BACKEND_PORT_REQUEST,
   type BackendConnectionPurpose,
   type BackendConnectionStatus,
-  type BackendConnectionListener,
-  type BackendPortDelivery
+  type BackendConnectionListener
 } from '../../shared/backend/backend-service-contract'
 
 let connection: BackendPortRpc | undefined
@@ -45,18 +44,12 @@ function publishConnection(next: boolean): void {
   }
 }
 
-ipcRenderer.on(BACKEND_PORT_DELIVERY, (event, data: Partial<BackendPortDelivery>) => {
+ipcRenderer.on(BACKEND_PORT_DELIVERY, (event, data: { token?: string }) => {
   const [port, ...surplus] = event.ports
   for (const extra of surplus) {
     extra.close()
   }
-  const incarnation = data?.incarnation
-  if (
-    !port ||
-    !pendingPort ||
-    pendingPort.token !== data?.token ||
-    typeof incarnation !== 'string'
-  ) {
+  if (!port || !pendingPort || pendingPort.token !== data?.token) {
     port?.close()
     return
   }
@@ -87,8 +80,7 @@ ipcRenderer.on(BACKEND_PORT_DELIVERY, (event, data: Partial<BackendPortDelivery>
       if (connection === client) {
         publishConnection(false)
       }
-    },
-    incarnation
+    }
   )
   connection = client
   const attempt = pendingPort

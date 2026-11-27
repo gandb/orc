@@ -11,17 +11,8 @@ import { CrewChanges } from '../../orchestration/crew/crew-changes'
 import { OrcaRuntimeWithWebhookOperations } from './webhook-operations'
 import { subscribeWorkerApprovals } from '../../orchestration/crew/worker-approval-stream'
 import { readCrewApprovals } from '../../orchestration/crew/crew-query'
-import {
-  formatOrcaSessionAddress,
-  isOrcaSessionId,
-  parseOrcaSessionAddress
-} from '../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '../../../../shared/agent-session/identity/orca-session-address'
 import type { OrchestrationWorkerApprovalsFrame } from '../../../../shared/orchestration/orchestration-crew'
-import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  workerDockSourceOfSession,
-  workerDockSourceSessions
-} from '../../orchestration/dock/worker-dock-source'
 
 export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebhookOperations {
   abstract readonly agentTransitions: Pick<AgentTransitionDetector, 'subscribe'>
@@ -36,39 +27,12 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
 
   protected bindCrewChanges(db: OrchestrationDb): void {
     this.unwatchCrewDb?.()
-    let queued = false
-    const publishSources = () => {
-      if (queued || !db.workerDockSources.hasChanges) {
-        return
-      }
-      queued = true
-      queueMicrotask(() => {
-        queued = false
-        if (db.db.isTransaction) {
-          return
-        }
-        const host = getStructuredAgentSessionHost()
-        for (const source of db.workerDockSources.changedSources()) {
-          // A cleared chat shows a later session of the source's lineage.
-          for (const sessionId of workerDockSourceSessions(source)) {
-            host?.publishBackgroundTasks(sessionId)
-          }
-        }
-      })
-    }
-    const unwatchSources = db.workerDockSources.watch(publishSources)
-    const unwatchDb = db.crewChanges.subscribe((facets) => {
-      publishSources()
+    this.unwatchCrewDb = db.crewChanges.subscribe((facets) => {
       this.orchestrationDbChanges.notify(facets)
       this.crewChanges.notify(facets)
     })
-    this.unwatchCrewDb = () => {
-      unwatchSources()
-      unwatchDb()
-    }
     this.orchestrationDbChanges.notify()
     this.crewChanges.notify()
-    publishSources()
   }
 
   private readonly crewReadModel = new CrewReadModel(
@@ -76,22 +40,19 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
       readCrewRuntimeInputs(
         this.crewRuntimeReaders(),
         this._orchestrationDb,
-        // Read only while no database is bound: a status wake must not stat the disk.
-        !this._orchestrationDb && existsSync(this.orchestrationDbPath()),
+        existsSync(this.orchestrationDbPath()),
         getPublishedHostDescriptor(this.runtimeId)?.installationId ?? this.runtimeId,
         previous
       ),
-    (wake, relevance, idle) =>
+    (wake) =>
       watchCrewRuntimeSources(
         {
           store: this.store,
-          watchChanges: this.crewChanges.subscribeWithIdle,
+          watchChanges: this.crewChanges.subscribe,
           watchTransitions: (listener) => this.agentTransitions.subscribe(listener),
           watchClient: (listener) => this.onClientEvent(listener)
         },
-        wake,
-        relevance,
-        idle
+        wake
       )
   )
 
@@ -99,25 +60,21 @@ export abstract class OrcaRuntimeWithCrewOperations extends OrcaRuntimeWithWebho
     return this.crewReadModel.read(party)
   }
 
-  /** Wakes for changes `party`'s rows can show. */
-  watchOrchestrationCrew = (party: string) => (wake: () => void) =>
-    this.crewReadModel.subscribe(wake, party)
+  watchOrchestrationCrew = (wake: () => void) => this.crewReadModel.subscribe(wake)
 
   /** A chat coordinator's worker approvals: its own mailbox and its Runs', read only on their changes. */
   subscribeOrchestrationWorkerApprovals(
     party: string,
     emit: (frame: OrchestrationWorkerApprovalsFrame) => void
   ): () => void {
-    const parsed = parseOrcaSessionAddress(party)
+    const orcaSessionId = parseOrcaSessionAddress(party)
     return subscribeWorkerApprovals(
       {
         mailboxes: () => {
           const db = this._orchestrationDb
-          // Workers address a cleared chat (a bot's Home Chat) at its /clear root.
-          const orcaSessionId = parsed && workerDockSourceOfSession(parsed)
-          return db && orcaSessionId && isOrcaSessionId(orcaSessionId)
+          return db && orcaSessionId
             ? [
-                ...new Set([party, formatOrcaSessionAddress(orcaSessionId)]),
+                party,
                 ...db
                   .runsBoundToCoordinator({ orcaSessionId, paneKey: null, terminalHandle: null })
                   .map((run) => `run:${run.id}`)

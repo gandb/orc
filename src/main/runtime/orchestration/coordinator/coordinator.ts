@@ -192,10 +192,7 @@ export class Coordinator {
       }
     }
 
-    this.db.markAsRead(
-      messages.map((m) => m.id),
-      { kind: 'orca' }
-    )
+    this.db.markAsRead(messages.map((m) => m.id))
   }
 
   private handleLifecycleMessage(msg: MessageRow): void {

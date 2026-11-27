@@ -278,11 +278,10 @@ export abstract class GitHubSourceOwnership {
           attempt.owner?.id === attempt.context))
     )
   }
-  /** `visited`: the owners `repos` may retire; every owner unless a status write scoped it to its hosts. */
-  sync(repos: readonly Repo[], visited = this.owners) {
+  sync(repos: readonly Repo[]) {
     const live = new Map(repos.map((repo) => [bindingKey(repo), repo]))
     const retired: CollectionOwner[] = []
-    for (const [key, owner] of visited) {
+    for (const [key, owner] of this.owners) {
       const next = live.get(key),
         write = this.writes.get(key)
       const ownedFlip =

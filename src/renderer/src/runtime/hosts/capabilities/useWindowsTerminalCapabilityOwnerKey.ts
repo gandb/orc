@@ -1,4 +1,4 @@
-import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { getWindowsTerminalCapabilityOwnerKey } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -39,12 +39,12 @@ export function useWindowsTerminalCapabilityOwnerKey(
   sshConnectionId?: string | null
 ): string {
   const isWebClient = isWebClientLocation()
-  return useAppStateValueWithHostStatuses((state, statuses) =>
+  return useAppStateValue((state) =>
     resolveWindowsTerminalCapabilityOwnerKey({
       activeRuntimeEnvironmentId,
       isWebClient,
       runtimeEnvironments: state.runtimeEnvironments ?? [],
-      runtimeStatusByEnvironmentId: statuses,
+      runtimeStatusByEnvironmentId: state.runtimeStatusByEnvironmentId,
       sshConnectionId
     })
   )

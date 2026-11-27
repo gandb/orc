@@ -15,7 +15,6 @@ import './visible-worktree-activity-inputs'
 import { buildVisibleWorktreeOptionsFromState } from './visible-worktree-options-from-state'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getSettingsFocusedExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
@@ -82,7 +81,7 @@ function computeUnmountedVisibleWorktrees(): Worktree[] {
   const visibleHostIds = getVisibleWorkspaceHostIdSet(state)
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
   return computeVisibleWorktrees(selectWorktreesByRepo(state), sortedKeys, {
-    ...buildVisibleWorktreeOptionsFromState(state, readRuntimeStatuses(), repoMap),
+    ...buildVisibleWorktreeOptionsFromState(state, repoMap),
     sortedByHostIdentity: true
   }).filter(
     (worktree) =>
@@ -98,7 +97,6 @@ export function getVisibleWorktreeIds(): string[] {
   // Grouping, pinning and main-worktree hoisting must also govern shortcut numbering.
   return computeRenderedSidebarWorktreeOrder(
     useAppStore.getState(),
-    readRuntimeStatuses(),
     computeUnmountedVisibleWorktrees()
   )
 }
@@ -110,11 +108,7 @@ export function getVisibleWorktreeShortcutTargets(): VisibleWorktreeShortcutTarg
   const state = useAppStore.getState()
   if (!_publishedVisibleIds) {
     return toShortcutTargets(
-      computeRenderedSidebarWorktrees(
-        state,
-        readRuntimeStatuses(),
-        computeUnmountedVisibleWorktrees()
-      )
+      computeRenderedSidebarWorktrees(state, computeUnmountedVisibleWorktrees())
     )
   }
   const visibleIds = _publishedVisibleIds
@@ -130,7 +124,7 @@ export function getVisibleWorktreeShortcutTargets(): VisibleWorktreeShortcutTarg
         worktreeMatchesVisibleHost(worktree, visibleHostIds, repoMap, defaultHostId)
     )
     .sort((a, b) => (visibleIdRank.get(a.id) ?? 0) - (visibleIdRank.get(b.id) ?? 0))
-  return toShortcutTargets(computeRenderedSidebarWorktrees(state, readRuntimeStatuses(), worktrees))
+  return toShortcutTargets(computeRenderedSidebarWorktrees(state, worktrees))
 }
 
 function toShortcutTargets(worktrees: readonly Worktree[]): VisibleWorktreeShortcutTarget[] {

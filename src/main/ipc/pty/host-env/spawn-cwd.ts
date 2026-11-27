@@ -7,6 +7,8 @@ import {
 import { stat } from 'node:fs/promises'
 import type { Store } from '../../../persistence/loading-store/store'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { directoryFromConversationSelector } from '../../../../shared/workspace/identity/directory-conversation-id'
+import { resolveTrustedConversationDirectory } from '../../worktrees/floating-workspace-directory'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   resolveTerminalStartupCwdForWorkspace,
@@ -46,13 +48,21 @@ export function assertWorkspaceAcceptsNewPty(
   passiveWslRestore?: boolean,
   connectionId?: string | null
 ): Promise<void> | void {
+  const checkWorkspacePath = (): Promise<void> | void => {
+    const directory = worktreeId ? directoryFromConversationSelector(worktreeId) : null
+    if (directory === null) {
+      return assertFolderWorkspacePtyPathUsable(store, worktreeId, passiveWslRestore, connectionId)
+    }
+    if (!store || connectionId || cwd !== directory) {
+      throw new Error('directory_conversation_path_unavailable')
+    }
+    return resolveTrustedConversationDirectory(directory, store.getSettings()).then(() => undefined)
+  }
   const fencedByCwd = !!cwd && isWslMoveCwdFenced(cwd)
   if (fencedByCwd || isWslMoveWorkspaceBlocked(store, worktreeId)) {
-    return assertReattachesLiveSession(sessionId, worktreeId).then(() =>
-      assertFolderWorkspacePtyPathUsable(store, worktreeId, passiveWslRestore, connectionId)
-    )
+    return assertReattachesLiveSession(sessionId, worktreeId).then(checkWorkspacePath)
   }
-  return assertFolderWorkspacePtyPathUsable(store, worktreeId, passiveWslRestore, connectionId)
+  return checkWorkspacePath()
 }
 
 /** Only a spawn on this machine starts in a folder a WSL move can be taking. */

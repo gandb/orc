@@ -1,9 +1,6 @@
 import { OrcaRuntimeWithCreatePtyHeadlessTerminalState } from './headless-terminal-state'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
-import type {
-  PtyProviderBufferSnapshot,
-  PtyProviderBufferSnapshotOptions
-} from '../../../providers/pty/provider-contract'
+import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { ProviderTerminalBufferWait } from '../records/runtime-terminal-state-records'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
@@ -11,7 +8,7 @@ import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-
 export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState extends OrcaRuntimeWithCreatePtyHeadlessTerminalState {
   protected abstract captureProviderTerminalBuffer(
     ptyId: string,
-    opts: PtyProviderBufferSnapshotOptions,
+    opts: { scrollbackRows?: number },
     generation: number
   ): Promise<PtyProviderBufferSnapshot | null>
 
@@ -126,7 +123,7 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
 
   protected async serializeProviderTerminalBuffer(
     ptyId: string,
-    opts: PtyProviderBufferSnapshotOptions = {},
+    opts: { scrollbackRows?: number } = {},
     wait: { timeoutMs?: number; retireOnTimeout?: boolean } = {}
   ): Promise<PtyProviderBufferSnapshot | null> {
     return (await this.awaitProviderTerminalBuffer(ptyId, opts, wait)).snapshot
@@ -135,49 +132,26 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
   /** `late` is the capture still running when the bounded wait gave up, so a caller can act once it lands. */
   protected async awaitProviderTerminalBuffer(
     ptyId: string,
-    opts: PtyProviderBufferSnapshotOptions = {},
+    opts: { scrollbackRows?: number } = {},
     wait: { timeoutMs?: number; retireOnTimeout?: boolean } = {}
   ): Promise<ProviderTerminalBufferWait> {
     const generation = this.getPtyLifecycleGeneration(ptyId)
-    const scrollbackRows = opts.visibleProjection
-      ? 0
-      : Math.max(0, Math.floor(opts.scrollbackRows ?? 0))
-    const acquisitions = this.providerBufferAcquisitionsByPtyId.get(ptyId) ?? {}
-    // Replay readers need ANSI even while a visible projection is pending.
-    const kind =
-      opts.visibleProjection && this.ptyController?.supportsVisibleProjectionSnapshot?.(ptyId)
-        ? 'visible'
-        : 'ansi'
-    let acquisition = acquisitions[kind]
-    const ansi = acquisitions.ansi
-    if (
-      kind === 'visible' &&
-      (acquisition?.generation !== generation || acquisition.timedOut) &&
-      ansi?.generation === generation &&
-      !ansi.timedOut
-    ) {
-      acquisition = ansi
+    const scrollbackRows = Math.max(0, Math.floor(opts.scrollbackRows ?? 0))
+    let acquisition = this.providerBufferAcquisitionsByPtyId.get(ptyId)
+    if (acquisition?.generation === generation && acquisition.timedOut) {
+      return { snapshot: null, late: acquisition.promise }
     }
     if (
-      acquisition?.generation !== generation ||
-      (!acquisition.timedOut && acquisition.scrollbackRows < scrollbackRows)
+      !acquisition ||
+      acquisition.generation !== generation ||
+      acquisition.scrollbackRows < scrollbackRows
     ) {
-      const captureOptions =
-        opts.visibleProjection && kind === 'ansi' ? { scrollbackRows: 0 } : opts
-      const promise = this.captureProviderTerminalBuffer(ptyId, captureOptions, generation)
+      const promise = this.captureProviderTerminalBuffer(ptyId, opts, generation)
       acquisition = { generation, scrollbackRows, promise, timedOut: false }
-      acquisitions[kind] = acquisition
-      this.providerBufferAcquisitionsByPtyId.set(ptyId, acquisitions)
+      this.providerBufferAcquisitionsByPtyId.set(ptyId, acquisition)
       void promise.finally(() => {
-        if (acquisitions[kind] === acquisition) {
-          delete acquisitions[kind]
-          if (
-            !acquisitions.ansi &&
-            !acquisitions.visible &&
-            this.providerBufferAcquisitionsByPtyId.get(ptyId) === acquisitions
-          ) {
-            this.providerBufferAcquisitionsByPtyId.delete(ptyId)
-          }
+        if (this.providerBufferAcquisitionsByPtyId.get(ptyId) === acquisition) {
+          this.providerBufferAcquisitionsByPtyId.delete(ptyId)
         }
       })
     }

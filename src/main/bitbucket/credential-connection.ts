@@ -52,7 +52,7 @@ export async function connectBitbucket(
     return bitbucketConnectFailure(result.reason === 'rejected' ? 'rejected' : 'unreachable')
   }
   const account = accountNameFromUser(result.user)
-  await saveBitbucketCredential({
+  saveBitbucketCredential({
     authMode: input.authMode,
     email: config.email,
     baseUrl: normalize(input.baseUrl),
@@ -63,12 +63,12 @@ export async function connectBitbucket(
   return { ok: true, account }
 }
 
-export async function disconnectBitbucket(): Promise<void> {
-  await clearStoredBitbucketCredential()
+export function disconnectBitbucket(): void {
+  clearStoredBitbucketCredential()
 }
 
 // Status reads must avoid keychain prompts.
-export async function getBitbucketConnectionStatus(): Promise<BitbucketConnectionStatus> {
+export function getBitbucketConnectionStatus(): BitbucketConnectionStatus {
   const env = getEnvAuthConfig()
   if (hasAuth(env)) {
     return {
@@ -81,12 +81,12 @@ export async function getBitbucketConnectionStatus(): Promise<BitbucketConnectio
       baseUrl: envValue('ORCA_BITBUCKET_API_BASE_URL')
     }
   }
-  if (await hasStoredBitbucketCredential()) {
-    const metadata = await getStoredBitbucketMetadata()
+  if (hasStoredBitbucketCredential()) {
+    const metadata = getStoredBitbucketMetadata()
     return {
       configured: true,
       source: 'stored',
-      credentialProtection: await getBitbucketCredentialProtection(),
+      credentialProtection: getBitbucketCredentialProtection(),
       account: metadata?.account ?? null,
       authMode: metadata?.authMode ?? null,
       email: metadata?.email ?? null,

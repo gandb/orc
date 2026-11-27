@@ -14,7 +14,7 @@ import {
 } from '../identity/codex-trust-identity'
 import {
   createCodexHookTrustEntry,
-  getCodexUserHookMirrorSignature
+  getCodexHookTrustSignature
 } from '../../hooks/definitions/codex-hook-identity'
 import { getSystemCodexConfigTomlPath } from '../../hooks/definitions/codex-hook-definition'
 
@@ -63,7 +63,7 @@ export function getTrustedSystemUserHookSignatures(
         if (!state) {
           return
         }
-        const signature = getCodexUserHookMirrorSignature(entry)
+        const signature = getCodexHookTrustSignature(entry)
         // Deduplication must keep a hook enabled if any copy is enabled.
         if (state.enabled || !signatures.has(signature)) {
           signatures.set(signature, state)

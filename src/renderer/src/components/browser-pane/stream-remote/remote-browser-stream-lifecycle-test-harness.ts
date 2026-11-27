@@ -213,17 +213,10 @@ export function createHarness() {
     syncViewport: async () => {},
     askJavaScriptDialog: (dialog, signal) =>
       new Promise((answer) => dialogAsks.push({ dialog, signal, answer })),
-    askPagePrompt: () => new Promise(() => {}),
-    openExternalAppLink: async () => false,
-    reportPagePromptFailed: () => {},
-    pickFiles: async () => [],
-    stageFilesOnHost: async () => [],
-    reportFilesNotDelivered: () => {},
     getDeviceScaleFactor: () => 1,
     setStatus: (status) => statusLog.push(status),
     clearFrame: () => {},
-    handleFrameBytes: () => {},
-    viewerEvents: { onPointer: () => {}, onAgentCursor: () => {}, onDriver: () => {} }
+    handleFrameBytes: () => {}
   })
 
   return {

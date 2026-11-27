@@ -174,7 +174,7 @@ export function NativeChatTaskList({
                 {t('components.native-chat.taskList.showAll', 'Full task list')}
               </button>
             </CollapsibleTrigger>
-            <CollapsibleContent animation="height">
+            <CollapsibleContent animation="height" data-native-chat-member-detail>
               <Checklist list={list} />
             </CollapsibleContent>
           </Collapsible>

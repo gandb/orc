@@ -43,10 +43,9 @@ export function createScopedExternalAutomations(
       const key = { ownerKey: scope.ownerKey, provider: scope.provider }
       return await deps.cache.resolve(
         key,
-        (ownerGeneration) =>
+        () =>
           deps.scheduler.schedule({
-            // A probe begun before an action must not answer reads that start after it.
-            key: `${externalAutomationManagerCacheKey(key)}#${ownerGeneration}`,
+            key: externalAutomationManagerCacheKey(key),
             scopeKey: scope.ownerKey,
             run: () =>
               scope.sshTarget

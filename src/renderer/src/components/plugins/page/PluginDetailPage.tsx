@@ -1,16 +1,10 @@
-import { pluginBlockCopy } from '../presentation/plugin-block-copy'
-import { pluginDisplayText } from '../../../../../shared/plugins/plugin-display-text'
 import { Fragment, useEffect, useMemo, useRef } from 'react'
 import { BadgeCheck, ChevronLeft } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { pluginOfficialLabel } from '../presentation/plugin-official-label'
 import { Button } from '../../ui/button'
-import {
-  needsNewerOrca,
-  pluginEntryManagingTeams,
-  type PluginListEntry
-} from '../list/plugin-list-entries'
+import { needsNewerOrca, type PluginListEntry } from '../list/plugin-list-entries'
 import { PluginDetailAlert as Alert } from './PluginDetailAlert'
 import { usePluginPageAction } from './PluginPageAction'
 import { PluginPageHero, PluginScreenshots } from './PluginPageHero'
@@ -103,7 +97,7 @@ export function PluginDetailPage({
   // Why: a fetched manifest names the plugin exactly; older catalogs only give its key.
   const name = entry.nameShowsPublisher
     ? entry.name
-    : pluginDisplayText(plugin?.name ?? preview?.manifest.name ?? entry.name, entry.official, t)
+    : (plugin?.name ?? preview?.manifest.name ?? entry.name)
   const action = usePluginPageAction({
     entry,
     name,
@@ -114,7 +108,7 @@ export function PluginDetailPage({
     onConsent
   })
   const headingRef = useRef<HTMLHeadingElement>(null)
-  const author = pluginAuthor(entry, t)
+  const author = pluginAuthor(entry)
   const authorPlugins = useMemo(() => pluginsBySamePublisher(entry, entries), [entry, entries])
   const installCount = usePluginInstallCount(entry)
 
@@ -136,15 +130,10 @@ export function PluginDetailPage({
       )
     : null
   const version = plugin?.version ?? preview?.manifest.version ?? entry.version
-  const description = pluginDisplayText(
-    plugin?.description ?? preview?.manifest.description ?? entry.description ?? '',
-    entry.official,
-    t
-  )
+  const description = plugin?.description ?? preview?.manifest.description ?? entry.description
 
   const publisherNotice = pluginPublisherNotice({
     official: entry.official,
-    managedByTeams: pluginEntryManagingTeams(entry),
     execution: model.execution,
     manifest: model.manifest,
     // Why null without a release or host types: an empty list would read as "no translations".
@@ -157,7 +146,11 @@ export function PluginDetailPage({
       <Alert
         tone="destructive"
         title={t('auto.components.settings.PluginStatus.blocked', 'Blocked')}
-        body={pluginBlockCopy(plugin.blockedByKillList, t, true)}
+        body={t(
+          'auto.components.settings.PluginSettingsRow.killListMessage',
+          "Orca's safety list disabled this plugin: {{value0}}",
+          { value0: plugin.blockedByKillList.reason }
+        )}
       />
     )
   } else if (controls?.kind === 'error') {
@@ -198,7 +191,11 @@ export function PluginDetailPage({
       <Alert
         tone="destructive"
         title={t('auto.components.settings.PluginStatus.blocked', 'Blocked')}
-        body={pluginBlockCopy(listing.blockedByKillList, t)}
+        body={t(
+          'auto.components.settings.PluginMarketplaceListingRow.blocked',
+          "Blocked by Orca's safety list: {{value0}}",
+          { value0: listing.blockedByKillList.reason }
+        )}
       />
     )
   } else if (stale) {

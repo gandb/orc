@@ -1,24 +1,16 @@
 import { dirname, join } from 'node:path'
 import type {
   WorktreeBasePollEvent,
+  WorktreeBaseSubscription,
   WorktreePollerWindowVisibility
 } from '../creation/worktree-base-directory-poller'
-import {
-  startGitCommonPolling,
-  type GitCommonPollingSubscription
-} from './worktree-git-common-polling'
+import { startGitCommonPolling } from './worktree-git-common-polling'
 import { createSingleFlight } from './single-flight-promise'
-import { isOnNetworkVolume } from './worktree-git-common-network-volume'
 
-// The native watcher is primary: reconcile its silent losses every five minutes and on window focus, not every 30 s.
-const NARROW_WATCH_RECONCILIATION_TICKS = 150
-// Each timed reconciliation sweeps every leaf, keeping the five-minute bound for coarse-timestamp filesystems.
-const RECONCILIATION_FULL_SCAN_EVERY_TICKS = 1
-// Focus and reveal scan at most as often as the old 30 s cadence, counting timed sweeps.
-const ON_DEMAND_RECONCILIATION_MIN_TICKS = 15
-// Network volumes can miss other hosts' changes silently, so they keep the old 30 s check with a five-minute full sweep.
-const NETWORK_VOLUME_RECONCILIATION_TICKS = 15
-const NETWORK_VOLUME_FULL_SCAN_EVERY_TICKS = 10
+// Reconcile silent native losses on the shared 15-tick backstop without per-repo two-second timers.
+const NARROW_WATCH_RECONCILIATION_TICKS = 15
+// Gate each reconciliation by directory/in-place signatures; sweep every leaf about every five minutes.
+const RECONCILIATION_FULL_SCAN_EVERY_TICKS = 10
 
 type GitCommonWatchReconciliationOptions = {
   commonDirPath: string
@@ -28,9 +20,6 @@ type GitCommonWatchReconciliationOptions = {
   shouldKeep: () => boolean
   onRootReplacement: () => void
   onEvents: (events: WorktreeBasePollEvent[]) => void
-  /** Agent turns and shell commands finishing in a repo this common dir serves trigger the throttled check. */
-  subscribeRepoActivity?: (listener: (repoId: string) => void) => () => void
-  ownsRepo?: (repoId: string) => boolean
 }
 
 type GitCommonWatchReconciliation = {
@@ -46,28 +35,15 @@ export function createGitCommonWatchReconciliation({
   canStart,
   shouldKeep,
   onRootReplacement,
-  onEvents,
-  subscribeRepoActivity,
-  ownsRepo
+  onEvents
 }: GitCommonWatchReconciliationOptions): GitCommonWatchReconciliation {
   const worktreesDir = join(commonDirPath, 'worktrees')
-  let subscription: GitCommonPollingSubscription | null = null
-  let unsubscribeTriggers: (() => void) | undefined
-  const handleFocus = (): void => {
-    subscription?.poke()
-  }
-  const handleRepoActivity = (repoId: string): void => {
-    if (ownsRepo?.(repoId)) {
-      subscription?.poke()
-    }
-  }
+  let subscription: WorktreeBaseSubscription | null = null
   const starting = createSingleFlight()
-  let onNetworkVolume: Promise<boolean> | null = null
   let generation = 0
   const visibilityListeners = new Set<() => void>()
   const pollVisibility: WorktreePollerWindowVisibility = {
     isWindowVisible: visibility.isWindowVisible,
-    onWindowHidden: visibility.onWindowHidden,
     onWindowBecameVisible: (listener) => {
       visibilityListeners.add(listener)
       return () => {
@@ -114,22 +90,16 @@ export function createGitCommonWatchReconciliation({
       return starting.run(async () => {
         const startGeneration = generation
         const shouldKeepBaseline = (): boolean => startGeneration === generation && shouldKeep()
-        onNetworkVolume ??= isOnNetworkVolume(commonDirPath)
-        const network = await onNetworkVolume
         const reconciliation = await startGitCommonPolling(
           commonDirPath,
           handleEvents,
-          pollIntervalMs *
-            (network ? NETWORK_VOLUME_RECONCILIATION_TICKS : NARROW_WATCH_RECONCILIATION_TICKS),
+          pollIntervalMs * NARROW_WATCH_RECONCILIATION_TICKS,
           pollVisibility,
           undefined,
           false,
           () => [],
           {
-            reconciliationFullScanEveryTicks: network
-              ? NETWORK_VOLUME_FULL_SCAN_EVERY_TICKS
-              : RECONCILIATION_FULL_SCAN_EVERY_TICKS,
-            minOnDemandScanIntervalMs: pollIntervalMs * ON_DEMAND_RECONCILIATION_MIN_TICKS,
+            reconciliationFullScanEveryTicks: RECONCILIATION_FULL_SCAN_EVERY_TICKS,
             onRootMissing: (initial) => {
               if (shouldKeepBaseline()) {
                 if (initial) {
@@ -145,15 +115,6 @@ export function createGitCommonWatchReconciliation({
           await reconciliation.unsubscribe()
         } else {
           subscription = reconciliation
-          // Registered per subscription: a polling-fallback cycle restarts this object after unsubscribe.
-          if (!unsubscribeTriggers) {
-            const unsubscribeFocus = visibility.onWindowFocused?.(handleFocus)
-            const unsubscribeActivity = subscribeRepoActivity?.(handleRepoActivity)
-            unsubscribeTriggers = () => {
-              unsubscribeFocus?.()
-              unsubscribeActivity?.()
-            }
-          }
         }
       })
     },
@@ -163,8 +124,6 @@ export function createGitCommonWatchReconciliation({
       }
     },
     unsubscribe: async () => {
-      unsubscribeTriggers?.()
-      unsubscribeTriggers = undefined
       generation++
       await starting.pending()?.catch(() => {})
       const current = subscription

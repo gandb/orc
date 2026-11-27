@@ -35,7 +35,6 @@ import {
   withoutPendingHandle
 } from '../../../session/tabs/pending-session-selection'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
-import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
 import { placeCreatedSessionTab } from '../../../../../src/shared/workspace-layout/tab-groups/session-tab-placement'
 import '../../../../../src/shared/remote-runtime/protocol/protocol-version'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
@@ -161,9 +160,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionAttach
         agent,
         options,
         shell: options?.shell,
-        ...(sourceFork ? { sourceChatFork: { sessionId: sourceFork.sessionId } } : {}),
-        viewMode:
-          sourceFork || options?.terminalView ? undefined : await hostViewModeForNewAgentTab(agent)
+        ...(sourceFork ? { sourceChatFork: { sessionId: sourceFork.sessionId } } : {})
       })
       if (!isCurrent()) {
         return sourceOutcome('accepted')

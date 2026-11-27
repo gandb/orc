@@ -7,19 +7,9 @@ import { connectRuntimeHostAndReloadProjects } from '@/components/status-bar/hos
 import type { Translate } from '@/i18n/use-translate'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { botCreateHostRows, type BotCreateHostAction } from './bot-create-host-rows'
 import { useServerUpdatable, type BotCreateHostChoice } from './bot-create-hosts'
-import { LinuxPenguinIcon } from '@/components/icons/LinuxPenguinIcon'
-import { selectWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { wslHostEnvironmentLabel } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
-
-const PENGUIN = <LinuxPenguinIcon className="size-3.5 shrink-0 text-muted-foreground" />
-/** The row a distro shows as while it is set up, before it is a host. */
-const SETTING_UP_ID = 'wsl-setup'
 
 function actionLabel(action: BotCreateHostAction, t: Translate): string {
   switch (action) {
@@ -34,12 +24,10 @@ function actionLabel(action: BotCreateHostAction, t: Translate): string {
 
 export function BotComputerPicker({
   hostChoice,
-  onAddHost,
-  errorId
+  onAddHost
 }: {
   hostChoice: BotCreateHostChoice
   onAddHost?: (mode: 'ssh' | 'server') => void
-  errorId?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const { host, hosts } = hostChoice
@@ -47,26 +35,19 @@ export function BotComputerPicker({
   const setUpdateDialogOpen = useAppStore((s) => s.setRemoteServerUpdateDialogOpen)
   const updatable = useServerUpdatable()
   const [readyAtOpen, setReadyAtOpen] = useState<ReadonlySet<ExecutionHostId> | null>(null)
-  // Only an open list reads servers' accounts and update state (both go over the network); its rows are
-  // built from what is already known, closed too, so a key that opens it arms the row it will show.
-  const listOpen = readyAtOpen !== null
   const [reconnecting, setReconnecting] = useState<ReadonlySet<string>>(new Set())
   const refreshUpdates = useAppStore((s) => s.refreshRemoteServerUpdates)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const { setListing, wslSetup } = hostChoice
+  const { setListing } = hostChoice
   useEffect(() => {
-    setListing(listOpen)
+    setListing(true)
     return () => setListing(false)
-  }, [listOpen, setListing])
-  // The update check asks every server, so it waits for the list, as it did behind New bot's Change.
-  const needsUpdateCheck =
-    listOpen &&
-    hosts.some(
-      (entry) =>
-        entry.blocked === 'no-bots' &&
-        entry.environmentId &&
-        !remoteServerUpdates.has(entry.environmentId)
-    )
+  }, [setListing])
+  const needsUpdateCheck = hosts.some(
+    (entry) =>
+      entry.blocked === 'no-bots' &&
+      entry.environmentId &&
+      !remoteServerUpdates.has(entry.environmentId)
+  )
   useEffect(() => {
     if (needsUpdateCheck) {
       void refreshUpdates()
@@ -112,7 +93,6 @@ export function BotComputerPicker({
       description: row.meta ? (row.hint ?? undefined) : undefined,
       group: row.group,
       available: !rowHost.blocked,
-      icon: selectWslHostDistro({ runtimeEnvironments }, rowHost.hostId) ? PENGUIN : undefined,
       onSelect,
       keepOpen: action === 'reconnect',
       trailing:
@@ -122,29 +102,10 @@ export function BotComputerPicker({
     }
   })
 
-  const setup = wslSetup.state
-  // Until the add makes it a host, the distro stands in for the pick so the field shows it at once.
-  const settingUp = setup.phase === 'running' || setup.phase === 'failed' ? setup.distro : null
-  if (settingUp) {
-    options.unshift({
-      id: SETTING_UP_ID,
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      label: wslHostEnvironmentLabel(settingUp.name),
-      detail:
-        setup.phase === 'failed'
-          ? t('bots.new.wslSetupFailedShort', 'Setup didn’t finish')
-          : t('bots.new.wslSettingUp', 'Setting up…'),
-      available: true,
-      icon: PENGUIN
-    })
-  }
-  const selectedId = settingUp ? SETTING_UP_ID : host.hostId
-
   return (
     <RunTargetCombobox
-      selectedHostId={selectedId}
+      selectedHostId={host.hostId}
       fieldName={t('bots.new.computer', 'Computer')}
-      errorId={errorId}
       emptyMessage={noHostsMatchLabel(t)}
       onOpenChange={(open) =>
         setReadyAtOpen(
@@ -156,8 +117,6 @@ export function BotComputerPicker({
       hostOptions={options}
       onAddSshHost={onAddHost ? () => onAddHost('ssh') : undefined}
       onAddRemoteServer={onAddHost ? () => onAddHost('server') : undefined}
-      onAddWslDistro={onAddHost ? wslSetup.start : undefined}
-      truncateMiddle
     />
   )
 }

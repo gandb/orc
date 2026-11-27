@@ -29,10 +29,7 @@ import type {
 
 import type { LastStatusStore } from './last-status-store'
 
-import type { ProgramStatusFacetStore } from './program-status/facet-store'
-
 export abstract class AgentHookServerStateContract {
-  protected abstract readonly programStatusFacets: ProgramStatusFacetStore
   protected abstract state: HookListenerState
 
   protected abstract withdrawReplayObservation(paneKey: string): void
@@ -163,7 +160,7 @@ export abstract class AgentHookServerStateContract {
 
   protected abstract setClaudeBackgroundEvidence(
     paneKey: string,
-    runningTasks: readonly string[] | undefined,
+    hasRunningTask: boolean,
     hasActiveCron: boolean
   ): void
 

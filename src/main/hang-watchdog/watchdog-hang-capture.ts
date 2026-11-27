@@ -2,43 +2,59 @@ import { createNativeHangCaptureId, NativeHangCaptureStore } from './native-hang
 import type { NativeHangProcessMetadata } from './native-hang-report'
 import type { HangObservation } from './hang-observations'
 
-type NativeCaptureOwner = { stop?: () => void }
+type CaptureOwner = {
+  id: string
+  reason?: 'recovery' | 'shutdown'
+  stop?: (reason: 'recovery' | 'shutdown') => void
+}
+
+type CaptureParts = { js: boolean; native: boolean }
 
 export function createWatchdogHangCapture(options: {
   parentPid: number
   artifactDirectory?: string
   processMetadata?: NativeHangProcessMetadata
   publish: (id: string, change: Partial<HangObservation>) => void
+  drain: (token: string) => Promise<void>
   onIdle: () => void
 }): {
-  capture: (record: HangObservation, showMenuBarIcon: boolean | null) => void
+  capture: (
+    record: HangObservation,
+    detectedAt: number,
+    showMenuBarIcon: boolean | null,
+    parts?: CaptureParts
+  ) => void
+  recover: (id: string) => void
   shutdown: () => void
 } {
   let stopped = false
-  let activeCapture: NativeCaptureOwner | null = null
+  let jsOwner: CaptureOwner | null = null
+  let nativeOwner: CaptureOwner | null = null
   const store = options.artifactDirectory
     ? new NativeHangCaptureStore(options.artifactDirectory)
     : null
-  return {
-    capture: (record, showMenuBarIcon) => {
-      if (
-        stopped ||
-        activeCapture ||
-        process.platform !== 'darwin' ||
-        record.kind !== 'heartbeat-stall'
-      ) {
-        return
-      }
-      const owner: NativeCaptureOwner = {}
-      activeCapture = owner
-      // V8 profiler startup runs on the stalled main thread and can wedge it.
-      void import('./native-hang-capture')
+  const idle = (): void => {
+    if (stopped && !jsOwner && !nativeOwner) {
+      options.onIdle()
+    }
+  }
+  const capture = (
+    record: HangObservation,
+    detectedAt: number,
+    showMenuBarIcon: boolean | null,
+    parts: CaptureParts = { js: true, native: true }
+  ): void => {
+    if (stopped || record.kind !== 'heartbeat-stall') {
+      return
+    }
+    let nativeStarted: Promise<void> = Promise.resolve()
+    if (parts.native && process.platform === 'darwin' && !nativeOwner) {
+      const owner: CaptureOwner = { id: record.id }
+      nativeOwner = owner
+      const captureId = createNativeHangCaptureId(record.detectedAt)
+      const metadata = options.processMetadata
+      nativeStarted = import('./native-hang-capture')
         .then((native) => {
-          if (stopped) {
-            return
-          }
-          const captureId = createNativeHangCaptureId(record.detectedAt)
-          const metadata = options.processMetadata
           const child = native.captureNativeHang({
             pid: options.parentPid,
             publish: (native) => options.publish(record.id, { native }),
@@ -57,24 +73,73 @@ export function createWatchdogHangCapture(options: {
               }
             }
           })
-          owner.stop = child.stop
-          return child.done
+          owner.stop = () => child.stop()
+          if (owner.reason === 'shutdown') {
+            child.stop()
+          }
+          void child.done.finally(() => {
+            if (nativeOwner === owner) {
+              nativeOwner = null
+            }
+            idle()
+          })
+          return child.started
         })
+        .catch(() => {
+          if (nativeOwner === owner) {
+            nativeOwner = null
+          }
+          idle()
+        })
+    }
+    if (parts.js && !jsOwner) {
+      const owner: CaptureOwner = { id: record.id }
+      jsOwner = owner
+      void (async () => {
+        await nativeStarted
+        const [inspector, js] = await Promise.all([
+          import('node:inspector'),
+          import('./main-js-hang-capture')
+        ])
+        const mainJs = js.captureMainJsHang({
+          session: new inspector.Session(),
+          detectedAt,
+          now: () => performance.now(),
+          publish: (mainJs) => options.publish(record.id, { mainJs }),
+          drain: () => options.drain(record.id)
+        })
+        owner.stop = mainJs.stop
+        if (owner.reason) {
+          mainJs.stop(owner.reason)
+        }
+        await mainJs.done
+      })()
         .catch(() => {})
         .finally(() => {
-          activeCapture = null
-          if (stopped) {
-            options.onIdle()
+          if (jsOwner === owner) {
+            jsOwner = null
           }
+          idle()
         })
+    }
+  }
+  return {
+    capture,
+    recover: (id) => {
+      if (jsOwner?.id === id) {
+        jsOwner.reason ??= 'recovery'
+        jsOwner.stop?.('recovery')
+      }
     },
     shutdown: () => {
       stopped = true
-      if (activeCapture) {
-        activeCapture.stop?.()
-      } else {
-        options.onIdle()
+      for (const owner of [jsOwner, nativeOwner]) {
+        if (owner) {
+          owner.reason ??= 'shutdown'
+          owner.stop?.('shutdown')
+        }
       }
+      idle()
     }
   }
 }

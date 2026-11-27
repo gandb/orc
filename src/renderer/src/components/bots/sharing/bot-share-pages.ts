@@ -1,11 +1,8 @@
 // The Share dialog's pages and what each page reads and changes.
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotShareCandidateSummary } from '../../../../../shared/bots/bot-package'
-
-type BotShareAvailableSkills = BotShareCandidateSummary['available']['skills']
-import type { BotShareFlagSpot } from '../../../../../shared/bots/bot-share-flag-spots'
+import type { BotShareFlagSpot } from './bot-share-flags'
 import type { BotShareSelection } from './bot-share-rpc'
-import { pickedSkillNames } from '../../../../../shared/bots/bot-share-skill-picks'
 
 export type BotShareList =
   | 'skills'
@@ -32,7 +29,11 @@ export type BotShareContext = {
   setNote: (note: string) => void
 }
 
-/** The ticked skills: one linked into a project from outside it only with the owner's tick on it. */
-export function pickedSkills(selection: BotShareSelection, available: BotShareAvailableSkills) {
-  return pickedSkillNames(selection.skills, available, selection.outsideSkills)
+/** The picked names of a part: an absent list is all of them. */
+export function pickedOf(names: readonly string[] | undefined, all: readonly string[]): string[] {
+  return names ? all.filter((name) => names.includes(name)) : [...all]
+}
+
+export function toggled(picked: readonly string[], name: string, on: boolean): string[] {
+  return on ? [...picked, name] : picked.filter((entry) => entry !== name)
 }

@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { ipcMain, type WebContents } from 'electron'
-import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
 import {
   resolveDesktopAuthorizedPath,
@@ -63,8 +62,8 @@ function kernelsOf(owner: WebContents): Map<string, NotebookKernel> {
 }
 
 // Open notebook paths select cwd/venv; project paths canonicalize to their real file.
-export function registerNotebookHandlers(store: Store, ipc: IpcHandleRegistrar = ipcMain): void {
-  ipc.handle(
+export function registerNotebookHandlers(store: Store): void {
+  ipcMain.handle(
     'notebook:listPythonEnvironments',
     async (
       _event,
@@ -78,12 +77,12 @@ export function registerNotebookHandlers(store: Store, ipc: IpcHandleRegistrar =
     }
   )
 
-  ipc.handle(
+  ipcMain.handle(
     'notebook:describePython',
     (_event, args: { path: string }): Promise<PythonEnvironment | null> => describePython(args.path)
   )
 
-  ipc.handle(
+  ipcMain.handle(
     'notebook:startKernel',
     async (event, args: { filePath: string; python: string }): Promise<KernelStartResult> => {
       const owner = event.sender
@@ -137,13 +136,13 @@ export function registerNotebookHandlers(store: Store, ipc: IpcHandleRegistrar =
     }
   )
 
-  ipc.handle(
+  ipcMain.handle(
     'notebook:installIpykernel',
     (_event, args: { python: string }): Promise<{ ok: boolean; detail: string }> =>
       installIpykernel(args.python)
   )
 
-  ipc.handle(
+  ipcMain.handle(
     'notebook:createVenv',
     async (
       _event,
@@ -157,15 +156,15 @@ export function registerNotebookHandlers(store: Store, ipc: IpcHandleRegistrar =
     }
   )
 
-  ipc.handle('notebook:execute', (event, args: { filePath: string; code: string }): void => {
+  ipcMain.handle('notebook:execute', (event, args: { filePath: string; code: string }): void => {
     kernelsOf(event.sender).get(args.filePath)?.execute(args.code)
   })
 
-  ipc.handle('notebook:interrupt', (event, args: { filePath: string }): void => {
+  ipcMain.handle('notebook:interrupt', (event, args: { filePath: string }): void => {
     kernelsOf(event.sender).get(args.filePath)?.interrupt()
   })
 
-  ipc.handle('notebook:shutdownKernel', (event, args: { filePath: string }): void => {
+  ipcMain.handle('notebook:shutdownKernel', (event, args: { filePath: string }): void => {
     cancelPendingStarts(event.sender, args.filePath)
     const kernels = kernelsOf(event.sender)
     kernels.get(args.filePath)?.shutdown()

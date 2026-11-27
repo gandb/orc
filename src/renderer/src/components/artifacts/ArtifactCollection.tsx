@@ -1,15 +1,14 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { clampArtifactListSearchQuery, filterArtifactsBySearchQuery } from './artifact-list-search'
 import { ArtifactListRows } from './ArtifactListRows'
 import { ArtifactListTableHeader } from './ArtifactListTableHeader'
-import { ArtifactListSearchField } from './ArtifactListSearchField'
-import { RailPageBody, RailPageScroll } from '@/components/rail-page/RailPage'
-import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
-import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
+import { ArtifactListToolbar } from './ArtifactListToolbar'
+import { LIST_TABLE_CONTAINER_CLASS } from '@/lib/list-interaction/list-table-layout'
 
 export function ArtifactCollection({
   artifacts,
@@ -20,7 +19,8 @@ export function ArtifactCollection({
   hasMore,
   loadingMore,
   loadMore,
-  notice
+  onRefresh,
+  isRefreshing
 }: {
   artifacts: readonly ArtifactListItem[]
   deletingId: string | null
@@ -30,12 +30,11 @@ export function ArtifactCollection({
   hasMore: boolean
   loadingMore: boolean
   loadMore: () => void
-  /** The page's notice band (load error), drawn under the toolbar. */
-  notice?: React.ReactNode
+  onRefresh: () => void
+  isRefreshing: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const [query, setQuery] = useState('')
-  const searchInputRef = useRef<HTMLInputElement>(null)
   // Clamp before state/filtering so multi-MB pastes cannot reach either.
   const onQueryChange = (next: string): void => setQuery(clampArtifactListSearchQuery(next))
   const matches = useMemo(() => filterArtifactsBySearchQuery(artifacts, query), [artifacts, query])
@@ -43,25 +42,17 @@ export function ArtifactCollection({
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null)
 
   return (
-    <>
-      <RailPageToolbar
-        end={
-          <RailPageSearch inputRef={searchInputRef} hasValue={query !== ''} focusTarget="page">
-            <ArtifactListSearchField
-              inputRef={searchInputRef}
-              query={query}
-              onQueryChange={onQueryChange}
-              onClear={() => onQueryChange('')}
-            />
-          </RailPageSearch>
-        }
-      />
-      {notice}
-      <RailPageBody>
-        {/* Not padded: rows pad from the page gutter so hairlines and sticky cells share the page edges. */}
-        <RailPageScroll
+    <section className="flex min-h-0 flex-1 flex-col overflow-hidden px-3 pb-4 md:px-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <ArtifactListToolbar
+          query={query}
+          onQueryChange={onQueryChange}
+          onRefresh={onRefresh}
+          isRefreshing={isRefreshing}
+        />
+        <div
           ref={setScrollElement}
-          className="scrollbar-sleek min-h-0 flex-1 overflow-auto"
+          className={cn('scrollbar-sleek min-h-0 flex-1 overflow-auto', LIST_TABLE_CONTAINER_CLASS)}
         >
           <ArtifactListTableHeader />
           {/* Avoid w-fit row bands: they extend hover/selection washes to scroll width beyond the viewport. */}
@@ -81,7 +72,7 @@ export function ArtifactCollection({
             </p>
           )}
           {hasMore ? (
-            <div className="border-t border-border/50 rail-page-row-gutter py-2">
+            <div className="border-t border-border/50 p-2">
               <Button
                 type="button"
                 variant="ghost"
@@ -95,8 +86,8 @@ export function ArtifactCollection({
               </Button>
             </div>
           ) : null}
-        </RailPageScroll>
-      </RailPageBody>
-    </>
+        </div>
+      </div>
+    </section>
   )
 }

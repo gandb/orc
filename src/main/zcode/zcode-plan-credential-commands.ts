@@ -18,17 +18,17 @@ import type { ZcodePlanCredentialsStatus } from '../../shared/agent-accounts/usa
 
 type UsageRefresher = Pick<RateLimitService, 'refresh' | 'invalidateZcodeCredentialState'>
 
-export async function getZcodePlanCredentialsStatus(): Promise<ZcodePlanCredentialsStatus> {
-  const apiKeyConfigured = await hasZcodePlanApiKey()
+export function getZcodePlanCredentialsStatus(): ZcodePlanCredentialsStatus {
+  const apiKeyConfigured = hasZcodePlanApiKey()
   return {
     apiKeyConfigured,
     zcodeCliConfigured: hasZcodeCliPlanCredentials(),
-    apiKeyProtection: await getZcodePlanApiKeyProtection(),
-    apiKeyUnreadable: apiKeyConfigured ? await apiKeyUnreadable() : undefined
+    apiKeyProtection: getZcodePlanApiKeyProtection(),
+    apiKeyUnreadable: apiKeyConfigured ? apiKeyUnreadable() : undefined
   }
 }
 
-async function apiKeyUnreadable(): Promise<ReturnType<typeof savedCredentialUnreadable>> {
+function apiKeyUnreadable(): ReturnType<typeof savedCredentialUnreadable> {
   return savedCredentialUnreadable({
     path: getZcodePlanApiKeyPath(),
     envelopePrefix: API_KEY_ENVELOPE_PREFIX
@@ -36,8 +36,8 @@ async function apiKeyUnreadable(): Promise<ReturnType<typeof savedCredentialUnre
 }
 
 /** Reject save when this host cannot open the existing seal; forgetting remains allowed. */
-export async function assertZcodePlanApiKeyOpensHere(): Promise<void> {
-  if ((await apiKeyUnreadable()) === 'sealed-elsewhere') {
+export function assertZcodePlanApiKeyOpensHere(): void {
+  if (apiKeyUnreadable() === 'sealed-elsewhere') {
     refuseCredentialSealedElsewhere('GLM Coding Plan API key')
   }
 }
@@ -50,23 +50,23 @@ function refreshAfterChange(rateLimits: UsageRefresher | null, action: 'save' | 
   )
 }
 
-export async function saveZcodePlanApiKeyCredential(
+export function saveZcodePlanApiKeyCredential(
   rateLimits: UsageRefresher | null,
   key: unknown
-): Promise<ZcodePlanCredentialsStatus> {
+): ZcodePlanCredentialsStatus {
   // Runtime-check IPC/RPC input; compile-time types do not constrain the wire.
   if (typeof key !== 'string') {
     throw new Error('GLM Coding Plan API key must be a string')
   }
-  await saveZcodePlanApiKey(key)
+  saveZcodePlanApiKey(key)
   refreshAfterChange(rateLimits, 'save')
   return getZcodePlanCredentialsStatus()
 }
 
-export async function clearZcodePlanApiKeyCredential(
+export function clearZcodePlanApiKeyCredential(
   rateLimits: UsageRefresher | null
-): Promise<ZcodePlanCredentialsStatus> {
-  await clearZcodePlanApiKey()
+): ZcodePlanCredentialsStatus {
+  clearZcodePlanApiKey()
   refreshAfterChange(rateLimits, 'clear')
   return getZcodePlanCredentialsStatus()
 }

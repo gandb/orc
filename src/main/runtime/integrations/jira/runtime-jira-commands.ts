@@ -35,7 +35,7 @@ import { listProjects } from '../../../jira/jira-project-queries'
 export class RuntimeJiraCommands {
   constructor(private readonly host: JiraIssueSummaryGenerationHost) {}
 
-  async jiraGenerateIssueSummary(
+  jiraGenerateIssueSummary(
     args: JiraIssueSummaryGenerationRequest,
     owner: string,
     signal?: AbortSignal
@@ -51,32 +51,32 @@ export class RuntimeJiraCommands {
     return { ok: true }
   }
 
-  async jiraConnect(args: JiraConnectArgs): ReturnType<typeof connect> {
+  jiraConnect(args: JiraConnectArgs): ReturnType<typeof connect> {
     return connect(args)
   }
 
-  async jiraDisconnect(siteId?: string): Promise<{ ok: true }> {
-    await disconnect(siteId)
+  jiraDisconnect(siteId?: string): { ok: true } {
+    disconnect(siteId)
     return { ok: true }
   }
 
-  async jiraSelectSite(siteId: JiraSiteSelection): ReturnType<typeof getStatus> {
+  jiraSelectSite(siteId: JiraSiteSelection): ReturnType<typeof getStatus> {
     return selectSite(siteId)
   }
 
-  async jiraStatus(): ReturnType<typeof getStatus> {
+  jiraStatus(): ReturnType<typeof getStatus> {
     return getStatus()
   }
 
-  async jiraReadStatus(): ReturnType<typeof getStatus> {
+  jiraReadStatus(): ReturnType<typeof getStatus> {
     return getStatus()
   }
 
-  async jiraTestConnection(siteId?: string): ReturnType<typeof testConnection> {
+  jiraTestConnection(siteId?: string): ReturnType<typeof testConnection> {
     return testConnection(siteId)
   }
 
-  async jiraSearchIssues(
+  jiraSearchIssues(
     jql: string,
     limit = 30,
     siteId?: JiraSiteSelection,
@@ -86,7 +86,7 @@ export class RuntimeJiraCommands {
     return searchIssues(jql, Math.min(Math.max(1, limit), 100), siteId, signal, strict)
   }
 
-  async jiraListIssues(
+  jiraListIssues(
     filter?: JiraIssueFilter,
     limit = 30,
     siteId?: JiraSiteSelection,
@@ -96,11 +96,11 @@ export class RuntimeJiraCommands {
     return listIssues(filter, Math.min(Math.max(1, limit), 100), siteId, strict, filters)
   }
 
-  async jiraCreateIssue(args: JiraCreateIssueArgs): ReturnType<typeof createIssue> {
+  jiraCreateIssue(args: JiraCreateIssueArgs): ReturnType<typeof createIssue> {
     return createIssue(args)
   }
 
-  async jiraGetIssue(
+  jiraGetIssue(
     key: string,
     siteId?: string,
     strict = false,
@@ -109,7 +109,7 @@ export class RuntimeJiraCommands {
     return getIssue(key, siteId, strict, mediaFormat)
   }
 
-  async jiraLookupIssueSummary(
+  jiraLookupIssueSummary(
     key: string,
     siteId: string,
     signal?: AbortSignal
@@ -117,7 +117,7 @@ export class RuntimeJiraCommands {
     return getIssueSummary(key, siteId, signal)
   }
 
-  async jiraUpdateIssue(
+  jiraUpdateIssue(
     key: string,
     updates: JiraIssueUpdate,
     siteId?: string
@@ -125,7 +125,7 @@ export class RuntimeJiraCommands {
     return updateIssue(key, updates, siteId)
   }
 
-  async jiraAddIssueComment(
+  jiraAddIssueComment(
     key: string,
     body: string,
     siteId?: string
@@ -133,7 +133,7 @@ export class RuntimeJiraCommands {
     return addIssueComment(key, body, siteId)
   }
 
-  async jiraIssueComments(
+  jiraIssueComments(
     key: string,
     siteId?: string,
     strict = false,
@@ -142,21 +142,18 @@ export class RuntimeJiraCommands {
     return getIssueComments(key, siteId, strict, mediaFormat)
   }
 
-  async jiraListProjects(
-    siteId?: JiraSiteSelection,
-    strict = false
-  ): ReturnType<typeof listProjects> {
+  jiraListProjects(siteId?: JiraSiteSelection, strict = false): ReturnType<typeof listProjects> {
     return listProjects(siteId, strict)
   }
 
-  async jiraListFavouriteFilters(
+  jiraListFavouriteFilters(
     siteId: string,
     signal?: AbortSignal
   ): ReturnType<typeof listFavouriteFilters> {
     return listFavouriteFilters(siteId, signal)
   }
 
-  async jiraListIssueTypes(
+  jiraListIssueTypes(
     projectIdOrKey: string,
     siteId?: string,
     strict = false
@@ -164,7 +161,7 @@ export class RuntimeJiraCommands {
     return listIssueTypes(projectIdOrKey, siteId, strict)
   }
 
-  async jiraListCreateFields(
+  jiraListCreateFields(
     projectIdOrKey: string,
     issueTypeId: string,
     siteId?: string,
@@ -173,11 +170,11 @@ export class RuntimeJiraCommands {
     return listCreateFields(projectIdOrKey, issueTypeId, siteId, strict)
   }
 
-  async jiraListPriorities(siteId?: string, strict = false): ReturnType<typeof listPriorities> {
+  jiraListPriorities(siteId?: string, strict = false): ReturnType<typeof listPriorities> {
     return listPriorities(siteId, strict)
   }
 
-  async jiraListAssignableUsers(
+  jiraListAssignableUsers(
     key: string,
     query?: string,
     siteId?: string,
@@ -187,11 +184,11 @@ export class RuntimeJiraCommands {
   }
 
   /** Searches all users on the site, for reporter and user-picker create fields. */
-  async jiraSearchUsers(query?: string, siteId?: string): ReturnType<typeof searchUsers> {
+  jiraSearchUsers(query?: string, siteId?: string): ReturnType<typeof searchUsers> {
     return searchUsers(query, siteId)
   }
 
-  async jiraListTransitions(
+  jiraListTransitions(
     key: string,
     siteId?: string,
     strict = false
@@ -199,7 +196,7 @@ export class RuntimeJiraCommands {
     return listTransitions(key, siteId, strict)
   }
 
-  async jiraGetProjectStatusOrder(
+  jiraGetProjectStatusOrder(
     projectKey: string,
     siteId?: string
   ): ReturnType<typeof getProjectStatusOrder> {

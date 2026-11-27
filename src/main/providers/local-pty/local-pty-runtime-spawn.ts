@@ -1,4 +1,3 @@
-import { dropInheritedNiceBoost } from '@orca/process-host/native-process-spawn'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import {
   spawnShellWithFallback,
@@ -19,9 +18,7 @@ export async function loadLocalPtyRuntimeSpawn(): Promise<LocalPtySpawn> {
   })
   const ptySpawn: typeof pty.spawn = (file, args, options) => {
     assertWslDistroAllowed(file, args)
-    const spawned = pty.spawn(file, args, options)
-    dropInheritedNiceBoost(spawned.pid)
-    return spawned
+    return pty.spawn(file, args, options)
   }
   return (params) => spawnShellWithFallback({ ...params, ptySpawn })
 }

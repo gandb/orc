@@ -12,6 +12,7 @@ const IMAGE_ATTACHMENT_AGENTS: ReadonlySet<string> = new Set<string>([
   'claude',
   'openclaude',
   'codex',
+  'gemini',
   'cursor',
   'copilot',
   'droid',
@@ -27,8 +28,7 @@ export function getAgentImageHandling(agent: string | null | undefined): AgentIm
 export const NATIVE_CHAT_QUOTED_FILE_REFERENCE = /@"(?:\\"|[^"])*"|@'[^']*'/
 
 export function formatNativeChatFileReference(filePath: string): string {
-  // A name that starts with a quote would otherwise read as a quoted reference.
-  if (!/[\s@]/.test(filePath) && !/^["']/.test(filePath)) {
+  if (!/[\s@]/.test(filePath)) {
     return `@${filePath}`
   }
   if (!filePath.includes('"')) {

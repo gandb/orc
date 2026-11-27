@@ -4,13 +4,7 @@ import type { PluginPagePreview } from './use-plugin-catalog'
 /** Plugins whose preview one Settings visit keeps; each holds a parsed manifest. */
 export const PLUGIN_PREVIEW_CACHE_CAP = 32
 
-type Entry = { revision: string; request: Promise<PluginPagePreview> }
-
-export function pluginPreviewCatalogRevision(
-  entry: Pick<PluginMarketplaceHostListing, 'marketplaceCommit' | 'managedByTeams'>
-): string {
-  return JSON.stringify([entry.marketplaceCommit, entry.managedByTeams])
-}
+type Entry = { commit: string; request: Promise<PluginPagePreview> }
 
 function pluginId(listing: PluginMarketplaceHostListing): string {
   return `${listing.marketplaceSourceId}:${listing.pluginKey}`
@@ -25,7 +19,7 @@ function pluginId(listing: PluginMarketplaceHostListing): string {
 export class PluginPreviewCache {
   private readonly entries = new Map<string, Entry>()
   // Why: a page pinned to an older listing must not displace the current revision's preview.
-  private currentRevisions = new Map<string, string>()
+  private currentCommits = new Map<string, string>()
 
   constructor(
     private readonly load: (listing: PluginMarketplaceHostListing) => Promise<PluginPagePreview>
@@ -37,9 +31,9 @@ export class PluginPreviewCache {
 
   fetch(listing: PluginMarketplaceHostListing): Promise<PluginPagePreview> {
     const id = pluginId(listing)
-    const revision = pluginPreviewCatalogRevision(listing)
+    const commit = listing.marketplaceCommit
     const cached = this.entries.get(id)
-    if (cached?.revision === revision) {
+    if (cached?.commit === commit) {
       this.entries.delete(id)
       this.entries.set(id, cached)
       return cached.request
@@ -51,10 +45,10 @@ export class PluginPreviewCache {
       }
       return result
     })
-    const current = this.currentRevisions.get(id)
-    if (current === undefined || current === revision) {
+    const current = this.currentCommits.get(id)
+    if (current === undefined || current === commit) {
       this.entries.delete(id)
-      this.entries.set(id, { revision, request })
+      this.entries.set(id, { commit, request })
       for (const oldest of this.entries.keys()) {
         if (this.entries.size <= PLUGIN_PREVIEW_CACHE_CAP) {
           break
@@ -67,11 +61,11 @@ export class PluginPreviewCache {
 
   /** Records the catalog's current revisions and drops previews of any other. */
   retainListed(listings: readonly PluginMarketplaceHostListing[]): void {
-    this.currentRevisions = new Map(
-      listings.map((listing) => [pluginId(listing), pluginPreviewCatalogRevision(listing)])
+    this.currentCommits = new Map(
+      listings.map((listing) => [pluginId(listing), listing.marketplaceCommit])
     )
     for (const [id, entry] of this.entries) {
-      if (this.currentRevisions.get(id) !== entry.revision) {
+      if (this.currentCommits.get(id) !== entry.commit) {
         this.entries.delete(id)
       }
     }

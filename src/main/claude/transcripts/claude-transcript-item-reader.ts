@@ -19,8 +19,8 @@ import {
   claudeToolUses,
   readClaudeMessageEnvelope
 } from '../structured/journal/claude-structured-item-translation'
+import { claudeMessageWithoutSyntheticText } from '../structured/journal/claude-internal-message-content'
 import { claudeTranscriptPrompt } from './claude-transcript-prompt'
-import { claudeTranscriptRowFrame } from './claude-local-command-reply'
 
 /** Every saved item used by the projection is a conditional commit dependency, even if equal. */
 export async function createClaudeTranscriptItemReader(
@@ -135,7 +135,11 @@ export function claudeTranscriptItemKeys(
   row: Record<string, unknown>,
   providerSessionId: string
 ): string[] {
-  const frame = claudeTranscriptRowFrame(row)
+  const frame = claudeMessageWithoutSyntheticText({
+    ...row,
+    session_id: row.sessionId,
+    parent_tool_use_id: null
+  })
   if (!frame) {
     return []
   }

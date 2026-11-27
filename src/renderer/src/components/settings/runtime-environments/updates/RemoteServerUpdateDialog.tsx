@@ -75,7 +75,7 @@ function ServerUpdateRow({
           <Button type="button" variant="outline" size="xs" onClick={onUpdate} disabled={disabled}>
             {entry.phase === 'failed'
               ? t('auto.components.settings.RemoteServerUpdateDialog.retry', 'Retry')
-              : t('auto.components.settings.RemoteServerUpdateDialog.update', 'Update server')}
+              : t('auto.components.settings.RemoteServerUpdateDialog.update', 'Update this server')}
           </Button>
         ) : null}
       </div>
@@ -234,7 +234,7 @@ export function RemoteServerUpdateDialog(): React.JSX.Element {
             >
               {t(
                 'auto.components.settings.RemoteServerUpdateDialog.updateAll',
-                'Update all ({{value0}})',
+                'Update all {{value0}} servers',
                 { value0: eligible.length }
               )}
             </Button>

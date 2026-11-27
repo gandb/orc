@@ -1,13 +1,15 @@
-// Reproject changed Store partitions (only the workspaces a write reported, when it did) only while subscribed; overlay live titles without reloading, rechecking only the workspaces that show a changed pane.
+// Reproject changed Store partitions only while subscribed; overlay live titles without reloading.
 // Main-owned layouts emit one records frame per operation, coalescing unscoped writes per task; window-owned layouts emit whole workspaces.
 
 import { randomUUID } from 'node:crypto'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { LoadedWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   diffPublishedLayouts,
+  indexPublishedLayout,
+  type IndexedLayoutRecords,
   type WorkspaceLayoutRecordChange
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
 import type {
@@ -15,13 +17,9 @@ import type {
   WorkspaceLayoutStreamEvent
 } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { withLiveTitles } from './published-pane-live-titles'
+import { paneStartFactsOf, withPaneStartFacts } from './pane-start-statuses'
 import type * as PaneStartStatuses from './pane-start-statuses'
-import {
-  laidLayout,
-  shownLayouts,
-  shownRecordsOf,
-  updateShownLayouts
-} from './shown-workspace-layouts'
 import {
   workspaceLayoutFrameObserver,
   workspaceLayoutPartitionReadObserver
@@ -36,6 +34,14 @@ type LayoutListener = (event: WorkspaceLayoutStreamEvent) => void
 
 /** Partitions written by an operation or task; null when unscoped. */
 export type LayoutOperationCommit = { hostIds: readonly ExecutionHostId[] | null }
+
+type Shown = {
+  json: string
+  liveTitles: string
+  layout: PublishedWorkspaceLayout
+  /** Null sends a whole layout; otherwise index records lazily on the next diff. */
+  records?: IndexedLayoutRecords | null
+}
 
 export type WorkspaceLayoutReads = Pick<
   WorkspaceLayoutStream,
@@ -56,15 +62,12 @@ export class WorkspaceLayoutStream {
   private readonly listeners = new Set<LayoutListener>()
   private readonly commitListeners = new Set<(commit: LayoutOperationCommit) => void>()
   private readonly projection: WorkspaceLayoutProjection
-  private readonly shown = shownLayouts()
+  private shown = new Map<string, Shown>()
   private stopWatching: (() => void) | null = null
   private projecting = false
   private dirty = false
   private touched: DirtyPartitions | null = null
-  /** Terminals and pane keys whose live title or start facts changed since the last flush. */
-  private liveRefs = new Set<string>()
-  /** After a failed flush, recheck every workspace once: its changed refs were dropped. */
-  private recheckAll = false
+  private liveTitlesDirty = false
   private flushQueued = false
   private failureLogged = false
   /** Never reset: replies can retain positions across resubscriptions. */
@@ -92,7 +95,7 @@ export class WorkspaceLayoutStream {
     if (!this.projecting) {
       this.projecting = true
       this.projection.clear()
-      this.shown.clear()
+      this.shown = new Map()
       this.dirty = true
     }
     // Flush pending changes before adding the subscriber so its snapshot is current.
@@ -111,8 +114,7 @@ export class WorkspaceLayoutStream {
         this.projecting = false
         // A flush already queued finds nothing to project.
         this.dirty = false
-        this.liveRefs.clear()
-        this.recheckAll = false
+        this.liveTitlesDirty = false
         this.shown.clear()
         this.watch()
       }
@@ -130,7 +132,7 @@ export class WorkspaceLayoutStream {
   }
 
   /** Shared read-only partition while subscribed, otherwise loaded per call; tests freeze it. Null without a Store. */
-  readPartition(hostId: ExecutionHostId): LoadedWorkspaceLayoutRead | null {
+  readPartition(hostId: ExecutionHostId): LoadedWorkspaceLayout | null {
     const loaded = this.projection.loaded(hostId, this.stopWatching !== null)
     if (loaded) {
       workspaceLayoutPartitionReadObserver()?.(loaded)
@@ -138,12 +140,11 @@ export class WorkspaceLayoutStream {
     return loaded
   }
 
-  /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
-  markLiveTitlesDirty(ref: string): void {
+  markLiveTitlesDirty(): void {
     if (!this.projecting) {
       return
     }
-    this.liveRefs.add(ref)
+    this.liveTitlesDirty = true
     this.schedule()
   }
 
@@ -156,9 +157,7 @@ export class WorkspaceLayoutStream {
     const wanted = this.listeners.size > 0 || this.commitListeners.size > 0
     if (wanted && !this.stopWatching) {
       const store = this.deps.store()
-      const stopWrites = store?.onWorkspaceSessionWritten?.((hostId, workspaces, refs) =>
-        this.markDirty(hostId, workspaces, refs)
-      )
+      const stopWrites = store?.onWorkspaceSessionWritten?.((hostId) => this.markDirty(hostId))
       // Switch point: a window-owned build publishes when the writes' task ends, as before.
       const stopOperations = ORCA_LAYOUT_OWNER_IS_MAIN
         ? store?.onWorkspaceSessionOperationEnded?.(() => this.flush())
@@ -189,12 +188,8 @@ export class WorkspaceLayoutStream {
     }
   }
 
-  private markDirty(
-    hostId: ExecutionHostId | null,
-    workspaces?: ReadonlySet<string>,
-    refs?: ReadonlySet<string>
-  ): void {
-    this.projection.invalidate(hostId, workspaces, refs)
+  private markDirty(hostId: ExecutionHostId | null): void {
+    this.projection.invalidate(hostId)
     this.dirty ||= this.projecting
     if (this.commitListeners.size > 0) {
       this.touched = addDirty(this.touched, hostId)
@@ -203,18 +198,17 @@ export class WorkspaceLayoutStream {
   }
 
   private flush(): void {
-    const { dirty, touched, liveRefs } = this
+    const { dirty, touched } = this
     this.touched = null
-    if (dirty || liveRefs.size > 0) {
+    if (dirty || this.liveTitlesDirty) {
       this.dirty = false
-      this.liveRefs = new Set()
+      this.liveTitlesDirty = false
       // A failed projection is logged once; it never reaches the write that notified it.
       try {
-        this.reconcile(dirty, liveRefs)
+        this.reconcile(dirty)
       } catch (error) {
         // A partial cache update requires reprojection of every partition on the next write.
         this.projection.forgetPartitions()
-        this.recheckAll = true
         this.logFailure('projection', error)
       }
     }
@@ -237,25 +231,49 @@ export class WorkspaceLayoutStream {
     }
   }
 
-  private reconcile(reproject: boolean, liveRefs: ReadonlySet<string>): void {
+  private liveTitlesOf(layout: PublishedWorkspaceLayout): (string | null)[] {
+    return layout.tabs.flatMap((tab) =>
+      (tab.terminal?.panes ?? []).map((pane) =>
+        pane.ptyId ? this.deps.liveTitle(pane.ptyId) : null
+      )
+    )
+  }
+
+  private reconcile(reproject: boolean): void {
     const next = reproject ? this.projection.project() : this.projection.published
-    const recheckAll = this.recheckAll
-    this.recheckAll = false
-    const observe = workspaceLayoutFrameObserver()
-    const before = observe ? new Map(this.shown) : null
-    const { removed, changed } = updateShownLayouts(this.shown, next, this.deps, {
-      liveRefs,
-      reprojected: reproject,
-      recheckAll
-    })
+    const removed: string[] = []
+    for (const key of this.shown.keys()) {
+      if (!next.has(key)) {
+        removed.push(key)
+      }
+    }
+    const before = this.shown
+    const shown = new Map<string, Shown>()
+    const changed: string[] = []
+    for (const [key, { layout, json }] of next) {
+      const titles = this.liveTitlesOf(layout)
+      // Switch point: a pane's start facts are live state, laid over as its title is.
+      const starts = ORCA_LAYOUT_OWNER_IS_MAIN ? paneStartFactsOf(layout, this.deps) : null
+      const liveTitles = JSON.stringify(starts ? [titles, starts] : titles)
+      const previous = before.get(key)
+      if (previous?.json === json && previous.liveTitles === liveTitles) {
+        shown.set(key, previous)
+        continue
+      }
+      const shownLayout = withLiveTitles(layout, titles)
+      const laid = starts ? withPaneStartFacts(shownLayout, starts) : shownLayout
+      shown.set(key, { json, liveTitles, layout: laid })
+      changed.push(key)
+    }
+    this.shown = shown
     // Switch point: a window-owned build sends each workspace whole, one frame each.
     if (!ORCA_LAYOUT_OWNER_IS_MAIN || !this.epoch) {
       this.deliverEach([
         ...removed.map((key): WorkspaceLayoutEvent => ({ type: 'removed', key })),
-        ...[...changed].map(([key, { current }]): WorkspaceLayoutEvent => ({
+        ...changed.map((key): WorkspaceLayoutEvent => ({
           type: 'workspace',
           key,
-          layout: current.layout
+          layout: shown.get(key)!.layout
         }))
       ])
       return
@@ -268,14 +286,11 @@ export class WorkspaceLayoutStream {
       key,
       change: 'removed'
     }))
-    for (const [key, { previous, current }] of changed) {
+    for (const key of changed) {
+      const previous = before.get(key)
+      const current = shown.get(key)!
       const change = previous
-        ? diffPublishedLayouts(
-            key,
-            shownRecordsOf(previous),
-            shownRecordsOf(current),
-            current.layout
-          )
+        ? diffPublishedLayouts(key, recordsOf(previous), recordsOf(current), current.layout)
         : { key, change: 'layout' as const, layout: current.layout }
       if (change) {
         workspaces.push(change)
@@ -286,9 +301,9 @@ export class WorkspaceLayoutStream {
     }
     const frame = { type: 'records' as const, epoch: this.epoch, seq: ++this.seq, workspaces }
     this.deliver(frame)
-    observe?.({
+    workspaceLayoutFrameObserver()?.({
       frame,
-      before: new Map([...(before ?? [])].map(([key, { layout }]) => [key, layout])),
+      before: new Map([...before].map(([key, { layout }]) => [key, layout])),
       fresh: () => this.freshLayouts(),
       titlesOnly: !reproject
     })
@@ -297,7 +312,9 @@ export class WorkspaceLayoutStream {
   private freshLayouts(): Map<string, PublishedWorkspaceLayout> {
     const fresh = new Map<string, PublishedWorkspaceLayout>()
     for (const [key, { layout }] of this.projection.projectFresh()) {
-      fresh.set(key, laidLayout(layout, this.deps))
+      const titled = withLiveTitles(layout, this.liveTitlesOf(layout))
+      const starts = ORCA_LAYOUT_OWNER_IS_MAIN ? paneStartFactsOf(layout, this.deps) : null
+      fresh.set(key, starts ? withPaneStartFacts(titled, starts) : titled)
     }
     return fresh
   }
@@ -319,4 +336,11 @@ export class WorkspaceLayoutStream {
       }
     }
   }
+}
+
+function recordsOf(shown: Shown): IndexedLayoutRecords | null {
+  if (shown.records === undefined) {
+    shown.records = indexPublishedLayout(shown.layout)
+  }
+  return shown.records
 }

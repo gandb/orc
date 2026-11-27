@@ -28,26 +28,18 @@ export type Lineage = {
 
 const UNKNOWN: Lineage = { relation: undefined }
 
-// What Orca mails as a local worker's dispatch that is that worker's result: its failed start, its
-// loss, mail it never got. Its questions and setup status are not (they stay where they were asked).
-const LOCAL_DISPATCH_RESULTS: ReadonlySet<string> = new Set(['escalation', 'worker_done'])
-
-/** A federated worker mails as its dispatch, and so does Orca for a local one: 'worker' only when
- *  that dispatch, in the Run, was created by the recipient, and for a local one only its results;
- *  anything else is unknown. */
-function dispatchWorkerLineage(
+/** A federated worker mails as its dispatch: 'worker' only when this host started that dispatch in
+ *  the Run for the recipient; anything else is unknown. */
+function federatedWorkerLineage(
   db: OrchestrationDb,
   dispatchId: string,
-  args: Pick<RelationArgs, 'runId' | 'messageType'>,
+  runId: string,
   recipient: Party
 ): Lineage {
-  const { runId } = args
-  const dispatch = db.getDispatchContextById(dispatchId)
-  const known =
-    dispatch &&
-    (db.getFederatedDispatch(dispatchId) ||
-      (localDispatch(dispatch) && LOCAL_DISPATCH_RESULTS.has(args.messageType ?? '')))
-  const creator = known && dispatch.run_id === runId ? dispatch : null
+  const dispatch = db.getFederatedDispatch(dispatchId)
+    ? db.getDispatchContextById(dispatchId)
+    : null
+  const creator = dispatch?.run_id === runId ? dispatch : null
   return creator &&
     sameParty(
       { terminalHandle: creator.creator_handle, orcaSessionId: creator.creator_orca_session_id },
@@ -64,8 +56,6 @@ type RelationArgs = {
   runId: string
   reportedDispatchId?: string
   recipientDispatchId: string | null
-  /** The mail's type: a local dispatch's own mail is lineage only for its results. */
-  messageType?: string
 }
 
 /** Delivery-time evidence only; missing, ambiguous or foreign lineage is unknown. */
@@ -96,7 +86,7 @@ export function agentMessageLineage(args: RelationArgs): Lineage {
         ? runCoordinatorKey(run)
         : resolveOrchestrationParty(args.recipient, db)
     if (sender.address.startsWith('dispatch:')) {
-      return dispatchWorkerLineage(db, sender.address.slice('dispatch:'.length), args, recipient)
+      return federatedWorkerLineage(db, sender.address.slice('dispatch:'.length), runId, recipient)
     }
     const coordinator = runCoordinatorKey(run)
     const dispatchFor = (party: Party, id?: string | null) => {

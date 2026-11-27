@@ -7,10 +7,7 @@ import { expectsBrowserClientHosting } from '../../../../../../shared/browser/cl
 import { getOrcadSshDeployment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { BrowserClientHostPlacementPreference } from '../../../../../../shared/browser/client-hosting/browser-client-host-placement'
 import type { AppState } from '@/store/types'
-import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 
 export const MANAGED_BROWSER_UNAVAILABLE_MESSAGE =
@@ -71,44 +68,38 @@ export function resolveClientCreationActionPolicy(args: {
   }
 }
 
-/** Render paths pass the statuses their hook read; actions default to the owner's current map. */
 export function getClientCreationActionPolicy(
   state: AppState,
-  worktreeId: string | null,
-  statuses: RuntimeStatuses = readAppRuntimeStatuses()
+  worktreeId: string | null
 ): ClientCreationActionPolicy {
   return worktreeId
-    ? getWorkspaceClientCreationActionPolicy(state, worktreeId, statuses)
+    ? getWorkspaceClientCreationActionPolicy(state, worktreeId)
     : creationPolicyForRuntime(
         state,
         state.settings?.activeRuntimeEnvironmentId?.trim() ?? null,
-        false,
-        statuses
+        false
       )
 }
 
 export function getWorkspaceClientCreationActionPolicy(
   state: AppState,
-  worktreeId: string,
-  statuses: RuntimeStatuses = readAppRuntimeStatuses()
+  worktreeId: string
 ): ClientCreationActionPolicy {
   const floatingWorkspace = worktreeId === FLOATING_TERMINAL_WORKTREE_ID
   return creationPolicyForRuntime(
     state,
     floatingWorkspace ? null : runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId),
-    floatingWorkspace,
-    statuses
+    floatingWorkspace
   )
 }
 
 function creationPolicyForRuntime(
   state: AppState,
   runtimeEnvironmentId: string | null,
-  floatingWorkspace: boolean,
-  statuses: RuntimeStatuses
+  floatingWorkspace: boolean
 ): ClientCreationActionPolicy {
   const runtimeStatus = runtimeEnvironmentId
-    ? (statuses.get(runtimeEnvironmentId)?.status ?? null)
+    ? (state.runtimeStatusByEnvironmentId?.get(runtimeEnvironmentId)?.status ?? null)
     : null
 
   return resolveClientCreationActionPolicy({
@@ -116,17 +107,15 @@ function creationPolicyForRuntime(
     runtimeStatus,
     floatingWorkspace,
     runtimeHostsPagesOnThisDesktop:
-      runtimeEnvironmentId !== null &&
-      runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId, statuses)
+      runtimeEnvironmentId !== null && runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId)
   })
 }
 
-type RuntimeBrowserHostingStatuses = ReadonlyMap<
-  string,
-  { status: Pick<RuntimeStatus, 'capabilities' | 'deviceScope'> | null }
->
-
 export type RuntimeBrowserHostingState = {
+  runtimeStatusByEnvironmentId?: ReadonlyMap<
+    string,
+    { status: Pick<RuntimeStatus, 'capabilities' | 'deviceScope'> | null }
+  >
   runtimeEnvironments?: readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'orcadDeployment'>[]
   settings?: Pick<GlobalSettings, 'browserClientHostedRemoteEnabled'> | null
 }
@@ -134,9 +123,7 @@ export type RuntimeBrowserHostingState = {
 /** Host orcad browser pages on this desktop through runtime tunnels; managed SSH deployments retain the SSH browser route. */
 export function runtimeHostsPagesOnThisDesktop(
   state: RuntimeBrowserHostingState,
-  runtimeEnvironmentId: string,
-  statuses: RuntimeBrowserHostingStatuses = readAppRuntimeStatuses(),
-  preference?: BrowserClientHostPlacementPreference
+  runtimeEnvironmentId: string
 ): boolean {
   if (isPairedWebClientWindow()) {
     return false
@@ -145,10 +132,10 @@ export function runtimeHostsPagesOnThisDesktop(
   if (environment && getOrcadSshDeployment(environment)) {
     return false
   }
-  const status = statuses.get(runtimeEnvironmentId)?.status
+  const status = state.runtimeStatusByEnvironmentId?.get(runtimeEnvironmentId)?.status
   return expectsBrowserClientHosting({
     enabled: state.settings?.browserClientHostedRemoteEnabled !== false,
-    preference,
+    preference: undefined,
     deviceScope: status?.deviceScope,
     capabilities: status?.capabilities
   })
@@ -169,11 +156,11 @@ export function assertRuntimeManagedBrowserCreationAvailable(
   state: RuntimeBrowserHostingState,
   runtimeEnvironmentId: string
 ): void {
-  const statuses = readAppRuntimeStatuses()
-  const capabilities = statuses.get(runtimeEnvironmentId)?.status?.capabilities
+  const capabilities =
+    state.runtimeStatusByEnvironmentId?.get(runtimeEnvironmentId)?.status?.capabilities
   if (
     !capabilities?.includes(BROWSER_SCREENCAST_RUNTIME_CAPABILITY) &&
-    !runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId, statuses)
+    !runtimeHostsPagesOnThisDesktop(state, runtimeEnvironmentId)
   ) {
     throw new Error(RUNTIME_BROWSER_UNAVAILABLE_MESSAGE)
   }

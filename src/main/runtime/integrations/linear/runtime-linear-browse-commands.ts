@@ -23,14 +23,11 @@ import {
 } from '../../../linear/teams/linear-team-queries'
 
 export class RuntimeLinearBrowseCommands {
-  async linearIssueComments(
-    issueId: string,
-    workspaceId?: string
-  ): ReturnType<typeof getIssueComments> {
+  linearIssueComments(issueId: string, workspaceId?: string): ReturnType<typeof getIssueComments> {
     return getIssueComments(issueId, workspaceId)
   }
 
-  async linearListTeams(workspaceId?: LinearWorkspaceSelection): ReturnType<typeof listTeams> {
+  linearListTeams(workspaceId?: LinearWorkspaceSelection): ReturnType<typeof listTeams> {
     return listTeams(workspaceId)
   }
 
@@ -43,7 +40,7 @@ export class RuntimeLinearBrowseCommands {
     return listProjects(query, Math.min(Math.max(1, limit), 50), workspaceId, force)
   }
 
-  async linearCreateProject(
+  linearCreateProject(
     input: LinearProjectCreateInput,
     workspaceId?: string
   ): ReturnType<typeof createProject> {
@@ -103,15 +100,15 @@ export class RuntimeLinearBrowseCommands {
     return listCustomViewProjects(viewId, Math.min(Math.max(1, limit), 50), workspaceId, force)
   }
 
-  async linearTeamStates(teamId: string, workspaceId?: string): ReturnType<typeof getTeamStates> {
+  linearTeamStates(teamId: string, workspaceId?: string): ReturnType<typeof getTeamStates> {
     return getTeamStates(teamId, workspaceId)
   }
 
-  async linearTeamLabels(teamId: string, workspaceId?: string): ReturnType<typeof getTeamLabels> {
+  linearTeamLabels(teamId: string, workspaceId?: string): ReturnType<typeof getTeamLabels> {
     return getTeamLabels(teamId, workspaceId)
   }
 
-  async linearTeamMembers(teamId: string, workspaceId?: string): ReturnType<typeof getTeamMembers> {
+  linearTeamMembers(teamId: string, workspaceId?: string): ReturnType<typeof getTeamMembers> {
     return getTeamMembers(teamId, workspaceId)
   }
 }

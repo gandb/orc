@@ -47,7 +47,7 @@ export function CodeHostSetupSteps(
                 ? t('auto.components.settings.TasksPane.openIntegrations', 'Integrations')
                 : t(
                     'auto.components.settings.TasksPane.connectInIntegrations',
-                    'Open Integrations'
+                    'Set up in Integrations'
                   )}
           </Button>
         }

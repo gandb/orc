@@ -63,14 +63,7 @@ export function observeHibernationPtyBindings(args: {
   }
 }
 
-/** Every pane's binding age, or just `onlyPaneKey`'s for a one-pane re-check. */
-export function getHibernationPtyBindingFirstSeenAtByPaneKey(
-  onlyPaneKey?: string
-): Record<string, number> {
-  if (onlyPaneKey !== undefined) {
-    const firstSeenAt = ptyBindingByPaneKey.get(onlyPaneKey)?.firstSeenAt
-    return firstSeenAt === undefined ? {} : { [onlyPaneKey]: firstSeenAt }
-  }
+export function getHibernationPtyBindingFirstSeenAtByPaneKey(): Record<string, number> {
   const out: Record<string, number> = {}
   for (const [paneKey, binding] of ptyBindingByPaneKey) {
     out[paneKey] = binding.firstSeenAt
@@ -85,12 +78,11 @@ export function recordHibernationBoundaryResolved(paneKey: string, now: number):
   }
 }
 
-export function getHibernationBoundaryResolvedAtByPaneKey(
-  onlyPaneKey?: string
-): Record<string, number> {
-  if (onlyPaneKey !== undefined) {
-    const resolvedAt = boundaryResolvedAtByPaneKey.get(onlyPaneKey)
-    return resolvedAt === undefined ? {} : { [onlyPaneKey]: resolvedAt }
-  }
+export function getHibernationBoundaryResolvedAtByPaneKey(): Record<string, number> {
   return Object.fromEntries(boundaryResolvedAtByPaneKey)
+}
+
+export function resetHibernationPaneAgeForTests(): void {
+  ptyBindingByPaneKey.clear()
+  boundaryResolvedAtByPaneKey.clear()
 }

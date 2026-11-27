@@ -39,7 +39,10 @@ function GlobalSettingsButton(): React.JSX.Element {
       onClick={openGlobalWorktreeVisibilitySettings}
     >
       <Settings className="size-3.5" />
-      {t('auto.components.sidebar.WorktreeVisibilityDialog.openGlobalSettings', 'Global settings')}
+      {t(
+        'auto.components.sidebar.WorktreeVisibilityDialog.openGlobalSettings',
+        'Manage in Global Settings'
+      )}
     </Button>
   )
 }

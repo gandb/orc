@@ -117,12 +117,10 @@ export async function readPairedHandedAgents(
             state: agent.state,
             ...(agent.workingMode ? { workingMode: agent.workingMode } : {}),
             prompt: agent.prompt,
-            stateStartedAt: agent.stateStartedAt,
-            ...(agent.toolName ? { toolName: agent.toolName } : {})
+            stateStartedAt: agent.stateStartedAt
           },
           worktreeId: row.worktreeId,
           ...(agent.taskTitle ? { taskTitle: agent.taskTitle } : {}),
-          ...(agent.conversationName ? { title: agent.conversationName } : {}),
           hostId
         })
       }

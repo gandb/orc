@@ -13,7 +13,6 @@ import {
   SkillUnsupportedStatusPill
 } from '../freshness/SkillFreshnessStatusPill'
 import { BundledSkillInstallStatus } from './BundledSkillInstallStatus'
-import { BundledSkillReplaceHint } from './BundledSkillReplaceHint'
 import type { AgentSkillSetupPanelProps } from './agent-skill-setup-panel-props'
 import { Button } from '../../ui/button'
 import {
@@ -64,10 +63,7 @@ function BundledAgentSkillSetupPanel({
     () => recheckSurfacesAfterAgentSkillInstall(onRecheck, freshnessSkillName),
     [freshnessSkillName, onRecheck]
   )
-  const skillInstall = useBundledSkillInstall({
-    onFinished: recheckAfterInstall,
-    target
-  })
+  const skillInstall = useBundledSkillInstall({ onFinished: recheckAfterInstall, target })
   const { state, ready, install } = skillInstall
   const installing = state.kind === 'installing'
   const activeSkillNames = installed ? (installedSkillNames ?? skillNames) : skillNames
@@ -124,36 +120,31 @@ function BundledAgentSkillSetupPanel({
       !unsupported &&
       (!installed || (showInstallWhenInstalled && installedButton)) &&
       !failed ? (
-        <BundledSkillReplaceHint
-          action={action}
-          replacing={!installing && installedButton === 'replace'}
+        <Button
+          type="button"
+          variant={installVariant}
+          size="sm"
+          onClick={startInstall}
+          disabled={installDisabled || installing || !ready || action.kind === 'loading'}
         >
-          <Button
-            type="button"
-            variant={installVariant}
-            size="sm"
-            onClick={startInstall}
-            disabled={installDisabled || installing || !ready || action.kind === 'loading'}
-          >
-            {installing ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : (
-              <Download className="size-3.5" />
-            )}
-            {installing
-              ? t('auto.components.settings.AgentSkillSetupPanel.installing', 'Installing...')
-              : installedButton === 'replace'
-                ? t(
-                    'auto.components.settings.AgentSkillSetupPanel.replaceWithOrcaCopy',
-                    'Replace with Orca’s'
-                  )
-                : action.kind === 'run' && action.changes
-                  ? bundledSkillSetupActionLabel(action.changes, t)
-                  : installed
-                    ? resolvedInstalledInstallLabel
-                    : resolvedInstallLabel}
-          </Button>
-        </BundledSkillReplaceHint>
+          {installing ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : (
+            <Download className="size-3.5" />
+          )}
+          {installing
+            ? t('auto.components.settings.AgentSkillSetupPanel.installing', 'Installing...')
+            : installedButton === 'replace'
+              ? t(
+                  'auto.components.settings.AgentSkillSetupPanel.replaceWithOrcaCopy',
+                  "Replace with Orca's copy"
+                )
+              : action.kind === 'run' && action.changes
+                ? bundledSkillSetupActionLabel(action.changes, t)
+                : installed
+                  ? resolvedInstalledInstallLabel
+                  : resolvedInstallLabel}
+        </Button>
       ) : null}
       {!installed || showRecheckWhenInstalled ? (
         <Button

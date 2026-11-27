@@ -40,13 +40,11 @@ const chatPathsExistRead = bindDeferredRpcOperation(
   })
 )
 
-/** Paths in a chat's text, checked in batches against the chat's workspace on its host. Relative
- *  paths resolve from `pathBase` (the sub-folder an adopted chat runs in) when given. */
+/** Paths in a chat's text, checked in batches against the chat's workspace on its host. */
 export function createMobileNativeChatFileLinkExistence(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
-  worktreePath: string,
-  pathBase: string | null = null
+  worktreePath: string
 ): NativeChatFileLinkExistence {
   // Why: a host from before this check refuses it; its paths link as the old detector linked them.
   let hostChecks = true
@@ -64,7 +62,7 @@ export function createMobileNativeChatFileLinkExistence(
   const worktree = `id:${worktreeId}`
   return createNativeChatFileLinkChecker<string>({
     lookup: (link) => {
-      const resolved = resolveTerminalFileLink(link, pathBase ?? worktreePath, null)
+      const resolved = resolveTerminalFileLink(link, worktreePath, null)
       const relativePath = resolved
         ? relativePathInsideRoot(worktreePath, resolved.absolutePath)
         : null
@@ -116,7 +114,6 @@ export function useMobileNativeChatMarkdownLinks({
   connState,
   worktreeId,
   worktreePath,
-  pathBase,
   isWorking
 }: {
   /** The chat is on screen; the `#123` repo is looked up only then. */
@@ -125,17 +122,15 @@ export function useMobileNativeChatMarkdownLinks({
   connState: ConnectionState
   worktreeId: string
   worktreePath: string | null
-  /** Where relative paths resolve when the chat runs in a workspace sub-folder. */
-  pathBase: string | null
   isWorking: boolean
 }): MobileMarkdownLinks {
   const connected = connState === 'connected'
   const fileLinks = useMemo(
     () =>
       client && worktreePath
-        ? createMobileNativeChatFileLinkExistence(client, worktreeId, worktreePath, pathBase)
+        ? createMobileNativeChatFileLinkExistence(client, worktreeId, worktreePath)
         : null,
-    [client, worktreeId, worktreePath, pathBase]
+    [client, worktreeId, worktreePath]
   )
   useRecheckNativeChatFileLinksWhenSettled(fileLinks, isWorking)
   // Why: answers missed while the host was unreachable stay plain until something asks again.

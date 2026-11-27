@@ -16,7 +16,6 @@ import type { SettingsNavigationModel } from './use-settings-navigation-model'
 import type { SettingsTerminalModel } from '../page/use-settings-terminal-model'
 import { watchForSettingsDeepLinkTarget } from './settings-deep-link-target-watcher'
 import { requestSettingsTargetReveal } from '../section-layout/settings-target-highlight'
-import { startRevealedSettingsTargetFocus } from './settings-target-focus'
 import {
   cancelPendingSettingsDeepLinkTargetWatch,
   cancelPendingSettingsSubsectionScrollFrame,
@@ -73,8 +72,6 @@ export function useSettingsRepoScrollEffects(
     pendingScrollTargetRef,
     pendingScrollTargetWatchRef,
     pendingSubsectionScrollFrameRef,
-    pendingFocusTargetRef,
-    pendingFocusWatchRef,
     repoHooksRequestSeqRef
   } = interactions
   const { visibleNavSections, visibleSectionIds } = navigation
@@ -172,12 +169,6 @@ export function useSettingsRepoScrollEffects(
     }
     // This pass re-evaluates the pending target; cancel the previous watch first.
     cancelPendingSettingsDeepLinkTargetWatch(pendingScrollTargetWatchRef)
-    const focusRevealedTarget = (targetId: string): void =>
-      startRevealedSettingsTargetFocus(
-        { pendingFocusTargetRef, pendingFocusWatchRef },
-        contentScrollRef.current,
-        targetId
-      )
 
     // Subsection links clear filters that could hide their rows; pane links retain filtering to force the pane open.
     if (
@@ -222,7 +213,6 @@ export function useSettingsRepoScrollEffects(
             if (pendingScrollTargetRef.current === scrollTargetId) {
               pendingNavSectionRef.current = null
               pendingScrollTargetRef.current = null
-              pendingFocusTargetRef.current = null
               agentTargetDeadlineRef.current = null
             }
           }
@@ -241,7 +231,6 @@ export function useSettingsRepoScrollEffects(
               }
               scrollSubsectionIntoView(scrollTargetId, container)
               setHighlightedSettingsTarget({ id: scrollTargetId })
-              focusRevealedTarget(scrollTargetId)
               dropTarget()
             },
             onTimeout: dropTarget,
@@ -260,7 +249,6 @@ export function useSettingsRepoScrollEffects(
             onTimeout: () => {
               pendingNavSectionRef.current = null
               pendingScrollTargetRef.current = null
-              pendingFocusTargetRef.current = null
             }
           })
           return
@@ -270,7 +258,6 @@ export function useSettingsRepoScrollEffects(
           requestSettingsTargetReveal(revealTarget)
         }
         setHighlightedSettingsTarget({ id: scrollTargetId })
-        focusRevealedTarget(scrollTargetId)
         const scrollToSubsection = (): void => {
           scrollSubsectionIntoView(scrollTargetId, contentScrollRef.current)
         }
@@ -309,8 +296,6 @@ export function useSettingsRepoScrollEffects(
     pendingScrollTargetRef,
     pendingScrollTargetWatchRef,
     pendingSubsectionScrollFrameRef,
-    pendingFocusTargetRef,
-    pendingFocusWatchRef,
     setActiveSectionId,
     setPendingNavRequestTick,
     setSettingsSearchQuery,

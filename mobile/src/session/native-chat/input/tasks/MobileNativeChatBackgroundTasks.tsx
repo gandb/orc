@@ -20,7 +20,6 @@ import type { AgentChildRowModel } from '../../../../../../src/shared/agent-stat
 import type { AgentSessionBackgroundTask } from '../../../../../../src/shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { sayMobileBackgroundTask as say } from './mobile-background-task-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import {
   backgroundTasksHeaderContent,
   backgroundTasksHeaderText,
@@ -122,17 +121,21 @@ function TaskRow({
           </Text>
         ) : null}
         {stopId !== null ? (
-          // Held until the task's row leaves after a confirmed stop.
-          <MobilePendingButton
-            label={say('stop')}
+          <Pressable
+            accessibilityRole="button"
             accessibilityLabel={say('stopTask', { value0: mobileAgentChildRowName(row) })}
+            accessibilityState={{ disabled: busy }}
+            disabled={busy}
             hitSlop={6}
-            style={styles.textAction}
-            labelStyle={styles.actionLabel}
-            spinnerColor={colors.textPrimary}
-            pending={busy}
+            style={({ pressed }) => [
+              styles.textAction,
+              pressed && strip.pressed,
+              busy && styles.disabled
+            ]}
             onPress={() => onStop(stopId)}
-          />
+          >
+            <Text style={styles.actionLabel}>{say('stop')}</Text>
+          </Pressable>
         ) : null}
       </View>
       {row.owned.length > 0 ? (
@@ -178,8 +181,7 @@ function MobileNativeChatBackgroundTasksImpl({
     [view.children, view.tasks, view.settledTasks, rowContext, t]
   )
   const now = useNow(1_000, view.show && backgroundTasksStripTicks(groups, expanded))
-  // A coordinator's feed can hold only its workers' presence; they have their own strip.
-  if (!view.show || (view.workerDock && groups.length === 0 && !view.incomplete)) {
+  if (!view.show) {
     return null
   }
   // Elapsed anchors are host-stamped; read them on the host's clock, as the turn bar's start is.
@@ -253,16 +255,22 @@ function MobileNativeChatBackgroundTasksImpl({
               <Text style={styles.unavailable}>{say('detailsUnavailable')}</Text>
             ) : null}
             {view.offersStopAll ? (
-              <MobilePendingButton
-                label={say('stop')}
+              <Pressable
+                accessibilityRole="button"
                 accessibilityLabel={say('stopAll')}
+                accessibilityState={{ disabled: stopping.all }}
+                disabled={stopping.all}
                 hitSlop={6}
-                style={[styles.textAction, styles.stopAll]}
-                labelStyle={styles.actionLabel}
-                spinnerColor={colors.textPrimary}
-                pending={stopping.all}
+                style={({ pressed }) => [
+                  styles.textAction,
+                  styles.stopAll,
+                  pressed && strip.pressed,
+                  stopping.all && styles.disabled
+                ]}
                 onPress={() => onStop()}
-              />
+              >
+                <Text style={styles.actionLabel}>{say('stop')}</Text>
+              </Pressable>
             ) : null}
           </ScrollView>
         ) : null}
@@ -368,5 +376,8 @@ const styles = themedStyleSheet(() => ({
     color: colors.textPrimary,
     fontSize: typography.metaSize,
     fontWeight: '500'
+  },
+  disabled: {
+    opacity: 0.5
   }
 }))

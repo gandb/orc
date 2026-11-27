@@ -31,7 +31,6 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   connected = true
   groupVerdict: 'exited' | 'live' | 'unverifiable' = 'unverifiable'
   writerPid?: number
-  watcherPid?: number
   pid?: number
   private publication?: Promise<Ownership>
   private ownership?: Ownership
@@ -54,7 +53,7 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
   private readonly reapRequested = Promise.withResolvers<void>()
 
   constructor(
-    readonly raw: ProviderOwnerProcess,
+    private readonly raw: ProviderOwnerProcess,
     private readonly spec: ProviderSpawnSpec,
     private readonly bootId: string
   ) {
@@ -144,7 +143,6 @@ export class DirectProviderChild extends EventEmitter implements ProviderChild {
     }
     const { leaderPid, watcherPid } = await bootstrap.initial
     this.writerPid = leaderPid
-    this.watcherPid = watcherPid
     if (this.canceled || this.outcome !== undefined) {
       throw new Error('Provider launch canceled before registration')
     }

@@ -163,3 +163,5 @@ ci-shards/
 /.build/windows-native-benchmark/
 
 .local/static-analysis-research/
+/.bot-forum
+/.playwright-mcp

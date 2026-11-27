@@ -99,7 +99,10 @@ export async function reopenNativeChatCliForkOrigin(
   forkOrigins.delete(key)
   const opened = await openDesktopStructuredSession(
     { kind: 'history', structuredSession: origin, agent: terminal.agent },
-    { target, feedback: quietOpenFeedback }
+    target,
+    undefined,
+    undefined,
+    quietOpenFeedback
   )
   if (opened.kind !== 'opened') {
     return false

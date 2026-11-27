@@ -1,7 +1,9 @@
-import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
 import { BotTidyUpLine } from '@/components/bots/BotTidyUpLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
-import * as Fallback from '../../../../../../shared/native-chat/transcript/notices/claude-model-fallback'
+import {
+  CLAUDE_MODEL_FALLBACK_COPY,
+  claudeModelFallbackLabels
+} from '../../../../../../shared/native-chat/transcript/notices/claude-model-fallback'
 import { NativeChatUsageLimitRow } from '../../usage/NativeChatUsageLimitRow'
 import { agentSessionGoalControlWords } from '../../session/goals/agent-session-goal-control-words'
 import { AlertCircle, AlertTriangle, Info, Notebook } from 'lucide-react'
@@ -38,7 +40,10 @@ import {
 } from '../../../../../../shared/bots/bot-context-note'
 import { NativeChatDividerRow } from '../../NativeChatDividerRow'
 import { agentSessionRestartNoteText } from './agent-session-restart-note-text'
-import * as Details from '../diagnostics/NativeChatProviderDetails'
+import {
+  NativeChatDetailsDisclosure,
+  ProviderFrameRow
+} from '../diagnostics/NativeChatProviderDetails'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import {
   isNativeChatFailureRowResolved,
@@ -54,10 +59,7 @@ import {
 } from '../../../../../../shared/agent-session/failures/agent-session-failure-copy'
 import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
 import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
-import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
-import { nativeChatSignInHostWords } from '../../host-access/native-chat-sign-in-notice'
-import { NativeChatNoticeAuthRecovery } from '../../antigravity-auth/NativeChatAntigravityAuthRecovery'
-import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
+import { nativeChatAntigravitySignInContent } from '../../host-access/native-chat-antigravity-settings'
 
 const HOST_STATUS_WORDS: Record<AgentSessionHostStatusPresentation, () => string> = {
   'history-repaired': () =>
@@ -111,10 +113,6 @@ export function NativeChatNoticeRow({
   useTranslation()
   const orcaStopView = useNativeChatOrcaStopView()
 
-  if (block.presentation === NATIVE_CHAT_GOAL_CHECK_SUMMARY) {
-    return <NativeChatGoalCheckNotice text={block.text} />
-  }
-
   if (block.presentation === PULL_REQUEST_EVENT_PRESENTATION) {
     return (
       <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
@@ -156,7 +154,7 @@ export function NativeChatNoticeRow({
         <button
           type="button"
           onClick={() => openBotSettings(botId, changed.length === 1 ? changed[0] : undefined)}
-          className="truncate rounded-sm text-left hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="line-clamp-2 rounded-sm text-left hover:text-chat-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           {changed.map((change) => BOT_CONTEXT_WORDS[change]()).join(' · ')}
         </button>
@@ -176,8 +174,8 @@ export function NativeChatNoticeRow({
       <p className="min-w-0 max-w-full select-text text-sm text-chat-foreground-faint [overflow-wrap:anywhere]">
         {t(
           'components.native-chat.notices.modelFallback',
-          Fallback.CLAUDE_MODEL_FALLBACK_COPY,
-          Fallback.claudeModelFallbackLabels(look)
+          CLAUDE_MODEL_FALLBACK_COPY,
+          claudeModelFallbackLabels(look)
         )}
       </p>
     )
@@ -234,7 +232,7 @@ export function NativeChatNoticeRow({
             )
     const payload = block.providerFrame?.payload
     return (
-      <Details.NativeChatDetailsDisclosure summary={summary} bodyClassName={toneClass(look.tone)}>
+      <NativeChatDetailsDisclosure summary={summary} bodyClassName={toneClass(look.tone)}>
         {block.text}
         {payload ? '\n\n' : ''}
         {payload?.truncated
@@ -245,7 +243,7 @@ export function NativeChatNoticeRow({
             )}\n`
           : ''}
         {payload?.head}
-      </Details.NativeChatDetailsDisclosure>
+      </NativeChatDetailsDisclosure>
     )
   }
   // Name Orca and its host as the stop cause; without host context, preserve the original words.
@@ -258,6 +256,12 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   const failure = readWholeAgentSessionFailureFact(block.failure)
+  const antigravitySignInContent = nativeChatAntigravitySignInContent(
+    failure?.kind,
+    agentName,
+    failure?.account,
+    t
+  )
   // Reword only text fully described by its fact; other host text may carry command advice.
   const factSurface =
     failure &&
@@ -343,14 +347,6 @@ export function NativeChatNoticeRow({
         : tone === 'notice'
           ? Info
           : null
-  const details =
-    block.providerFrame || detail ? (
-      <Details.ProviderFrameRow
-        block={block}
-        detail={detail}
-        summary={t('components.native-chat.notices.details', 'Details')}
-      />
-    ) : null
   const row = (resolved: boolean): React.JSX.Element => (
     <div
       className={cn(
@@ -361,42 +357,23 @@ export function NativeChatNoticeRow({
     >
       <div className="flex items-start gap-2">
         {Icon ? <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" /> : null}
-        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">{text}</p>
+        <p className="min-w-0 flex-1 whitespace-pre-wrap break-words">
+          {(resolved ? null : antigravitySignInContent) ?? text}
+        </p>
         {continueOffered ? (
           <NativeChatInterruptedContinueButton onContinue={orcaStopView.continueNow} />
         ) : null}
       </div>
       <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} />
-      {resolved ? null : <NativeChatNoticeAuthRecovery block={block} agentName={agentName} />}
-      {details}
+      {block.providerFrame || detail ? (
+        <ProviderFrameRow
+          block={block}
+          detail={detail}
+          summary={t('components.native-chat.notices.details', 'Details')}
+        />
+      ) : null}
     </div>
   )
-  if (!named && failure?.kind === 'notSignedIn') {
-    // The fact names the failure, so an older host's longer sentence still reads as the short one;
-    // words beyond the standard sentence stay under Details.
-    const hostWords = nativeChatSignInHostWords(block.text, failure, agentName)
-    const signInDetail =
-      hostWords && detail && !hostWords.includes(detail.trim())
-        ? `${hostWords}\n\n${detail}`
-        : (hostWords ?? detail)
-    return (
-      <NativeChatTranscriptSignInNotice
-        agentName={agentName}
-        account={failure.account}
-        rowId={messageId}
-        fallback={row}
-        details={
-          block.providerFrame || signInDetail ? (
-            <Details.ProviderFrameRow
-              block={block}
-              detail={signInDetail}
-              summary={t('components.native-chat.notices.details', 'Details')}
-            />
-          ) : null
-        }
-      />
-    )
-  }
   // Only setup failures read the setup context, so other rows skip its changes.
   return isNativeChatSetupFailureKind(block.failure?.kind) ? (
     <NativeChatSetupFailureRow rowId={messageId} row={row} />

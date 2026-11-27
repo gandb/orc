@@ -85,11 +85,12 @@ export function useStaleConflictOperationPolling(args: {
           if (!isConnectionReady(connectionId) || !target) {
             continue
           }
-          // A 3 s poll: no use of an idle WSL host (#46567).
-          const op = await getRuntimeGitConflictOperation(
-            { target, worktreeId: id, worktreePath: path, connectionId },
-            { background: true }
-          )
+          const op = await getRuntimeGitConflictOperation({
+            target,
+            worktreeId: id,
+            worktreePath: path,
+            connectionId
+          })
           if (!active) {
             return
           }

@@ -1,6 +1,5 @@
 // `orca bot connectors --offer`: a bot that needs Slack, Linear, GitHub or Google asks Orca to put a
 // Connect card in its chat, instead of telling its owner where to click.
-import { noWindowAnswersGoogleCards } from '../../../google/google-card-reach'
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '../../../../shared/bot-types'
 import {
@@ -14,11 +13,9 @@ import { BotConnectorOffer } from '../../../../shared/rpc-contract/bots-look-aro
 import { hostGoogleBotState } from '../../../bots/bot-google-access'
 import { botOfSession } from '../../../bots/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../bots/bot-look-around-policy'
-import { refuseBotGroupRoomCard } from '../../../bots/bot-group-session-access'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { defineMethod, InvalidArgumentError } from '../core'
-import { orcaSignInServer } from '../../../bots/orca-sign-in-server'
 
 /** The bot whose own chat on this host asks; never one a paired device or a Look around names. */
 function offeringBot(
@@ -41,10 +38,8 @@ function offeringBot(
 export async function postConnectorOffer(
   callerSessionId: string,
   bot: Pick<Bot, 'name'>,
-  offer: ConnectorOffer,
-  runtime: Pick<OrcaRuntimeService, 'servesWithoutWindow'>
+  offer: ConnectorOffer
 ): Promise<void> {
-  refuseBotGroupRoomCard(callerSessionId)
   const host = getStructuredAgentSessionHost()
   // Null for a session this host doesn't run.
   const destination = await host?.captureAgentStartDestination(callerSessionId)
@@ -53,10 +48,7 @@ export async function postConnectorOffer(
   }
   await host.appendAgentStart(
     destination,
-    {
-      body: connectorOfferBody(offer, bot.name, orcaSignInServer(runtime)),
-      messageId: `connector-offer:${randomUUID()}`
-    },
+    { body: connectorOfferBody(offer, bot.name), messageId: `connector-offer:${randomUUID()}` },
     Date.now()
   )
 }
@@ -71,17 +63,11 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
     const signIn = signInOfferReply(
       bot,
       source,
-      runtime.getConnectorCloud()?.status(),
-      orcaSignInServer(runtime)
+      runtime.getConnectorCloud()?.status() === 'signed-out'
     )
     if (signIn) {
       if (signIn.offered) {
-        await postConnectorOffer(
-          callerSessionId,
-          bot,
-          { botId: bot.id, source, signIn: true },
-          runtime
-        )
+        await postConnectorOffer(callerSessionId, bot, { botId: bot.id, source, signIn: true })
       }
       return signIn
     }
@@ -90,24 +76,19 @@ export const BOT_CONNECTOR_OFFER_METHOD = defineMethod({
     }
     const answer: ReturnType<typeof connectorOfferReply> =
       source === 'google'
-        ? googleOfferReply(await hostGoogleBotState(bot), {
-            headless: noWindowAnswersGoogleCards(runtime),
+        ? googleOfferReply(hostGoogleBotState(bot), {
+            headless: runtime.servesWithoutWindow(),
             botName: bot.name
           })
         : connectorOfferReply(bot, source, workspace)
     const { addAccess, ...reply } = answer
     if (reply.offered) {
-      await postConnectorOffer(
-        callerSessionId,
-        bot,
-        {
-          botId: bot.id,
-          source,
-          ...(workspace ? { workspace } : {}),
-          ...(addAccess ? { addAccess } : {})
-        },
-        runtime
-      )
+      await postConnectorOffer(callerSessionId, bot, {
+        botId: bot.id,
+        source,
+        ...(workspace ? { workspace } : {}),
+        ...(addAccess ? { addAccess } : {})
+      })
     }
     return reply
   }

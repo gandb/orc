@@ -20,13 +20,10 @@ export type RuntimeMobileSessionSyncKey = {
   activeTabTypeByWorktree: AppState['activeTabTypeByWorktree']
   activeTabId: AppState['activeTabId']
   activeBrowserTabIdByWorktree: AppState['activeBrowserTabIdByWorktree']
-  // Sound changes nothing else a row reads, so a host's speaker icon needs its own publish trigger.
-  browserAudiblePageIds: AppState['browserAudiblePageIds']
-  browserAudioMutedTabIds: AppState['browserAudioMutedTabIds']
   generatedTabTitlesEnabled: boolean
   systemPrefersDark: boolean | null
   terminalThemeProjection: string
-  tabsProjection: number
+  tabsProjection: string
   openFilesProjection: string
   browserProjection: string
   editorDraftsProjection: ReadonlyMap<string, string>
@@ -42,15 +39,14 @@ export type FallbackEditorTabTarget = {
   groupId: string | null
 }
 export type TabsProjectionCacheEntry = {
-  worktreeId: string
   tabs: NonNullable<AppState['tabsByWorktree'][string]>
+  worktreeIdJson: string
   projection: string
 }
 export type TabsProjectionCache = {
   source: AppState['tabsByWorktree']
-  /** In source order; addressed writes keep surviving keys in place and append added ones. */
   entries: Map<string, TabsProjectionCacheEntry>
-  revision: number
+  projection: string
 }
 export type OpenFilesProjectionCacheEntry = {
   file: AppState['openFiles'][number]
@@ -140,8 +136,6 @@ export type MobileSessionWorktreeInputs = {
     string,
     NonNullable<AppState['browserCertificateFailuresByPageId']>[string]
   >
-  audibleBrowserPageIds: ReadonlyMap<string, true>
-  audioMutedBrowserWorkspaceIds: ReadonlyMap<string, true>
   activeEditorFileId: string | null
   activeEditorTabType: AppState['activeTabType'] | null
   activeTerminalTabId: string | null

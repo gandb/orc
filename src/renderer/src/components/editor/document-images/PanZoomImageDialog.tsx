@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react'
-import { ChevronLeft, ChevronRight, Copy, Maximize, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { Copy, Maximize, X, ZoomIn, ZoomOut } from 'lucide-react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -7,7 +7,6 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import { cn } from '@/lib/class-names'
 import {
   clipboardImageCopyErrorDescription,
   imageCopyFailedMessage
@@ -21,7 +20,7 @@ import { useViewerZoomCommands } from '../viewer-viewport/use-viewer-zoom-comman
 
 type PanZoomImageDialogProps = Omit<
   React.ComponentProps<typeof DialogContent>,
-  'children' | 'className' | 'showCloseButton' | 'onOpenAutoFocus' | 'size' | 'surface'
+  'children' | 'className' | 'showCloseButton' | 'onOpenAutoFocus' | 'size'
 > & {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -34,26 +33,7 @@ type PanZoomImageDialogProps = Omit<
   background?: string
   /** Shown instead of the image while it has no source or after it fails to load. */
   fallback?: React.ReactNode
-  /** Shown over the image from when it has a source until it loads or fails, e.g. while a remote
-   *  image downloads; the image stays mounted underneath so it can load. */
-  loadingFallback?: React.ReactNode
   toolbarActions?: React.ReactNode
-  /** In a set of images: steps back or on, by the toolbar arrows or ← and →. Null at that end; both
-   *  omitted for a lone image, which shows no arrows. */
-  onPrevious?: (() => void) | null
-  onNext?: (() => void) | null
-  /** Identifies the image shown when its source can repeat: two equal URLs still start fitted. */
-  imageKey?: string
-  /** Beside the arrows, e.g. the set's position. */
-  stepStatus?: React.ReactNode
-  /** Stays mounted while images change, e.g. a live region that announces each step. */
-  liveContent?: React.ReactNode
-  /** Steps across a chat's images: the dialog shows its own focus and keeps room for the title. */
-  gallery?: boolean
-  /** The image failed to load or decode; it shows `fallback` from then on. */
-  onImageError?: () => void
-  /** The shown image finished loading, e.g. to offer Copy only once it is on screen. */
-  onImageLoad?: () => void
 }
 
 async function copyImageAsPng(
@@ -101,19 +81,8 @@ export function PanZoomImageDialog({
   showTitle = false,
   background,
   fallback,
-  loadingFallback,
   toolbarActions,
-  onPrevious,
-  onNext,
-  imageKey,
-  stepStatus,
-  liveContent,
-  gallery = false,
-  onImageError,
-  onImageLoad,
   onCloseAutoFocus,
-  onKeyDown,
-  busy,
   ...contentProps
 }: PanZoomImageDialogProps): React.JSX.Element {
   const openerRef = useRef<Element | null>(null)
@@ -122,24 +91,8 @@ export function PanZoomImageDialog({
       <DialogContent
         aria-describedby={undefined}
         {...contentProps}
-        busy={busy}
-        onKeyDown={(event) => {
-          onKeyDown?.(event)
-          const step =
-            event.key === 'ArrowLeft' ? onPrevious : event.key === 'ArrowRight' ? onNext : undefined
-          if (
-            step &&
-            !event.defaultPrevented &&
-            !event.altKey &&
-            !event.metaKey &&
-            !event.ctrlKey
-          ) {
-            event.preventDefault()
-            step()
-          }
-        }}
         showCloseButton={false}
-        surface={gallery ? 'media-gallery' : 'media'}
+        className="h-[90dvh] w-[90vw] max-w-[90vw] overflow-hidden sm:max-w-[90vw]"
         onOpenAutoFocus={(event) => {
           // Dialogs without triggers need an explicit opener for focus restoration.
           openerRef.current = document.activeElement
@@ -167,34 +120,17 @@ export function PanZoomImageDialog({
         }}
       >
         <DialogTitle className="sr-only">{title}</DialogTitle>
-        {/* Mount with dialog content, and again per image, so each starts fitted. */}
+        {/* Mount with dialog content so each opening starts fitted. */}
         <PanZoomImageCanvas
-          key={imageKey ?? src ?? title}
           src={src}
           size={size}
           title={title}
           showTitle={showTitle}
           background={background}
           fallback={fallback}
-          loadingFallback={loadingFallback}
           toolbarActions={toolbarActions}
-          onPrevious={onPrevious}
-          onNext={onNext}
-          stepStatus={stepStatus}
-          gallery={gallery}
-          onImageError={onImageError}
-          onImageLoad={onImageLoad}
           onClose={() => onOpenChange(false)}
-          closeOnBackdrop={!busy}
         />
-        {/* Above the image, so a zoomed picture of any color never hides where focus is. */}
-        {gallery ? (
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0 hidden shadow-[inset_0_0_0_2px_var(--background),inset_0_0_0_4px_var(--foreground)] group-focus-visible/media-gallery:block"
-          />
-        ) : null}
-        {liveContent}
       </DialogContent>
     </Dialog>
   )
@@ -207,128 +143,51 @@ function PanZoomImageCanvas({
   showTitle,
   background,
   fallback,
-  loadingFallback,
   toolbarActions,
-  onPrevious,
-  onNext,
-  stepStatus,
-  gallery,
-  onImageError,
-  onImageLoad,
-  onClose,
-  closeOnBackdrop
+  onClose
 }: Pick<
   PanZoomImageDialogProps,
-  | 'src'
-  | 'size'
-  | 'title'
-  | 'showTitle'
-  | 'background'
-  | 'fallback'
-  | 'loadingFallback'
-  | 'toolbarActions'
-  | 'onPrevious'
-  | 'onNext'
-  | 'stepStatus'
-  | 'gallery'
-  | 'onImageError'
-  | 'onImageLoad'
-> & { onClose: () => void; closeOnBackdrop: boolean }): React.JSX.Element {
+  'src' | 'size' | 'title' | 'showTitle' | 'background' | 'fallback' | 'toolbarActions'
+> & { onClose: () => void }): React.JSX.Element {
   const t = useTranslate()
   const [loaded, setLoaded] = useState<{ src: string; size: PanZoomSize } | null>(null)
   const [failedSrc, setFailedSrc] = useState<string | null>(null)
-  // The source whose load or error last fired: until then the image is still on its way.
-  const [settledSrc, setSettledSrc] = useState<string | null>(null)
   const imageSrc = src && src !== failedSrc ? src : null
-  const loading = loadingFallback !== undefined && imageSrc !== null && imageSrc !== settledSrc
   const content = size ?? (loaded && loaded.src === imageSrc ? loaded.size : null)
-  // Fitted images stay clear of the toolbar row above them.
-  const panZoom = usePanZoomViewport({
-    content,
-    fitPadding: 96,
-    actualSizeClickZoom: 2,
-    zoomedDragPans: true,
-    onClickOutsideContent: closeOnBackdrop ? onClose : undefined
-  })
+  const panZoom = usePanZoomViewport({ content })
   useViewerZoomCommands(panZoom, 'popup')
 
   return (
     <>
+      {/* Anchor to dialog edges so padding cannot frame the canvas. */}
       <PanZoomImageSurface
         panZoom={panZoom}
         src={imageSrc}
         alt={title}
         content={content}
-        className="absolute inset-0"
+        className="absolute inset-0 bg-background"
         background={background}
-        backdrop
         fallback={fallback}
         onLoad={(event) => {
           const { naturalWidth: width, naturalHeight: height } = event.currentTarget
           if (imageSrc && width > 0 && height > 0) {
             setLoaded({ src: imageSrc, size: { width, height } })
           }
-          if (imageSrc) {
-            setSettledSrc(imageSrc)
-            onImageLoad?.()
-          }
         }}
-        onError={() => {
-          setSettledSrc(imageSrc)
-          setFailedSrc(imageSrc)
-          onImageError?.()
-        }}
+        onError={() => setFailedSrc(imageSrc)}
       />
-      {loading ? (
-        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          {loadingFallback}
-        </div>
-      ) : null}
       {/* These dialogs can open outside the app tooltip provider. */}
       <TooltipProvider>
-        {/* Below the titlebar, clear of native window controls. */}
-        <div
-          className={cn(
-            'pointer-events-none absolute inset-x-3 top-12 flex items-start gap-3',
-            // Narrow windows move the toolbar under the title rather than squeeze the name away.
-            gallery && 'flex-wrap justify-end'
-          )}
-        >
+        <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start gap-3">
           {showTitle ? (
             <span
               aria-hidden
-              // A hit target, so a click on the title never reaches the canvas and closes it.
-              className={cn(
-                'pointer-events-auto truncate rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground shadow-xs',
-                gallery ? 'mr-auto min-w-[10ch]' : 'min-w-0'
-              )}
+              className="min-w-0 truncate rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground shadow-xs"
             >
               {title}
             </span>
           ) : null}
           <div className="pointer-events-auto ml-auto flex shrink-0 items-center gap-0.5 rounded-md border border-border bg-background p-0.5 shadow-xs">
-            {onPrevious !== undefined || onNext !== undefined ? (
-              <>
-                <ToolbarButton
-                  label={t('auto.components.editor.PanZoomImageDialog.previous', 'Previous image')}
-                  data-image-step="previous"
-                  disabled={!onPrevious}
-                  onClick={() => onPrevious?.()}
-                >
-                  <ChevronLeft />
-                </ToolbarButton>
-                <ToolbarButton
-                  label={t('auto.components.editor.PanZoomImageDialog.next', 'Next image')}
-                  data-image-step="next"
-                  disabled={!onNext}
-                  onClick={() => onNext?.()}
-                >
-                  <ChevronRight />
-                </ToolbarButton>
-                {stepStatus}
-                <span aria-hidden className="mx-0.5 h-4 w-px bg-border" />
-              </>
-            ) : null}
             <ToolbarButton
               label={t('auto.components.editor.PanZoomImageDialog.zoomOut', 'Zoom out')}
               disabled={!panZoom.canZoomOut}

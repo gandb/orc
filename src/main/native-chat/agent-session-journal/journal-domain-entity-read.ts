@@ -167,8 +167,7 @@ export function readJournalDomainEntity(
         body: readJournalDomainSubmissionBody(
           db,
           { sessionId: scope.sessionId, epoch: scope.epoch },
-          operation.clientMessageId,
-          operation.family
+          operation.clientMessageId
         )
       }
     case 'acceptance': {

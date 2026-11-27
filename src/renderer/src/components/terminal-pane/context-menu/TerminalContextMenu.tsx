@@ -262,9 +262,12 @@ function TerminalContextMenuItems({
           {isNativeChatView
             ? t(
                 'components.tab.bar.SortableTabContextMenu.switchToTerminalView',
-                'Continue in terminal'
+                'Continue with Terminal Agent'
               )
-            : t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')}
+            : t(
+                'components.tab.bar.SortableTabContextMenu.switchToChatView',
+                'Continue in Chat UI'
+              )}
           {shortcuts.nativeChat ? (
             <DropdownMenuShortcut>{shortcuts.nativeChat}</DropdownMenuShortcut>
           ) : null}

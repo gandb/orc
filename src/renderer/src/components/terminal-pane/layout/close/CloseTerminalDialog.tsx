@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
-import { useModalReturnFocus } from '@/lib/pane-manager/pane-focus/useModalReturnFocus'
 
 export type CloseTerminalDialogCopyKind = 'command' | 'agent' | 'chat-agent'
 
@@ -37,14 +36,6 @@ export default function CloseTerminalDialog({
   onConfirm: (dontAskAgain: boolean) => void
 }): React.JSX.Element {
   const checkboxId = useId()
-  // Why: no Radix trigger, so dismiss would leave focus on body; Stop/Sleep move focus themselves, and Cancel re-arms after a queued Stop.
-  const { captureReturnFocus, skipReturnFocus, rearmReturnFocus } = useModalReturnFocus(open, {
-    preferCapturedElement: true
-  })
-  const cancel = (): void => {
-    rearmReturnFocus()
-    onCancel()
-  }
   const [dontAskAgain, setDontAskAgain] = useState(false)
   const [previousOpen, setPreviousOpen] = useState(open)
   const [previousSubjectKey, setPreviousSubjectKey] = useState(subjectKey)
@@ -70,30 +61,20 @@ export default function CloseTerminalDialog({
       open={open}
       onOpenChange={(isOpen) => {
         if (!isOpen) {
-          cancel()
+          onCancel()
         }
       }}
     >
-      <DialogContent size="confirm" initialFocus="cancel" onOpenAutoFocus={captureReturnFocus}>
+      <DialogContent size="confirm" initialFocus="cancel">
         <CloseTerminalDialogBody
           copyKind={copyKind}
           workspaceName={workspaceName}
-          onSleepInstead={
-            onSleepInstead
-              ? () => {
-                  skipReturnFocus()
-                  onSleepInstead()
-                }
-              : undefined
-          }
+          onSleepInstead={onSleepInstead}
           checkboxId={checkboxId}
           dontAskAgain={dontAskAgain}
           setDontAskAgain={setDontAskAgain}
-          onCancel={cancel}
-          onConfirm={(dontAskAgainChoice) => {
-            skipReturnFocus()
-            onConfirm(dontAskAgainChoice)
-          }}
+          onCancel={onCancel}
+          onConfirm={onConfirm}
         />
       </DialogContent>
     </Dialog>
@@ -175,7 +156,7 @@ function CloseTerminalDialogBody({
             <Button type="button" variant="ghost" size="sm" onClick={onSleepInstead}>
               {t(
                 'components.terminal.pane.CloseTerminalDialog.sleepWorkspaceInstead',
-                'Sleep workspace'
+                'Sleep workspace instead'
               )}
             </Button>
           ) : (

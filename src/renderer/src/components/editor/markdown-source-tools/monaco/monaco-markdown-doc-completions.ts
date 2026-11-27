@@ -3,7 +3,7 @@ import type { IDisposable, editor } from 'monaco-editor'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import {
   getMarkdownDocCompletionContext,
-  getMarkdownDocCompletionMatches
+  getMarkdownDocCompletionDocuments
 } from '../../markdown/documents/markdown-doc-completions'
 
 type MonacoApi = Parameters<OnMount>[1]
@@ -38,7 +38,7 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
       }
 
       const documents = documentsByModel.get(model)?.documents ?? []
-      const hasClosingBrackets = line.startsWith(']]', position.column - 1)
+      const suffix = line.slice(position.column - 1)
       const range = {
         startLineNumber: position.lineNumber,
         startColumn: position.column - context.partial.length,
@@ -47,13 +47,12 @@ export function ensureMarkdownDocCompletionProvider(monaco: MonacoApi): void {
       }
 
       return {
-        suggestions: getMarkdownDocCompletionMatches(documents, context.partial).map(
-          ({ document, filterText }) => ({
+        suggestions: getMarkdownDocCompletionDocuments(documents, context.partial).map(
+          (document) => ({
             label: document.name,
-            filterText,
             kind: monaco.languages.CompletionItemKind.File,
             detail: document.relativePath,
-            insertText: hasClosingBrackets ? document.name : `${document.name}]]`,
+            insertText: suffix.startsWith(']]') ? document.name : `${document.name}]]`,
             range
           })
         )

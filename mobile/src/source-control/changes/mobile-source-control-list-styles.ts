@@ -42,29 +42,19 @@ export const listStyles = themedStyleSheet(() => ({
     fontSize: typography.metaSize,
     lineHeight: 18
   },
-  // ListRow's measures (48 pt, 60 with a folder line). Opaque so a left swipe uncovers Discard only as the row slides.
-  // 2 pt either side of the 44 pt stage button keeps one-line rows at 48.
+  // Opaque so a left swipe uncovers Discard only as the row slides.
   fileRow: {
-    minHeight: 48,
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    paddingVertical: 2,
+    paddingVertical: spacing.sm,
     backgroundColor: colors.bgBase,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: colors.borderSubtle
   },
-  fileRowTwoLine: {
-    minHeight: 60
-  },
-  // A translucent wash over the opaque row: bgPanel is all but the page's own colour in light mode.
   fileRowPressed: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: colors.translucentFill
+    backgroundColor: colors.bgPanel
   },
   fileRowUnavailable: {
     opacity: 0.72
@@ -85,20 +75,20 @@ export const listStyles = themedStyleSheet(() => ({
   },
   fileName: {
     color: colors.textPrimary,
-    fontSize: 15
+    fontSize: typography.bodySize
   },
   fileNameGone: {
     color: colors.textSecondary,
     textDecorationLine: 'line-through'
   },
   fileMeta: {
-    color: colors.textSecondary,
-    fontSize: 13,
+    color: colors.textMuted,
+    fontSize: typography.metaSize,
     marginTop: 2
   },
   iconButton: {
-    width: 44,
-    height: 44,
+    width: 32,
+    height: 32,
     borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center'
@@ -123,7 +113,7 @@ export const listStyles = themedStyleSheet(() => ({
     fontWeight: '600'
   },
   iconButtonPressed: {
-    backgroundColor: colors.translucentFill
+    backgroundColor: colors.bgRaised
   },
   iconButtonDisabled: {
     opacity: 0.45
@@ -168,14 +158,69 @@ export const listStyles = themedStyleSheet(() => ({
   commitButtonDisabledText: {
     color: colors.textMuted
   },
-  commitFailure: {
-    gap: spacing.xs
+  commitFailurePanel: {
+    marginTop: spacing.sm,
+    padding: spacing.sm,
+    borderRadius: radii.surface,
+    backgroundColor: colors.bgRaised,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.statusRed,
+    gap: spacing.sm
   },
-  commitFailureLinks: {
+  commitFailureHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.xl,
-    minHeight: 28
+    gap: spacing.sm
+  },
+  commitFailureTextBlock: {
+    flex: 1,
+    minWidth: 0
+  },
+  commitFailureTitle: {
+    color: colors.textPrimary,
+    fontSize: typography.bodySize,
+    fontWeight: '700'
+  },
+  commitFailureSummary: {
+    color: colors.textSecondary,
+    fontSize: typography.metaSize,
+    lineHeight: 16,
+    marginTop: 2
+  },
+  commitFailureFixButton: {
+    minHeight: 36,
+    paddingHorizontal: spacing.md,
+    borderRadius: radii.control,
+    backgroundColor: colors.textPrimary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs
+  },
+  commitFailureFixButtonDisabled: {
+    opacity: 0.45
+  },
+  commitFailureFixButtonPressed: {
+    opacity: 0.75
+  },
+  commitFailureFixButtonText: {
+    color: colors.bgBase,
+    fontSize: typography.metaSize,
+    fontWeight: '700'
+  },
+  commitFailureDetailsButton: {
+    minHeight: 32,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs
+  },
+  commitFailureDetailsButtonPressed: {
+    opacity: 0.75
+  },
+  commitFailureDetailsButtonText: {
+    color: colors.textSecondary,
+    fontSize: typography.metaSize,
+    fontWeight: '600'
   },
   commitFailureDetailsText: {
     color: colors.textSecondary,

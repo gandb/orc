@@ -46,8 +46,7 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
     requestId,
     deviceToken: connection.credential.deviceToken,
     method,
-    params,
-    idlePassive: options?.idlePassive
+    params
   })
   return await new Promise((resolve, reject) => {
     const handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64)

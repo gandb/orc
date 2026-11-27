@@ -3,7 +3,6 @@ import type { MessageInsert } from '../messages/message-insert'
 import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
-import { NOT_CLIENT_ENVIRONMENT_SQL } from '../../federation/client-asks/client-ask-environment'
 
 export type PeerMailConversationRow = {
   conversation_id: string
@@ -69,30 +68,27 @@ export function getPeerMailConversation(
 export function listHomePeerMailEnvironments(this: OrchestrationDb): string[] {
   const statement = this.db.prepare(
     `SELECT DISTINCT environment_id FROM peer_mail_conversations
-     WHERE role = 'home' AND environment_id IS NOT NULL AND ${NOT_CLIENT_ENVIRONMENT_SQL}`
+     WHERE role = 'home' AND environment_id IS NOT NULL`
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT over this table returns exactly these columns.
   const rows = statement.all() as { environment_id: string }[]
   return rows.map((row) => row.environment_id)
 }
 
-/** Conversations a paired Orca opened here that hold replies it has not acknowledged yet, and, for a
- *  paired computer that takes asks (`clientEnvironmentId`), this Orca's conversations holding asks for it. */
+/** Conversations a paired Orca opened here that hold replies it has not acknowledged yet. */
 export function listPeerConversationIdsWithPendingReplies(
   this: OrchestrationDb,
-  peerFingerprint: string,
-  clientEnvironmentId: string | null = null
+  peerFingerprint: string
 ): string[] {
   const statement = this.db.prepare(
     `SELECT DISTINCT c.conversation_id FROM federation_relay_items i
      JOIN peer_mail_conversations c ON c.conversation_id = i.dispatch_id
-     WHERE i.acked_at IS NULL AND c.peer_fingerprint = ?1
-       AND ((i.direction = 'to_home' AND c.role = 'peer' AND c.environment_id IS NULL)
-         OR (?2 IS NOT NULL AND i.direction = 'to_worker' AND c.role = 'home' AND c.environment_id = ?2))
+     WHERE i.direction = 'to_home' AND i.acked_at IS NULL
+       AND c.role = 'peer' AND c.peer_fingerprint = ?
      ORDER BY c.conversation_id`
   )
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT over this table returns exactly these columns.
-  const rows = statement.all(peerFingerprint, clientEnvironmentId) as { conversation_id: string }[]
+  const rows = statement.all(peerFingerprint) as { conversation_id: string }[]
   return rows.map((row) => row.conversation_id)
 }
 
@@ -118,9 +114,7 @@ export function isPeerMailSenderLabel(this: OrchestrationDb, label: string): boo
 function openPeerConversation(
   db: OrchestrationDb,
   conversationId: string,
-  peerFingerprint: string,
-  // Set when the far side is a server this Orca dials: the server opened it for its agents' asks.
-  environmentId: string | null = null
+  peerFingerprint: string
 ): void {
   const conversation = db.getPeerMailConversation(conversationId)
   if (
@@ -136,10 +130,10 @@ function openPeerConversation(
   if (!conversation) {
     db.db
       .prepare(
-        `INSERT INTO peer_mail_conversations (conversation_id, role, peer_fingerprint, environment_id)
-         VALUES (?, 'peer', ?, ?)`
+        `INSERT INTO peer_mail_conversations (conversation_id, role, peer_fingerprint)
+         VALUES (?, 'peer', ?)`
       )
-      .run(conversationId, peerFingerprint, environmentId)
+      .run(conversationId, peerFingerprint)
   }
 }
 
@@ -177,10 +171,9 @@ export function linkPeerMailMessage(
     peerFingerprint: string
     messageId: string
     senderLabel: string
-    environmentId?: string
   }
 ): void {
-  openPeerConversation(this, params.conversationId, params.peerFingerprint, params.environmentId)
+  openPeerConversation(this, params.conversationId, params.peerFingerprint)
   this.db
     .prepare(
       `INSERT OR IGNORE INTO peer_mail_messages (message_id, conversation_id, sender_label, remote_party)
@@ -196,12 +189,8 @@ export function insertPeerMailMessage(
     conversationId: string
     /** Only a 'peer' conversation is created here, by the paired Orca that opened it. */
     peerFingerprint?: string
-    /** With `peerFingerprint`: the server this Orca dials that opened it. */
-    environmentId?: string
     remoteParty: string | null
     message: MessageInsert & { id: string; from: string }
-    /** Runs in the same savepoint as a first store; a duplicate skips it. */
-    onFirstStore?: () => void
   }
 ):
   | { message: MessageRow; duplicate: false }
@@ -217,12 +206,7 @@ export function insertPeerMailMessage(
       )
     }
     if (params.peerFingerprint !== undefined) {
-      openPeerConversation(
-        this,
-        params.conversationId,
-        params.peerFingerprint,
-        params.environmentId
-      )
+      openPeerConversation(this, params.conversationId, params.peerFingerprint)
     }
     if (this.getPeerMailMessage(params.message.id)) {
       this.db.exec('RELEASE peer_mail_insert')
@@ -235,7 +219,6 @@ export function insertPeerMailMessage(
          VALUES (?, ?, ?, ?)`
       )
       .run(message.id, params.conversationId, params.message.from, params.remoteParty)
-    params.onFirstStore?.()
     this.db.exec('RELEASE peer_mail_insert')
     return { message, duplicate: false }
   } catch (error) {

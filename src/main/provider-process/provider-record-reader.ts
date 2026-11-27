@@ -3,21 +3,8 @@ import {
   createIncrementalNdjsonFramer,
   type NdjsonRejectedRecord
 } from '../../shared/json-stream/main-process-ndjson-framer'
-import {
-  countedRelayRecords,
-  type ProviderRelayRecordTaking
-} from '../provider-relay/relayed-provider-consumption'
 
-/**
- * Far above valid replies (large diffs and image turns have passed 16 MB), but bounds what one
- * line can make main buffer and parse.
- */
-export const PROVIDER_RECORD_MAX_LINE_BYTES = 128 * 2 ** 20
-
-type RecordReaderStream = Pick<Readable, 'on' | 'pause' | 'resume' | 'setEncoding'> & {
-  /** A relayed agent's stream: each record is reported once handled, so acks never pass it. */
-  relayRecords?: ProviderRelayRecordTaking
-}
+type RecordReaderStream = Pick<Readable, 'on' | 'pause' | 'resume' | 'setEncoding'>
 
 export type ProviderRecordReader = {
   pause: () => void
@@ -31,13 +18,9 @@ export function createProviderRecordReader(input: {
   onFatal: (error: Error) => void
 }): ProviderRecordReader {
   let paused = false
-  const { onRecord, onRejected } = countedRelayRecords(
-    input.stdout,
-    input.onRecord,
-    input.onRejected
-  )
-  const framer = createIncrementalNdjsonFramer(onRecord, onRejected, {
-    maxLineBytes: PROVIDER_RECORD_MAX_LINE_BYTES,
+  const framer = createIncrementalNdjsonFramer(input.onRecord, input.onRejected, {
+    // The provider owns this local stdio stream, so valid agent payloads keep full fidelity.
+    maxLineBytes: Number.POSITIVE_INFINITY,
     shouldPause: () => paused
   })
 

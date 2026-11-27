@@ -287,7 +287,7 @@ export function AppearanceThemeSlotSelect({
         >
           {t(
             'auto.components.settings.AppearanceThemeControl.useTerminalTheme',
-            'Use theme colors'
+            'Use its terminal colors'
           )}
         </Button>
       ) : null}

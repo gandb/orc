@@ -37,18 +37,6 @@ type TerminalScrollVisibilityMemory = {
 
 const FOLLOW_OUTPUT_FLUSH_CHARS = 256 * 1024
 
-function runWithSuppressedScrollTracking(
-  suppressRef: { current: boolean },
-  callback: () => void
-): void {
-  suppressRef.current = true
-  try {
-    callback()
-  } finally {
-    suppressRef.current = false
-  }
-}
-
 export function useTerminalScrollVisibilityMemory({
   managerRef,
   terminalManager,
@@ -103,7 +91,12 @@ export function useTerminalScrollVisibilityMemory({
   )
 
   const withSuppressedScrollTracking = useCallback((callback: () => void): void => {
-    runWithSuppressedScrollTracking(suppressScrollTrackingRef, callback)
+    suppressScrollTrackingRef.current = true
+    try {
+      callback()
+    } finally {
+      suppressScrollTrackingRef.current = false
+    }
   }, [])
 
   const applyPendingFollowOutputRequests = useCallback((): boolean => {

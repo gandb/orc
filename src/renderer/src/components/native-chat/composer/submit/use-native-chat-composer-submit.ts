@@ -24,7 +24,6 @@ import {
 } from '../../../../../../shared/agent-session/view/structured-agent-session-goal-mode'
 import { agentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { promptHasInteractionModeSkill } from '../editor/native-chat-prompt-document'
-import type { NativeChatResumeCommand } from '../pickers/use-native-chat-resume-command'
 import { runSessionOptionSurfaceCall } from '../../session/options/controls/native-chat-session-option-surface-call'
 import {
   writeNativeChatComposerText,
@@ -62,8 +61,9 @@ export function useNativeChatComposerSubmit(args: {
   submitEmpty?: () => void
   sendPty: () => void
   sendStructured: NativeChatStructuredComposerSend
-  /** Commands Orca owns, like `/resume`; `consume` true means the draft never reaches the agent. */
-  orcaCommands?: Pick<NativeChatResumeCommand, 'consume' | 'matchesDraft'>
+  /** Runs a command Orca owns, like `/resume`; true means the draft never reaches the agent. */
+  consumeOrcaCommand?: (draft: string) => boolean
+  matchesOrcaCommand?: (draft: string) => boolean
   setDraft: (value: string) => void
   setCaret: (caret: number) => void
 }): {
@@ -73,8 +73,15 @@ export function useNativeChatComposerSubmit(args: {
 } {
   const { caret, disabled, draft, draftScopeKey, imageAttachments, sendPty, sendStructured } = args
   const held = args.held === true
-  const { agent, orcaCommands, setCaret, setDraft, structuredTransport, submitEmpty, textareaRef } =
-    args
+  const {
+    agent,
+    consumeOrcaCommand,
+    setCaret,
+    setDraft,
+    structuredTransport,
+    submitEmpty,
+    textareaRef
+  } = args
   const threadGoal = structuredTransport?.threadGoal
   const [entered, setEntered] = useState(false)
   const active = entered && structuredTransport !== undefined
@@ -194,7 +201,7 @@ export function useNativeChatComposerSubmit(args: {
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       // Before goal mode too: a navigation command must never become an objective.
-      if (orcaCommands?.consume(draft)) {
+      if (consumeOrcaCommand?.(draft)) {
         return
       }
       if (held) {
@@ -233,7 +240,7 @@ export function useNativeChatComposerSubmit(args: {
     [
       active,
       submitEmpty,
-      orcaCommands,
+      consumeOrcaCommand,
       disabled,
       draft,
       draftScopeKey,
@@ -256,7 +263,7 @@ export function useNativeChatComposerSubmit(args: {
     : draft
   const messageDelivery =
     !(active && threadGoal !== undefined) &&
-    !orcaCommands?.matchesDraft(draft) &&
+    !args.matchesOrcaCommand?.(draft) &&
     !(
       structuredTransport &&
       !promptHasInteractionModeSkill(

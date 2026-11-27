@@ -1,4 +1,3 @@
-import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
 import { capturePRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
 import { isCompletePRCheckOwner } from '../../../../../shared/github/checks/complete-pr-check-owner'
 import type { AppState } from '../../types'
@@ -18,7 +17,7 @@ export function applyCachedChecksStatus(
   if (
     isCompletePRCheckOwner(pr) ||
     capturePRCheckContract(
-      readAppRuntimeStatuses,
+      () => state,
       aliasExecutionHostId.startsWith('runtime:')
         ? { kind: 'environment', environmentId: aliasExecutionHostId.slice(8) }
         : { kind: 'local' }

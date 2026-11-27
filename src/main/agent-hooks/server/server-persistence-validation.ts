@@ -153,8 +153,7 @@ export function sanitizeHydratedEntry(
   const hostTurn = readHostTurnRecord(record.hostTurn)
   return {
     paneKey,
-    // A sleep also settles a conversation that had no turn yet (a session boundary).
-    ...(payload.state === 'done' && !providerSessionOnly
+    ...(payload.state === 'done' && payload.sessionBoundary !== true && !providerSessionOnly
       ? { paneSleep: readPaneSleep(record.paneSleep) }
       : {}),
     agentPresence: readAgentProcessPresence(record.agentPresence),

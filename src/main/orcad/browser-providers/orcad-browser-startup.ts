@@ -11,7 +11,6 @@ import {
   type OrcadBrowserProviderOptions
 } from './orcad-browser-provider'
 import { orcadClientPageCommand } from './orcad-client-page-commands'
-import { explainMissingEngineTab } from './orcad-hidden-engine-refusal'
 
 /** Discover browsers asynchronously so authorization UI cannot block core RPC readiness. */
 export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions): {
@@ -36,8 +35,8 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
             if (!engineAvailable() || !provider) {
               throw browserUnavailableError()
             }
-            const engine = (commands ??= provider.factory(host))
-            return explainMissingEngineTab(host, () => callBrowserCommand(engine, name, args))
+            commands ??= provider.factory(host)
+            return callBrowserCommand(commands, name, args)
           }
           return (
             orcadClientPageCommand(host, property, forward, engineAvailable) ??
@@ -47,9 +46,7 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
       })
     },
     {
-      supportsEngineCapability: (capability) =>
-        provider?.supportsEngineCapability?.(capability) === true,
-      identity: () => provider?.identity?.() ?? null,
+      supportsGoogleCookieClear: () => provider?.supportsGoogleCookieClear?.() === true,
       headless: true,
       clientHostingWithoutEngine: true,
       isAvailable: engineAvailable

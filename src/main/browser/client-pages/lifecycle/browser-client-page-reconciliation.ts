@@ -237,7 +237,7 @@ function reconciliationCreateEvent(
   }
 }
 
-export function createReconciliationInventory(
+function createReconciliationInventory(
   event: BrowserClientHostCommandEvent,
   state: BrowserClientHostedPageInventory['state'],
   currentUrl?: string

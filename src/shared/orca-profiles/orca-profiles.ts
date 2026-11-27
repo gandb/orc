@@ -1,7 +1,6 @@
 import './constants'
 import { ORCA_BROWSER_PARTITION } from '../browser/browser-session-partition'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
 
 export const ORCA_PROFILE_INDEX_SCHEMA_VERSION = 1
 export const DEFAULT_LOCAL_ORCA_PROFILE_ID = 'local-default'
@@ -35,7 +34,12 @@ export type OrcaCloudOrgSummary = {
   role?: string
 }
 
-export type { OrcaCloudCapabilities, OrcaCloudCapabilityFlags } from './orca-cloud-capabilities'
+export type OrcaCloudCapabilityFlags = Record<string, boolean>
+
+export type OrcaCloudCapabilities = {
+  flags: OrcaCloudCapabilityFlags
+  refreshedAt: number
+}
 
 export type OrcaCloudSessionPersistence = 'none' | 'encrypted' | 'memory-only' | 'dev-plaintext'
 

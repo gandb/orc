@@ -1,92 +1,54 @@
+import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react'
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-  type Dispatch,
-  type SetStateAction
-} from 'react'
-import {
-  normalizeFileSearchQuery,
-  type useMobileNativeChatFileSearch
-} from '../../session/native-chat/composer/attachments/use-mobile-native-chat-file-search'
-import {
+  filterDirectoryCache,
   flattenDirectoryCache,
   getDirectoryCacheState,
-  listedPathMatches,
-  searchResultRows,
   type DirectoryCache,
   type FileExplorerRow
 } from './file-tree'
 
-type WorkspaceFileSearch = Pick<
-  ReturnType<typeof useMobileNativeChatFileSearch>,
-  'nativeChatFilePaths' | 'nativeChatFilesQuery' | 'loadNativeChatFiles'
->
-
-// Opened folders add at most this many matches the host's search did not return.
-const LISTED_MATCH_LIMIT = 32
-
-/** The explorer's visible rows, folded by open folders or the workspace search's results, and what a folder tap does. */
+/** The explorer's visible rows, folded by open folders or narrowed by the name filter, and what a folder tap does. */
 export function useMobileFileExplorerRows({
   scope,
   directoryCache,
   expanded,
   setExpanded,
-  loadDirectory,
-  search,
-  connected
+  loadDirectory
 }: {
   scope: string
   directoryCache: DirectoryCache
   expanded: ReadonlySet<string>
   setExpanded: Dispatch<SetStateAction<Set<string>>>
   loadDirectory: (relativePath: string) => Promise<unknown>
-  search: WorkspaceFileSearch
-  /** A search that failed while offline asks again once connected. */
-  connected: boolean
 }) {
   // Held with the scope it was typed in, so a new worktree starts unfiltered without an effect.
   const [scopedFilter, setScopedFilter] = useState({ scope, text: '' })
   const filter = scopedFilter.scope === scope ? scopedFilter.text : ''
   const setFilter = useCallback((text: string) => setScopedFilter({ scope, text }), [scope])
   const filtering = filter.trim() !== ''
-  const { nativeChatFilePaths, nativeChatFilesQuery, loadNativeChatFiles } = search
-  useEffect(() => {
-    if (filtering) {
-      loadNativeChatFiles(filter)
-    }
-  }, [connected, filter, filtering, loadNativeChatFiles])
-  // The last answer stays up while the next query is out, so results don't blank on every keystroke.
-  const [held, setHeld] = useState<{ scope: string; query: string; paths: string[] } | null>(null)
-  if (
-    nativeChatFilesQuery !== null &&
-    (held?.scope !== scope ||
-      held.query !== nativeChatFilesQuery ||
-      held.paths !== nativeChatFilePaths)
-  ) {
-    setHeld({ scope, query: nativeChatFilesQuery, paths: nativeChatFilePaths })
-  }
-  const typed = normalizeFileSearchQuery(filter)
-  // While the next answer is out, the last one stays only if the new text narrows it.
-  const answer = held?.scope === scope && filtering && typed.startsWith(held.query) ? held : null
-  const searchPending = filtering && answer?.query !== typed
-  const searchPaths = useMemo(() => {
-    if (!filtering) {
-      return []
-    }
-    const found = answer?.paths ?? []
-    return [
-      ...found,
-      ...listedPathMatches(directoryCache, filter, LISTED_MATCH_LIMIT, new Set(found))
-    ]
-  }, [answer, directoryCache, filter, filtering])
 
   const rows = useMemo<FileExplorerRow[]>(
     () =>
-      filtering ? searchResultRows(searchPaths) : flattenDirectoryCache(directoryCache, expanded),
-    [directoryCache, expanded, filtering, searchPaths]
+      filtering
+        ? filterDirectoryCache(directoryCache, filter)
+        : flattenDirectoryCache(directoryCache, expanded),
+    [directoryCache, expanded, filter, filtering]
   )
+
+  // While filtering, a folder reads as open when its matches are listed under it.
+  const shownExpanded = useMemo<ReadonlySet<string>>(() => {
+    if (!filtering) {
+      return expanded
+    }
+    const open = new Set<string>()
+    rows.forEach((row, index) => {
+      const next = rows[index + 1]
+      if (row.kind === 'directory' && next !== undefined && next.depth > row.depth) {
+        open.add(row.relativePath)
+      }
+    })
+    return open
+  }, [expanded, filtering, rows])
 
   const toggleDirectory = useCallback(
     (relativePath: string) => {
@@ -107,7 +69,7 @@ export function useMobileFileExplorerRows({
     [directoryCache, expanded, loadDirectory, setExpanded]
   )
 
-  // A folder tapped in the search results opens in the tree, with its parents expanded.
+  // A folder tapped in the filter results opens in the tree, with its parents expanded.
   const revealDirectory = useCallback(
     (relativePath: string) => {
       setFilter('')
@@ -131,7 +93,7 @@ export function useMobileFileExplorerRows({
     setFilter,
     filtering,
     rows,
-    searchPending,
+    shownExpanded,
     onToggleDirectory: filtering ? revealDirectory : toggleDirectory
   }
 }

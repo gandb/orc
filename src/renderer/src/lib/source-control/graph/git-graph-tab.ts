@@ -120,9 +120,7 @@ export function gitGraphUpdateMessage(worktreeId: string, t: Translate = transla
 export async function openGitGraph(
   worktreeId: string,
   // Lazy so a split is created only when a new tab actually opens.
-  resolveTargetGroupId?: () => string | undefined,
-  /** The workspace showing the tab, e.g. a folder workspace whose repo card owns this worktree. */
-  placementWorkspaceId: string = worktreeId
+  resolveTargetGroupId?: () => string | undefined
 ): Promise<void> {
   const supported = await probeGitGraphSupport(worktreeId)
   if (!supported) {
@@ -139,21 +137,7 @@ export async function openGitGraph(
   const id = existing?.entityId ?? `${worktreeId}::git-graph`
   const label = translate('gitGraph.title', 'Git Graph')
   if (state.openFiles.some((file) => file.id === id)) {
-    const placementHasTab =
-      state.unifiedTabsByWorktree?.[placementWorkspaceId]?.some(
-        (tab) => tab.contentType === 'git-graph' && tab.entityId === id
-      ) ?? false
-    const targetGroupId = placementHasTab ? undefined : resolveTargetGroupId?.()
-    // Why: the resolver may create the split group, so read state after it runs.
-    openWorkspaceEditorItem(
-      useAppStore.getState(),
-      id,
-      placementWorkspaceId,
-      label,
-      'git-graph',
-      undefined,
-      targetGroupId
-    )
+    openWorkspaceEditorItem(state, id, worktreeId, label, 'git-graph')
     return
   }
   state.openFile(
@@ -169,6 +153,6 @@ export async function openGitGraph(
       },
       mode: 'git-graph'
     },
-    { reopenId: id, preview: false, targetGroupId: resolveTargetGroupId?.(), placementWorkspaceId }
+    { reopenId: id, preview: false, targetGroupId: resolveTargetGroupId?.() }
   )
 }

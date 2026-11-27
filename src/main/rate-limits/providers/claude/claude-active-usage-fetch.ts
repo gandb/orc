@@ -60,18 +60,7 @@ export async function fetchActiveClaudeRateLimits(
     )
   }
   try {
-    const authPreparation = options?.authPreparation
-    const usage = await fetchClaudeOAuthUsage(
-      credentials.token,
-      options?.signal,
-      // A WSL guest's proxy address may not resolve from the Windows host.
-      authPreparation && authPreparation.runtime !== 'wsl'
-        ? {
-            configDir: authPreparation.configDir,
-            networkProxySettings: options?.networkProxySettings
-          }
-        : undefined
-    )
+    const usage = await fetchClaudeOAuthUsage(credentials.token, options?.signal)
     // Name the login a reading came from so its plan never follows another account's reading.
     return usage.status === 'ok'
       ? {

@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react'
-import { Server } from 'lucide-react'
+import { MonitorSmartphone, Server } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   DropdownMenu,
@@ -8,7 +8,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '../../../store/index'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -25,7 +24,7 @@ import {
   runtimePairingRepairRoute
 } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { RuntimeHostStatusRow } from './RuntimeHostStatusRow'
-import { moreSshHostsLabel } from './ssh-status-segment-copy'
+import { connectedHostCountLabel, moreSshHostsLabel } from './ssh-status-segment-copy'
 import { SshHostFindPopover } from './SshHostFindPopover'
 import { splitSshStatusMenuRows } from './ssh-status-menu-rows'
 import { SshTargetStatusRow } from './SshTargetStatusRow'
@@ -44,14 +43,20 @@ import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtim
 import { RuntimeRepairDialog } from '../../runtime-access/RuntimeRepairDialog'
 import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 
-export function SshStatusSegment(): React.JSX.Element | null {
+export function SshStatusSegment({
+  compact,
+  iconOnly
+}: {
+  compact: boolean
+  iconOnly: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const repos = useAppStore((s) => s.repos)
   const settings = useAppStore((s) => s.settings)
   const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
-  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
+  const runtimeStatusByEnvironmentId = useAppStore((s) => s.runtimeStatusByEnvironmentId)
   const readRuntimeHostStatusSnapshots = useAppStore((s) => s.readRuntimeHostStatusSnapshots)
   const hydrateRuntimeEnvironmentStatuses = useAppStore((s) => s.hydrateRuntimeEnvironmentStatuses)
   const setActiveView = useAppStore((s) => s.setActiveView)
@@ -209,8 +214,27 @@ export function SshStatusSegment(): React.JSX.Element | null {
             'Remote host connection status'
           )}
         >
-          <Server className="size-3" />
-          <span className="text-2xs tabular-nums">{connectedHostCount}</span>
+          {iconOnly ? (
+            <MonitorSmartphone className="size-3" />
+          ) : (
+            <>
+              <Server className="size-3" />
+              {!compact && (
+                <span className="inline-grid text-2xs tabular-nums">
+                  {/* Reserve both localized forms so count changes don't resize the bar. */}
+                  <span aria-hidden className="invisible col-start-1 row-start-1">
+                    {connectedHostCountLabel(1, t)}
+                  </span>
+                  <span aria-hidden className="invisible col-start-1 row-start-1">
+                    {connectedHostCountLabel(Math.max(99, statuses.length), t)}
+                  </span>
+                  <span className="col-start-1 row-start-1">
+                    {connectedHostCountLabel(connectedHostCount, t)}
+                  </span>
+                </span>
+              )}
+            </>
+          )}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent

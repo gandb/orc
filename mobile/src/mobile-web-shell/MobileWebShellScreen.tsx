@@ -37,13 +37,13 @@ import { usePageHostSnapshot } from './host-gates/use-page-host-snapshot'
 import { useReportedHostAreaServing } from './host-gates/host-area-serving'
 import { isHostRouteOf } from './routing/page-route-policy'
 import { isStandaloneSessionHref } from '../navigation/host-stack-navigation'
-import { nativeSessionReturn, nativeStackReturn } from './routing/native-stack-return'
+import { hrefQuery, nativeSessionReturn, nativeStackReturn } from './routing/native-stack-return'
 import { useResponsiveLayout } from '../layout/responsive-layout'
 import {
   storageReadParamsSchema,
   type BridgeNativeVerb
 } from './bridge/native-capabilities/bridge-native-verbs'
-import { ShellPageCover } from './presentation/ShellWaitingFrame'
+import { SHELL_OPENING_LABEL, ShellPageCover } from './presentation/ShellWaitingFrame'
 import { ShellStateScreen } from './presentation/ShellStateScreen'
 import {
   useReportedShellOverlayLoad,
@@ -191,9 +191,10 @@ export function MobileWebShellScreen({
     // Return to an existing screen rather than pushing a duplicate over the live one.
     const rootState = navigationContainer.getRootState()
     // A pane request goes to the session's existing entry, whose spent paneKey no longer equals the href's.
-    const session = rootState ? nativeSessionReturn(rootState, href) : null
-    if (session) {
-      const { target, source, count, routeKey, params } = session
+    const paneKey = hrefQuery(href).get('paneKey')
+    const session = rootState && paneKey ? nativeSessionReturn(rootState, href) : null
+    if (session && paneKey) {
+      const { target, source, count, routeKey } = session
       if (count > 0) {
         navigation.dispatch({ type: 'POP', payload: { count }, target, source })
       }
@@ -201,7 +202,7 @@ export function MobileWebShellScreen({
         type: 'SET_PARAMS',
         target,
         source: routeKey,
-        payload: { params }
+        payload: { params: { paneKey } }
       })
       return
     }
@@ -263,12 +264,12 @@ export function MobileWebShellScreen({
     snapshot,
     readStorage,
     onStorageWrite: writeStorage,
-    // Remount the same bytes once, then fail visibly.
+    // Treat a page that never renders as document-load-failed: remount the same bytes once, then fail visibly; Try again downloads fresh.
     // Never throw from the page error boundary/native frame callback.
     onPageFault: (error) => {
       console.warn('[web-shell] the page faulted', error)
       recordShellLifecycleLine(hostId, pageFaultLine(error))
-      reportShellFailure('page-fault')
+      reportShellFailure('document-load-failed')
     },
     // init already sees app writes in the map; refresh from persisted storage afterward on every ready, including document reloads.
     onPageReady: () => {
@@ -426,7 +427,9 @@ export function MobileWebShellScreen({
           }
         }}
       />
-      {overlay ? null : <ShellPageCover visible={pageFrame === 'unpainted'} />}
+      {overlay ? null : (
+        <ShellPageCover label={SHELL_OPENING_LABEL} visible={pageFrame === 'unpainted'} />
+      )}
       <ShellDevFacts state={state} droppedBinaryFrames={droppedBinaryFrames} />
     </View>
   )

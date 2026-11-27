@@ -7,7 +7,8 @@ import { matchesRecentTabSwitcherChord } from '../../../../../shared/keybindings
 import { useAppStore } from '../../../store/index'
 import {
   handleEmptyFloatingWorkspacePanelCloseShortcut,
-  isFloatingWorkspaceKeyTarget
+  isEventTargetInsideFloatingWorkspacePanel,
+  isFloatingWorkspacePanelFocused
 } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
 import {
   createFloatingWorkspaceBrowserTab,
@@ -54,7 +55,8 @@ export function handleTerminalWorkspaceKeyDown(
     return
   }
   const context = getKeybindingContext(event.target)
-  const floatingWorkspaceFocused = isFloatingWorkspaceKeyTarget(event.target)
+  const floatingWorkspaceFocused =
+    isEventTargetInsideFloatingWorkspacePanel(event.target) || isFloatingWorkspacePanelFocused()
   const matchShortcut = (actionId: KeybindingActionId): boolean =>
     keybindingMatchesAction(actionId, event, shortcutPlatform, keybindings, {
       context,
@@ -203,7 +205,9 @@ export function handleTerminalWorkspaceKeyDown(
     return
   }
   if (!event.repeat && matchShortcut('tab.close')) {
-    if (previewOwnsClose || floatingWorkspaceFocused) {
+    const floatingPanelOwnsEvent =
+      isEventTargetInsideFloatingWorkspacePanel(event.target) || floatingWorkspaceFocused
+    if (previewOwnsClose || floatingPanelOwnsEvent) {
       return
     }
     if (dispatchWorkspaceTabCommand({ type: 'close', context })) {

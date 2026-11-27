@@ -123,6 +123,9 @@ function collectVendorMarkers(segments: readonly string[]): TerminalAgent[] {
   const markers = new Set<TerminalAgent>()
   for (const segment of segments) {
     // Only a leading identity-position sigil counts; the same glyph inside task text is decoration.
+    if (GEMINI_GLYPHS.some((glyph) => segment.startsWith(glyph))) {
+      markers.add('gemini')
+    }
     if (
       segment.startsWith(`${CLAUDE_IDLE} `) ||
       segment === CLAUDE_IDLE ||
@@ -255,8 +258,7 @@ function collectObserverAnchors(title: string): TerminalAgent[] {
   } else if (piBrand || isLegacyPiCompatibleTitle(segment)) {
     agent = piBrand === 'OMP' ? 'omp' : 'pi'
   } else if (GEMINI_GLYPHS.some((glyph) => segment.startsWith(glyph))) {
-    // Qoder and DSH were matched above; a bare Gemini-family glyph names no supported agent.
-    agent = null
+    agent = 'gemini'
   } else if (genericClaude) {
     agent = agentForNativeFrame(segment) === 'claude' ? 'claude' : null
   } else {

@@ -1,10 +1,8 @@
 import type {
   ClaudeAccountSelectionChange,
-  ClaudeHostRunningSessionsMove,
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
-import type { ClaudeHostSelectionChange } from '../../../shared/agent-accounts/claude/claude-pane-account-folder'
 import type { CodexConfigSyncStatus } from '../../../shared/agent-accounts/codex/codex-config-sync-types'
 import type {
   CursorAccountStatus,
@@ -76,11 +74,6 @@ export type ClaudeAccountsApi = {
     runtime?: 'host' | 'wsl'
     wslDistro?: string | null
   }) => Promise<ClaudeRateLimitAccountsState>
-  /** This desktop's host moves the running Claude terminals its window doesn't hold. */
-  moveUnheldRunningSessions?: (args: {
-    change: ClaudeHostSelectionChange
-    heldPtyIds: string[]
-  }) => Promise<ClaudeHostRunningSessionsMove | undefined>
   onSelectedElsewhere?: (callback: (change: ClaudeAccountSelectionChange) => void) => () => void
 }
 

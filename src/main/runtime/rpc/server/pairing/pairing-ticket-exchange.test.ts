@@ -1,8 +1,7 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { removeTreeSync } from '../../../../../shared/file-write/windows-transient-lock-removal'
 import { DeviceRegistry } from './device-registry'
 import { devicePrincipalOf, fingerprintAuthenticatedPairingCredential } from './device-principal'
 import { PairingTicketExchangeError } from './pairing-ticket-exchange'
@@ -17,7 +16,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  removeTreeSync(dir)
+  rmSync(dir, { recursive: true, force: true })
 })
 
 function pairedOffer(registry: DeviceRegistry) {

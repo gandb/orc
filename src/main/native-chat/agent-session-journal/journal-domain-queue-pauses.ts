@@ -3,16 +3,12 @@ import type { AgentJournalCursor } from '../../../shared/agent-session/journal/a
 import type { JournalQueuePauseMarks } from './queued-messages/queued-message-pause-marks'
 import {
   createQueuePauseContext,
-  failedQueueTurnSequence,
   type QueuePauseContext
 } from './queued-messages/queued-message-pause'
 import { JOURNAL_SQL_ACCEPTED_INPUT_COLUMNS } from './journal-sql-accepted-inputs'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { readJournalDomainQueueFailure } from './journal-domain-queue-failures'
 import { invalidateJournalDomainQueue } from './journal-domain-queue-revision'
-import { JournalSqlScope } from './journal-sql-scope'
-import { JournalSqlStatusContext } from './journal-sql-status-context'
-import { readJournalSqlTurnUsageLimit } from './journal-sql-status-cuts'
 
 type Target = { sessionId: string; epoch: string }
 
@@ -70,25 +66,13 @@ export function readJournalDomainQueuePauseContext(
     latestAcceptedTurnSequence: Number(head.latest_accepted ?? 0),
     latestPersonAcceptedSequence: Number(head.latest_person_accepted ?? 0)
   }
-  const { failedAt, turnItemId } = readJournalDomainQueueFailure(db, target)
   return createQueuePauseContext(
     {
       epoch: target.epoch,
       marks,
       ...accepted,
       latestPersonAcceptedTurnSequence: accepted.latestPersonAcceptedSequence,
-      failedAt,
-      ...(failedQueueTurnSequence(failedAt, marks.resumedSequence) && turnItemId !== null
-        ? {
-            failedAtUsageLimit:
-              readJournalSqlTurnUsageLimit(
-                new JournalSqlStatusContext(
-                  new JournalSqlScope(db, target.sessionId, target.epoch)
-                ),
-                turnItemId
-              ) !== null
-          }
-        : {}),
+      failedAt: readJournalDomainQueueFailure(db, target),
       reopenFloor
     },
     clearMembers

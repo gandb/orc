@@ -5,7 +5,6 @@ import {
 import { selectSidebarLineageParentIdentities } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
@@ -48,18 +47,16 @@ const EMPTY_PENDING_CREATIONS: readonly PendingCreationRef[] = []
 /** Replay grouping, pins and collapse for unmounted-list shortcut order without reversing the visible-worktrees dependency. */
 export function computeRenderedSidebarWorktrees(
   state: AppState,
-  statuses: RuntimeStatuses,
   visibleWorktrees: readonly Worktree[]
 ): Worktree[] {
   return getRenderedWorktreesInSidebarOrder(
-    computeRenderedSidebarRows(state, statuses, visibleWorktrees),
+    computeRenderedSidebarRows(state, visibleWorktrees),
     getPinnedWorktreeDisplayPolicy(state.settings)
   )
 }
 
 export function computeRenderedSidebarRows(
   state: AppState,
-  statuses: RuntimeStatuses,
   visibleWorktrees: readonly Worktree[]
 ): HostSectionRow[] {
   const defaultHostId = getSettingsFocusedExecutionHostId(state.settings)
@@ -87,7 +84,7 @@ export function computeRenderedSidebarRows(
     workspaceStatuses: selectWorkspaceBoardStatuses(state),
     projectOrderBy: state.projectOrderBy,
     lineageById: state.worktreeLineageById,
-    lineageParentIdentities: selectSidebarLineageParentIdentities(state, statuses),
+    lineageParentIdentities: selectSidebarLineageParentIdentities(state),
     worktreeMap: getIndexedWorktreeMap(selectWorktreesByRepo(state)),
     nestLineage: true,
     projectGroups: filterProjectGroupsForVisibleHosts(
@@ -127,7 +124,7 @@ export function computeRenderedSidebarRows(
             sshConnectionStates: state.sshConnectionStates,
             settings: state.settings,
             runtimeEnvironments: state.runtimeEnvironments,
-            runtimeStatusByEnvironmentId: statuses,
+            runtimeStatusByEnvironmentId: state.runtimeStatusByEnvironmentId,
             hostLabelOverrides: getHostDisplayLabelOverrides(state.settings)
           }),
           state.workspaceHostOrder
@@ -145,14 +142,9 @@ export function computeRenderedSidebarRows(
 
 export function computeRenderedSidebarWorktreeOrder(
   state: AppState,
-  statuses: RuntimeStatuses,
   visibleWorktrees: readonly Worktree[]
 ): string[] {
   return Array.from(
-    new Set(
-      computeRenderedSidebarWorktrees(state, statuses, visibleWorktrees).map(
-        (worktree) => worktree.id
-      )
-    )
+    new Set(computeRenderedSidebarWorktrees(state, visibleWorktrees).map((worktree) => worktree.id))
   )
 }

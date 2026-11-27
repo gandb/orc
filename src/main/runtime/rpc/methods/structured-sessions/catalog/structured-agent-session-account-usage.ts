@@ -116,7 +116,7 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
         const offer = sessionAccountUsageOffer(
           record,
           ctx.runtime.requireStore().getSettings(),
-          await ctx.runtime.getUsageRateLimits()?.getState()
+          ctx.runtime.getUsageRateLimits()?.getState()
         )
         return {
           status: 'ok',

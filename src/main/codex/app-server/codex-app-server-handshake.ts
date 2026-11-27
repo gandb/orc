@@ -13,8 +13,7 @@ export async function initializeCodexAppServerConnection(
         experimentalApi: true,
         requestAttestation: false,
         mcpServerOpenaiFormElicitation: false,
-        // Lets a user thread in Full Access show an MCP server's form instead of Codex declining it.
-        extensions: { 'openai/standard-form-input': {} }
+        extensions: {}
       }
     },
     { timeoutMs }

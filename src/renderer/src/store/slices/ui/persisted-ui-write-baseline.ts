@@ -11,9 +11,6 @@ export type PersistedUIWriteBaseline = {
   rightSidebarTab: PersistedUIState['rightSidebarTab']
   rightSidebarExplorerView: PersistedUIState['rightSidebarExplorerView']
   rightSidebarWidth: number
-  activityBarOrder: string[]
-  activityBarBotOrder: string[]
-  activityBarHidden: string[]
   activityBarPosition: ActivityBarPosition
   markdownTocPanelWidth: number
   combinedDiffFileTreeWidth: number
@@ -48,9 +45,6 @@ const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   rightSidebarExplorerView: true,
   rightSidebarWidth: true,
   activityBarPosition: true,
-  activityBarOrder: true,
-  activityBarBotOrder: true,
-  activityBarHidden: true,
   markdownTocPanelWidth: true,
   combinedDiffFileTreeWidth: true,
   groupBy: true,
@@ -113,12 +107,7 @@ function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: u
     // Same equality as hydration, so a key-order-only difference is never unsaved.
     return persistedUIValuesEqual(a, b)
   }
-  if (
-    field === 'filterRepoIds' ||
-    field === 'activityBarOrder' ||
-    field === 'activityBarBotOrder' ||
-    field === 'activityBarHidden'
-  ) {
+  if (field === 'filterRepoIds') {
     return stringArrayEqual(a as readonly string[], b as readonly string[])
   }
   if (field === 'visibleWorkspaceHostIds') {

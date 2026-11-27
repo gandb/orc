@@ -1,5 +1,5 @@
 /* oxlint-disable react-doctor/no-adjust-state-on-prop-change -- Why: mobile browser state mirrors a remote desktop screencast session and CDP dialogs, which are external systems that cannot be derived during render. */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AppState, type HostInstance } from 'react-native'
 import type { MobileBrowserTab } from '../session/tabs/mobile-session-tabs'
 import { translate } from '../i18n/mobile-i18n'
@@ -7,6 +7,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { BrowserScreencastFrameMetadata } from './screencast/browser-screencast-protocol'
 import type { MobileBrowserViewMode } from './screencast/browser-screencast-request-parameters'
+import type { BrowserPointerModifier } from './pane-view/MobileBrowserPointerModifiers'
 import {
   getInitialMobileBrowserViewMode,
   saveMobileBrowserViewMode
@@ -28,34 +29,23 @@ import {
   browserGoBack,
   browserGoForward,
   browserNavigate,
-  browserReload,
-  browserStop
+  browserReload
 } from './page-interaction/mobile-browser-command-operations'
 import { resolveMobileBrowserAddressSync } from './pane-view/mobile-browser-address-sync'
 import { MobileBrowserPaneView } from './pane-view/MobileBrowserPaneView'
 import { useMobileBrowserInteractions } from './page-interaction/use-mobile-browser-interactions'
-import type { BrowserPageCommandSend } from './page-interaction/use-mobile-browser-request'
 import { useMobileBrowserStream } from './screencast/use-mobile-browser-stream'
-import { useMobileBrowserPagePrompts } from './page-interaction/use-mobile-browser-page-prompts'
 import { useBrowserBinaryScreencastGrant } from './screencast/use-browser-binary-screencast-grant'
-import type { MobileBrowserHostSupport } from './mobile-browser-host-support'
-import { useRouteRelaysCapability } from '../worktree/execution-hosts/workspace-server-context'
-import {
-  BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
-  BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY
-} from '../../../src/shared/browser/runtime/browser-runtime-capabilities'
 
 type MobileBrowserPaneProps = {
   client: RpcClient | null
   worktreeId: string
   tab: MobileBrowserTab
   screencastSupported: boolean | null
-  hostSupport: MobileBrowserHostSupport
+  certificateTrustSupported: boolean
   keyboardLift: number
   bottomInset: number
   onToast: (message: string, durationMs?: number) => void
-  bare?: boolean
-  pageOverlay?: ReactNode
 }
 
 type PanGesture = {
@@ -72,12 +62,10 @@ export function MobileBrowserPane({
   worktreeId,
   tab,
   screencastSupported,
-  hostSupport,
+  certificateTrustSupported,
   keyboardLift,
   bottomInset,
-  onToast,
-  bare,
-  pageOverlay
+  onToast
 }: MobileBrowserPaneProps) {
   useMobileTranslation()
   const [browserViewMode, setBrowserViewMode] = useState<MobileBrowserViewMode>(() =>
@@ -91,14 +79,14 @@ export function MobileBrowserPane({
     focused: false,
     url: tab.url
   })
+  const [keyboardValue, setKeyboardValue] = useState('')
   const [frameMetadata, setFrameMetadata] = useState<BrowserScreencastFrameMetadata | null>(
     cachedInitialFrame?.metadata ?? null
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [dialog, setDialog] = useState<BrowserDialogState | null>(null)
-  const pagePrompts = useMobileBrowserPagePrompts({ client, onToast })
-  const relaysPagePrompts = useRouteRelaysCapability(BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY)
+  const [pointerModifiers, setPointerModifiers] = useState<BrowserPointerModifier[]>([])
   const [zoom, setZoom] = useState<BrowserZoomState>(DEFAULT_ZOOM)
   const [layout, setLayout] = useState<BrowserTouchLayout | null>(null)
   // Why: a new id per return, so a leave and return that React batches into one render still restart the stream.
@@ -112,8 +100,7 @@ export function MobileBrowserPane({
     cachedInitialFrame?.metadata ?? null
   )
   const busyRef = useRef(false)
-  const pageCoveredRef = useRef(false)
-  const gestureCancelledRef = useRef(false)
+  const dialogRef = useRef<BrowserDialogState | null>(null)
   const lastStreamCacheKeyRef = useRef<string | null>(cacheKey)
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const startPointRef = useRef<{ x: number; y: number; t: number } | null>(null)
@@ -140,19 +127,15 @@ export function MobileBrowserPane({
     [clearLongPressTimer]
   )
 
-  const cancelPageGesture = useCallback(() => {
+  const resetBrowserZoomState = useCallback(() => {
     clearLongPressTimer()
     pinchRef.current = null
     panRef.current = null
     scrollingRef.current = false
     startPointRef.current = null
-  }, [clearLongPressTimer])
-
-  const resetBrowserZoomState = useCallback(() => {
-    cancelPageGesture()
     zoomRef.current = DEFAULT_ZOOM
     setZoom(DEFAULT_ZOOM)
-  }, [cancelPageGesture])
+  }, [clearLongPressTimer])
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
@@ -185,15 +168,9 @@ export function MobileBrowserPane({
     // Publish committed gesture/stream refs before passive effects without leaking uncommitted render values.
     frameMetadataRef.current = frameMetadata
     layoutRef.current = layout
-    const pageCovered = dialog !== null || pagePrompts.prompt !== null
-    // A touch already down when a card opens must not land its tap or long-press right-click under it.
-    if (pageCovered && !pageCoveredRef.current) {
-      cancelPageGesture()
-      gestureCancelledRef.current = true
-    }
-    pageCoveredRef.current = pageCovered
+    dialogRef.current = dialog
     zoomRef.current = zoom
-  }, [cancelPageGesture, dialog, frameMetadata, layout, pagePrompts.prompt, zoom])
+  }, [dialog, frameMetadata, layout, zoom])
 
   useEffect(() => {
     lastZoomResetUrlRef.current = tab.url || 'about:blank'
@@ -206,44 +183,33 @@ export function MobileBrowserPane({
 
   const binaryScreencastGranted = useBrowserBinaryScreencastGrant()
 
-  const {
-    frameGeometry,
-    frameLayers,
-    pageParams,
-    reconnectStream,
-    renderedFrameSource,
-    sendBrowserRequest,
-    streamStopped
-  } = useMobileBrowserStream({
-    binaryScreencastGranted,
-    // A desktop relaying to a server must also forward the answers.
-    pagePromptsSupported: hostSupport.pagePrompts && relaysPagePrompts,
-    handlePageEvent: pagePrompts.handlePageEvent,
-    clearPagePrompt: pagePrompts.clearPrompt,
-    browserViewMode,
-    busyRef,
-    cacheKey,
-    client,
-    frameMetadata,
-    frameMetadataRef,
-    foregroundVisit,
-    initialFrameUri: cachedInitialFrame?.uri ?? null,
-    lastStreamCacheKeyRef,
-    lastZoomResetUrlRef,
-    layout,
-    resetBrowserZoomState,
-    screencastSupported,
-    setAddressValue,
-    setBusy,
-    setDialog,
-    setError,
-    setFrameMetadata,
-    setZoom,
-    streamGenerationRef,
-    tab,
-    worktreeId,
-    zoomRef
-  })
+  const { frameGeometry, frameLayers, pageParams, renderedFrameSource, sendBrowserRequest } =
+    useMobileBrowserStream({
+      binaryScreencastGranted,
+      browserViewMode,
+      busyRef,
+      cacheKey,
+      client,
+      frameMetadata,
+      frameMetadataRef,
+      foregroundVisit,
+      initialFrameUri: cachedInitialFrame?.uri ?? null,
+      lastStreamCacheKeyRef,
+      lastZoomResetUrlRef,
+      layout,
+      resetBrowserZoomState,
+      screencastSupported,
+      setAddressValue,
+      setBusy,
+      setDialog,
+      setError,
+      setFrameMetadata,
+      setZoom,
+      streamGenerationRef,
+      tab,
+      worktreeId,
+      zoomRef
+    })
 
   const navigateTo = useCallback(
     async (url: string) => {
@@ -270,72 +236,60 @@ export function MobileBrowserPane({
     await navigateTo(url)
   }, [addressValue, navigateTo])
 
-  const { panResponder, pageInput, sendDialogCommand } = useMobileBrowserInteractions({
-    clearLongPressTimer,
-    client,
-    pageCoveredRef,
-    gestureCancelledRef,
-    frameGeometry,
-    frameMetadataRef,
-    layoutRef,
-    longPressTimerRef,
-    onToast,
-    pageParams,
-    panRef,
-    pinchRef,
-    sendBrowserRequest,
-    scrollingRef,
-    startPointRef,
-    setDialog,
-    setError,
-    setZoom,
-    zoomRef
-  })
+  const { panResponder, sendDialogCommand, sendKeyboardText, sendKeypress, togglePointerModifier } =
+    useMobileBrowserInteractions({
+      clearLongPressTimer,
+      client,
+      dialogRef,
+      frameGeometry,
+      frameMetadataRef,
+      keyboardValue,
+      layoutRef,
+      longPressTimerRef,
+      onToast,
+      pageParams,
+      panRef,
+      pinchRef,
+      pointerModifiers,
+      sendBrowserRequest,
+      scrollingRef,
+      startPointRef,
+      setDialog,
+      setError,
+      setKeyboardValue,
+      setPointerModifiers,
+      setZoom,
+      zoomRef
+    })
 
   const controlsDisabled = !client || !tab.browserPageId || screencastSupported !== true
-  // Waits for anything still being typed, so it lands on the page it was typed into.
-  const runPageCommand = useCallback(
-    (send: BrowserPageCommandSend) => {
-      void pageInput.queue([{ run: () => sendBrowserRequest(send, { suppressError: true }) }])
-    },
-    [pageInput, sendBrowserRequest]
-  )
   const goBack = useCallback(() => {
     if (controlsDisabled || !tab.canGoBack) {
       return
     }
-    runPageCommand(async (rpc, page, options) =>
-      browserGoBack.interpret(await browserGoBack.request(rpc, page, options))
+    void sendBrowserRequest(
+      async (rpc, page, options) =>
+        browserGoBack.interpret(await browserGoBack.request(rpc, page, options)),
+      { suppressError: true }
     )
-  }, [controlsDisabled, runPageCommand, tab.canGoBack])
+  }, [controlsDisabled, sendBrowserRequest, tab.canGoBack])
   const goForward = useCallback(() => {
     if (controlsDisabled || !tab.canGoForward) {
       return
     }
-    runPageCommand(async (rpc, page, options) =>
-      browserGoForward.interpret(await browserGoForward.request(rpc, page, options))
+    void sendBrowserRequest(
+      async (rpc, page, options) =>
+        browserGoForward.interpret(await browserGoForward.request(rpc, page, options)),
+      { suppressError: true }
     )
-  }, [controlsDisabled, runPageCommand, tab.canGoForward])
+  }, [controlsDisabled, sendBrowserRequest, tab.canGoForward])
   const reloadPage = useCallback(() => {
     if (controlsDisabled) {
       return
     }
-    runPageCommand(async (rpc, page, options) =>
-      browserReload.interpret(await browserReload.request(rpc, page, options))
-    )
-  }, [controlsDisabled, runPageCommand])
-  // As on desktop, the reload button doubles as Stop while the page loads.
-  // An older paired desktop relaying to a newer server refuses browser.stop from a phone.
-  const stopRelayed = useRouteRelaysCapability(BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY)
-  const showStop = hostSupport.stop && stopRelayed && tab.loading
-  const stopPage = useCallback(() => {
-    if (controlsDisabled) {
-      return
-    }
-    // Not queued: Stop has to reach the host while an address navigation holds the queue.
     void sendBrowserRequest(
       async (rpc, page, options) =>
-        browserStop.interpret(await browserStop.request(rpc, page, options)),
+        browserReload.interpret(await browserReload.request(rpc, page, options)),
       { suppressError: true }
     )
   }, [controlsDisabled, sendBrowserRequest])
@@ -345,8 +299,8 @@ export function MobileBrowserPane({
     if (controlsDisabled) {
       return
     }
-    void pageInput.queue([{ run: () => navigateTo(tab.loadError?.validatedUrl || tab.url) }])
-  }, [controlsDisabled, navigateTo, pageInput, tab.loadError?.validatedUrl, tab.url])
+    void navigateTo(tab.loadError?.validatedUrl || tab.url)
+  }, [controlsDisabled, navigateTo, tab.loadError?.validatedUrl, tab.url])
 
   const proceedCertificate = useMobileBrowserCertificateProceed(
     client,
@@ -369,46 +323,40 @@ export function MobileBrowserPane({
 
   return (
     <MobileBrowserPaneView
-      bare={bare}
-      pageOverlay={pageOverlay}
       addressFocused={addressFocused}
       addressValue={addressValue}
       bottomInset={bottomInset}
       browserViewMode={browserViewMode}
       busy={busy}
-      certificateTrustSupported={hostSupport.certificateTrust}
+      certificateTrustSupported={certificateTrustSupported}
       controlsDisabled={controlsDisabled}
       dialog={dialog}
-      pagePrompt={pagePrompts.prompt}
-      answerPagePrompt={pagePrompts.answer}
       error={error}
       frameGeometry={frameGeometry}
       frameLayers={frameLayers}
       goBack={goBack}
       goForward={goForward}
       keyboardLift={keyboardLift}
+      keyboardValue={keyboardValue}
       layoutRef={layoutRef}
+      navigateToAddress={navigateToAddress}
       panResponder={panResponder}
+      pointerModifiers={pointerModifiers}
       proceedCertificate={proceedCertificate}
-      reconnectStream={reconnectStream}
       reloadPage={reloadPage}
-      showStop={showStop}
-      stopPage={stopPage}
-      streamStopped={streamStopped}
       retryFailedLoad={retryFailedLoad}
       renderedFrameSource={renderedFrameSource}
       selectBrowserViewMode={selectBrowserViewMode}
       sendDialogCommand={sendDialogCommand}
-      pageInput={pageInput}
-      navigateToAddress={async () => {
-        await pageInput.queue([{ run: navigateToAddress }])
-      }}
-      onToast={onToast}
+      sendKeyboardText={sendKeyboardText}
+      sendKeypress={sendKeypress}
       setAddressFocused={setAddressFocused}
       setAddressValue={setAddressValue}
+      setKeyboardValue={setKeyboardValue}
       setLayout={setLayout}
       setRootViewRef={setRootViewRef}
       tab={tab}
+      togglePointerModifier={togglePointerModifier}
       zoom={zoom}
     />
   )

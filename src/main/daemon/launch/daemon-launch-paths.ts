@@ -10,7 +10,7 @@ import { DaemonClient } from '../transport/client/daemon-client'
 import { daemonRecoveryProbeTimeoutMs } from './daemon-recovery-budget'
 import { remainingDaemonRequestTimeoutMs } from './daemon-request-deadline'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import { countLiveDaemonSessions, type ListSessionsResult } from '../protocol/daemon-rpc-contract'
+import type { ListSessionsResult } from '../protocol/daemon-rpc-contract'
 
 export function getDaemonRuntimeDir(): string {
   const dir = daemonRuntimeDirFor(getAppEnvironment().getPath('userData'))
@@ -110,7 +110,7 @@ export async function getAliveDaemonSessionCount(
       undefined,
       remainingDaemonRequestTimeoutMs(probeDeadlineMs)
     )
-    return countLiveDaemonSessions(result)
+    return result.sessions.filter((session) => session.isAlive).length
   } catch {
     return null
   } finally {

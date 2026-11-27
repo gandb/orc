@@ -27,10 +27,7 @@ export class SharedControlRequests {
     timeoutMs: number,
     envelope?: Parameters<typeof requestSharedControl>[0]['envelope'],
     signal?: AbortSignal,
-    send?: Pick<
-      Parameters<typeof requestSharedControl>[0],
-      'beforeSend' | 'prepareRequest' | 'idlePassive'
-    > & {
+    send?: Pick<Parameters<typeof requestSharedControl>[0], 'beforeSend' | 'prepareRequest'> & {
       prepareGuard?: RuntimeRequestGuard
       /** Bounds the whole request while socket readiness keeps timeoutMs, so an unreachable host fails fast. */
       responseTimeoutMs?: number

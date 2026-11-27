@@ -141,13 +141,10 @@ export function createBrowserPageConversionActions(
           get,
           sentPlan.workspace.worktreeId,
           {
-            type: 'replaceTabContent',
-            replacement: {
-              kind: 'browser-page',
-              browserTabId: sentPlan.workspace.id,
-              pageId,
-              newPageId: sentPlan.newPage.id
-            }
+            type: 'replaceBrowserPage',
+            browserTabId: sentPlan.workspace.id,
+            pageId,
+            newPageId: sentPlan.newPage.id
           },
           {
             here: () => convertHere(sentPlan.newPage.id),

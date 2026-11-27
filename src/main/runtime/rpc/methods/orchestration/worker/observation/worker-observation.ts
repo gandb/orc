@@ -221,9 +221,7 @@ export function projectFleetWorkerPage(
     statuses,
     limit: 1,
     now,
-    observeSession: createSessionWorkerLivenessReader(db, statuses, undefined, {
-      includeResumeGuidance: true
-    })
+    observeSession: createSessionWorkerLivenessReader(db, statuses)
   })
 }
 

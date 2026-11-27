@@ -4,7 +4,6 @@ import { enqueueWrite } from './primary-state-writes'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   notifyWorkspaceSessionWritten,
-  type WrittenWorkspaceScope,
   type WorkspaceSessionOperationListener,
   type WorkspaceSessionWriteListener
 } from '../workspace-sessions/workspace-session-write-listeners'
@@ -13,51 +12,8 @@ import type { PartitionEditorViews } from '../workspace-sessions/layout-editor-v
 import type { ProfileSaveDomains } from '../../profile-save-domains'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
 
-export type StateWriteOptions = {
-  /** Set only when the write leaves every host's and folder's external conversation links unchanged. */
-  preservesExternalConversationLinks?: boolean
-  /** Set when only this single workspace's external conversation links could have changed. */
-  externalConversationLinksUpdate?: {
-    workspace: { worktreeId: string; sshHostId: ExecutionHostId | null }
-    externalConversations: unknown
-  }
-  /** Set only when the write leaves every workspace's unread and archived flags unchanged. */
-  preservesUnreadState?: boolean
-}
-
-type UnreadFlags = { isUnread?: boolean; isArchived?: boolean }
-
-/** Marks a one-record write that kept its unread and archived flags; a missing record had neither. */
-export function withUnreadStateHint(
-  options: StateWriteOptions | undefined,
-  previous: UnreadFlags | undefined,
-  next: UnreadFlags
-): StateWriteOptions | undefined {
-  return Boolean(previous?.isUnread) === Boolean(next.isUnread) &&
-    Boolean(previous?.isArchived) === Boolean(next.isArchived)
-    ? { ...options, preservesUnreadState: true }
-    : options
-}
-
-export function workspaceLinkWriteOptions(
-  workspace: { worktreeId: string; sshHostId: ExecutionHostId | null },
-  changedExternalConversations: boolean,
-  externalConversations: unknown,
-  orderPreserved = true
-): StateWriteOptions | undefined {
-  if (!orderPreserved) {
-    return undefined
-  }
-  return changedExternalConversations
-    ? { externalConversationLinksUpdate: { workspace, externalConversations } }
-    : { preservesExternalConversationLinks: true }
-}
-
 /** Undefined means any domain may have changed. */
-export type StateWriteListener = (
-  dirtyDomains: readonly string[] | undefined,
-  options?: StateWriteOptions
-) => void
+export type StateWriteListener = (dirtyDomains: readonly string[] | undefined) => void
 /** One host's worktree metadata row before and after a write. */
 export type WorktreeMetaWriteListener = (write: {
   worktreeId: string
@@ -168,15 +124,13 @@ export class WriteSchedulingOperations {
   }
 }
 
-/** Saves the rows of the domains a mutation changed; `written` names the partition's changed workspaces when the writer knows them. */
+/** Saves the rows of the domains a mutation changed. */
 export function scheduleSave(
   owner: WriteSchedulingOperations,
   domains: ProfileSaveDomains,
-  writtenHostId?: ExecutionHostId,
-  written?: WrittenWorkspaceScope,
-  options?: StateWriteOptions
+  writtenHostId?: ExecutionHostId
 ): void {
-  scheduleDomainSave(owner, domains, writtenHostId, written, options)
+  scheduleDomainSave(owner, domains, writtenHostId)
 }
 
 /** Startup load, migration and maintenance resume only: their changes span the profile. */
@@ -187,21 +141,13 @@ export function scheduleFullProfileSave(owner: WriteSchedulingOperations): void 
 function scheduleDomainSave(
   owner: WriteSchedulingOperations,
   dirtyDomains: readonly string[] | undefined,
-  writtenHostId?: ExecutionHostId,
-  written?: WrittenWorkspaceScope,
-  options?: StateWriteOptions
+  writtenHostId?: ExecutionHostId
 ): void {
   const { runtime, writes } = owner[writeSchedulingOperationsContext]
-  notifyWorkspaceSessionWritten(
-    runtime,
-    dirtyDomains,
-    writtenHostId,
-    written?.workspaces,
-    written?.refs
-  )
+  notifyWorkspaceSessionWritten(runtime, dirtyDomains, writtenHostId)
   for (const listener of runtime.stateWriteListeners) {
     try {
-      listener(dirtyDomains, options)
+      listener(dirtyDomains)
     } catch (error) {
       // The state already changed; one observer's failure must not hide it from the rest or skip its save.
       console.error('[store] state write listener failed:', error)

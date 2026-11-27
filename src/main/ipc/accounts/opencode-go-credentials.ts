@@ -1,5 +1,4 @@
 import { ipcMain } from 'electron'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   clearOpenCodeGoApiKey,
   hasOpenCodeGoApiKey,
@@ -13,8 +12,8 @@ type CredentialRateLimits = Pick<
   'invalidateOpenCodeGoCredentialState' | 'refresh'
 >
 
-async function getOpenCodeGoCredentialsStatus(): Promise<{ apiKeyConfigured: boolean }> {
-  return { apiKeyConfigured: await hasOpenCodeGoApiKey() }
+function getOpenCodeGoCredentialsStatus(): { apiKeyConfigured: boolean } {
+  return { apiKeyConfigured: hasOpenCodeGoApiKey() }
 }
 
 function refreshAfterOpenCodeGoCredentialChange(
@@ -29,20 +28,19 @@ function refreshAfterOpenCodeGoCredentialChange(
 }
 
 export function registerOpenCodeGoCredentialsHandlers(
-  rateLimits: CredentialRateLimits | null,
-  ipc: IpcHandleRegistrar = ipcMain
+  rateLimits: CredentialRateLimits | null
 ): void {
-  ipc.handle('opencodeGoCredentials:getStatus', () => getOpenCodeGoCredentialsStatus())
-  ipc.handle('opencodeGoCredentials:saveApiKey', async (_event, key: unknown) => {
+  ipcMain.handle('opencodeGoCredentials:getStatus', () => getOpenCodeGoCredentialsStatus())
+  ipcMain.handle('opencodeGoCredentials:saveApiKey', (_event, key: unknown) => {
     if (typeof key !== 'string') {
       throw new Error('OpenCode Go API key must be a string')
     }
-    await saveOpenCodeGoApiKey(key)
+    saveOpenCodeGoApiKey(key)
     refreshAfterOpenCodeGoCredentialChange(rateLimits, false)
     return getOpenCodeGoCredentialsStatus()
   })
-  ipc.handle('opencodeGoCredentials:clearApiKey', async () => {
-    await clearOpenCodeGoApiKey()
+  ipcMain.handle('opencodeGoCredentials:clearApiKey', () => {
+    clearOpenCodeGoApiKey()
     refreshAfterOpenCodeGoCredentialChange(rateLimits, true)
     return getOpenCodeGoCredentialsStatus()
   })

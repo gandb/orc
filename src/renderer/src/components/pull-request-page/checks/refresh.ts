@@ -111,7 +111,11 @@ export async function refreshPullRequestChecks(args: {
     }
     args.setChecksState((current) =>
       current.contextOwner === refreshContextOwner
-        ? updateGitHubChecksTabLocalChecks(resetGitHubChecksTabForSource(current), nextChecks)
+        ? updateGitHubChecksTabLocalChecks(
+            resetGitHubChecksTabForSource(current),
+            nextChecks,
+            observation.owner
+          )
         : current
     )
     args.onChecksUpdated(nextChecks)

@@ -1,5 +1,5 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { realpath } from 'node:fs/promises'
+import { realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, relative, sep } from 'node:path'
 import type { Repo } from '../../../shared/repository/repo-types'
@@ -29,9 +29,11 @@ import {
 } from './skill-discovery-stopped-wsl-roots'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { buildRemoteRepoSkillSources } from './skill-remote-repo-sources'
-import { discoverPluginSkillSources } from './plugin-skill-sources'
+import {
+  applyClaudePluginManifestNames,
+  discoverClaudePluginSkillInstalls
+} from './claude-plugin-skill-sources'
 import { findSkillFiles } from './skill-root-file-walk'
-import { skillRootExists } from './skill-root-unreadable'
 import { runSkillCandidateTasks } from '../filesystem/skill-candidate-concurrency'
 import {
   isSkillRootUnavailableError,
@@ -49,7 +51,7 @@ import {
 
 // Share fixed home-root scans across workspace panes to bound repeated filesystem walks.
 export const SKILL_ROOT_SCAN_TTL_MS = 10_000
-// A scan builds 26 fixed roots (+1 per relocated home others read) + 16/repo + cwd/plugin roots; the cache must hold whole scans or evict itself. Beyond capacity LRU degrades to repeated repo walks.
+// A scan builds 26 fixed roots (+1 per relocated home others read) + 15/repo + cwd/plugin roots; the cache must hold whole scans or evict itself. Beyond capacity LRU degrades to repeated repo walks.
 const MAX_CACHED_SKILL_ROOTS = 1_024
 // Cap logged root ids as repos grow; hashed ids avoid exposing names and paths.
 export const MAX_LOGGED_ROOT_IDS = 12
@@ -98,15 +100,20 @@ function readLastKnownRootScan(key: string): ScannedSkill[] {
   return retained.skills
 }
 
+async function pathExists(pathValue: string): Promise<boolean> {
+  try {
+    await stat(pathValue)
+    return true
+  } catch {
+    return false
+  }
+}
+
 type ScannedSkill = DiscoveredSkill & { canonicalSkillFilePath: string }
 
-async function scanRoot(
-  root: SkillScanRoot,
-  signal: AbortSignal,
-  rejectUnreadableRoot: boolean
-): Promise<ScannedSkill[]> {
+async function scanRoot(root: SkillScanRoot, signal: AbortSignal): Promise<ScannedSkill[]> {
   const maxDepth = skillDirectoryMaxDepth(root.sourceKind)
-  const skillFiles = await findSkillFiles(root.path, maxDepth, signal, { rejectUnreadableRoot })
+  const skillFiles = await findSkillFiles(root.path, maxDepth, signal)
   // Bound per-package metadata fan-out so one large root cannot occupy every core.
   const skills = await runSkillCandidateTasks(
     skillFiles.map((skillFilePath) => async (): Promise<ScannedSkill | null> => {
@@ -157,10 +164,8 @@ async function scanRootShared(
       key,
       { ttlMs: SKILL_ROOT_SCAN_TTL_MS, refresh },
       async (signal) => {
-        // Why: only a root still serving retained skills reads strictly, so a permanently unreadable root cannot leave install checks unverifiable.
-        const strict = readLastKnownRootScan(key).length > 0
-        const exists = await skillRootExists(root.path, strict)
-        return { exists, skills: exists ? await scanRoot(root, signal, strict) : [] }
+        const exists = await pathExists(root.path)
+        return { exists, skills: exists ? await scanRoot(root, signal) : [] }
       }
     )
     recordLastKnownRootScan(key, outcome.value)
@@ -217,7 +222,6 @@ export async function discoverSkills(args: {
   cwd?: string
   includeCwd?: boolean
   providerRootOverrides?: SkillProviderRootOverrides
-  linkedSkillsFolder?: string
   refresh?: boolean
   names?: string[]
   sourceKinds?: SkillSourceKind[]
@@ -251,7 +255,9 @@ export async function discoverSkills(args: {
     ...buildSkillDiscoverySources({ ...args, homeDir }),
     ...(pluginCwd && !pluginCwdStopped
       ? await waitForPromiseWithSignal(
-          discoverPluginSkillSources({ homeDir, cwd: pluginCwd, signal: args.signal }),
+          discoverClaudePluginSkillInstalls({ homeDir, cwd: pluginCwd, signal: args.signal }).then(
+            (installs) => applyClaudePluginManifestNames(installs, args.signal)
+          ),
           args.signal
         )
       : [])

@@ -140,8 +140,7 @@ export function useMobilePrTab(input: Input) {
     queries,
     state,
     live: input.live ?? false,
-    connected: connState === 'connected',
-    hasPendingCommentWrites: commentActions.hasPendingWrites
+    connected: connState === 'connected'
   })
   const { hostCapabilities, statusPending, statusReadable } = useHostProtocolGates()
   const ownTriage = useMobilePrAiTriage({

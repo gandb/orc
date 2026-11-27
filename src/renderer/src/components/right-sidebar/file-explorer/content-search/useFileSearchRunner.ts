@@ -19,7 +19,6 @@ import {
 import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import { runWithFinally } from '@/lib/run-with-finally'
 
 const SEARCH_DEBOUNCE_MS = 300
 const SEARCH_MAX_RESULTS = 2000
@@ -125,75 +124,70 @@ export function useFileSearchRunner({
         })
         const controller = new AbortController()
         searchControllerRef.current = controller
-        await runWithFinally(
-          async () => {
-            try {
-              const state = useAppStore.getState()
-              const connectionId = getConnectionId(activeWorktreeId) ?? undefined
-              const activeSearchState = state.fileSearchStateByWorktree[activeWorktreeId]
-              if (
-                getRuntimeFileSearchRejectedField({
-                  query,
-                  includePattern: activeSearchState?.includePattern || undefined,
-                  excludePattern: activeSearchState?.excludePattern || undefined
-                })
-              ) {
-                if (latestSearchIdRef.current === searchId) {
-                  updateActiveSearchState({
-                    results: createEmptyRuntimeFileSearchResult(),
-                    resultOwner,
-                    loading: false
-                  })
-                }
-                return
-              }
-              const results = await searchRuntimeFiles(
-                {
-                  target: runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),
-                  worktreeId: activeWorktreeId,
-                  worktreePath,
-                  connectionId
-                },
-                {
-                  query,
-                  rootPath: worktreePath,
-                  caseSensitive: activeSearchState?.caseSensitive ?? false,
-                  wholeWord: activeSearchState?.wholeWord ?? false,
-                  useRegex: activeSearchState?.useRegex ?? false,
-                  includePattern: activeSearchState?.includePattern || undefined,
-                  excludePattern: activeSearchState?.excludePattern || undefined,
-                  maxResults: SEARCH_MAX_RESULTS
-                },
-                controller.signal
-              )
-              if (latestSearchIdRef.current === searchId) {
-                updateActiveSearchState({ results, resultOwner })
-              }
-            } catch (err) {
-              if (controller.signal.aborted) {
-                return
-              }
-              console.error('Search failed:', err)
-              if (latestSearchIdRef.current === searchId) {
-                updateActiveSearchState({
-                  results: null,
-                  error:
-                    readIpcErrorDetail(err) ??
-                    translate('fileSearch.failed', 'Search failed. Try again.'),
-                  resultOwner
-                })
-              }
-            }
-          },
-          () => {
-            if (searchControllerRef.current === controller) {
-              searchControllerRef.current = null
-            }
+        try {
+          const state = useAppStore.getState()
+          const connectionId = getConnectionId(activeWorktreeId) ?? undefined
+          const activeSearchState = state.fileSearchStateByWorktree[activeWorktreeId]
+          if (
+            getRuntimeFileSearchRejectedField({
+              query,
+              includePattern: activeSearchState?.includePattern || undefined,
+              excludePattern: activeSearchState?.excludePattern || undefined
+            })
+          ) {
             if (latestSearchIdRef.current === searchId) {
-              updateActiveSearchState({ loading: false })
+              updateActiveSearchState({
+                results: createEmptyRuntimeFileSearchResult(),
+                resultOwner,
+                loading: false
+              })
             }
+            return
           }
-        )
+          const results = await searchRuntimeFiles(
+            {
+              target: runtimeTargetForOwnerEnvironment(runtimeEnvironmentId),
+              worktreeId: activeWorktreeId,
+              worktreePath,
+              connectionId
+            },
+            {
+              query,
+              rootPath: worktreePath,
+              caseSensitive: activeSearchState?.caseSensitive ?? false,
+              wholeWord: activeSearchState?.wholeWord ?? false,
+              useRegex: activeSearchState?.useRegex ?? false,
+              includePattern: activeSearchState?.includePattern || undefined,
+              excludePattern: activeSearchState?.excludePattern || undefined,
+              maxResults: SEARCH_MAX_RESULTS
+            },
+            controller.signal
+          )
+          if (latestSearchIdRef.current === searchId) {
+            updateActiveSearchState({ results, resultOwner })
+          }
+        } catch (err) {
+          if (controller.signal.aborted) {
+            return
+          }
+          console.error('Search failed:', err)
+          if (latestSearchIdRef.current === searchId) {
+            updateActiveSearchState({
+              results: null,
+              error:
+                readIpcErrorDetail(err) ??
+                translate('fileSearch.failed', 'Search failed. Try again.'),
+              resultOwner
+            })
+          }
+        } finally {
+          if (searchControllerRef.current === controller) {
+            searchControllerRef.current = null
+          }
+          if (latestSearchIdRef.current === searchId) {
+            updateActiveSearchState({ loading: false })
+          }
+        }
       }, SEARCH_DEBOUNCE_MS)
     },
     [

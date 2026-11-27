@@ -132,15 +132,13 @@ export function removeSystemManagedHookTrustEntries(
 
 export function removeRuntimeManagedHookTrustEntries(
   configPath: string,
-  codexHashes: readonly CodexHookHashes[],
-  runtimeHomePath: string = getOrcaManagedCodexHomePath()
+  codexHashes: readonly CodexHookHashes[]
 ): void {
   try {
     removeCodexManagedHookTrustEntries({
       codexHashes,
-      // A per-account home keeps its own trust and ledger; never touch the default home's.
-      tomlPath: getCodexConfigTomlPath(runtimeHomePath),
-      runtimeHomePath,
+      tomlPath: getCodexConfigTomlPath(),
+      runtimeHomePath: getOrcaManagedCodexHomePath(),
       sourcePaths: [configPath],
       command: getManagedCommand(getManagedScriptPath()),
       managedEventLabels: CODEX_MANAGED_EVENT_LABELS,

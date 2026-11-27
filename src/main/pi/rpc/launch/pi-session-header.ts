@@ -1,15 +1,12 @@
 import { open, realpath } from 'node:fs/promises'
 import { normalize } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 
-const headerSchema = lazyZodSchema(() =>
-  z.object({
-    type: z.literal('session'),
-    cwd: z.string().min(1),
-    id: z.string().optional()
-  })
-)
+const headerSchema = z.object({
+  type: z.literal('session'),
+  cwd: z.string().min(1),
+  id: z.string().optional()
+})
 
 export async function readPiSessionHeader(
   file: string

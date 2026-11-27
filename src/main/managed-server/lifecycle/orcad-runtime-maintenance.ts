@@ -32,11 +32,7 @@ import {
 } from './orcad-managed-version-gc'
 
 import { clearOrcadUpdateFailedThisLaunch } from './orcad-managed-update-failure-memory'
-import {
-  admitConfirmedIncumbent,
-  admitOrcadRecordForIntent,
-  managedOrcadUpdateForce
-} from './orcad-managed-update-decision'
+import { admitOrcadRecordForIntent } from './orcad-managed-update-decision'
 import { collectManagedTerminalCensus } from './orcad-terminal-census-client'
 import { updateTerminalCounts } from '../activation/orcad-fenced-stop'
 import { refreshMaintainedOrcadPairing } from './orcad-maintenance-pairing-refresh'
@@ -45,11 +41,7 @@ import { withManagedOrcadLifecycle, followLaunchedServerPort } from './orcad-man
 
 export async function updateManagedOrcadEnvironment(
   userDataPath: string,
-  args: LifecycleArgs & {
-    force?: boolean
-    pastLiveTerminals?: OrcadManagedPastLiveTerminals
-    endInProcessTerminals?: boolean
-  }
+  args: LifecycleArgs & { force?: boolean; pastLiveTerminals?: OrcadManagedPastLiveTerminals }
 ): Promise<OrcadManagedDeployResult> {
   const { pastLiveTerminals } = args
   // Update anyway keeps Update's version admission even if a caller also passed force.
@@ -58,10 +50,12 @@ export async function updateManagedOrcadEnvironment(
     const admitIntent = admitOrcadRecordForIntent(intent, getAppEnvironment().getVersion())
     // Checked under the host fence: another desktop may have activated a build since the confirm.
     const admitRecord: NonNullable<OrcadDeployOptions['admitRecord']> = pastLiveTerminals
-      ? admitConfirmedIncumbent(admitIntent, pastLiveTerminals.incumbentVersion)
+      ? (record, candidateVersion) =>
+          record.active !== pastLiveTerminals.incumbentVersion
+            ? "This host's server changed since the update was confirmed. Review it and update again."
+            : admitIntent(record, candidateVersion)
       : admitIntent
-    // A confirmed uncounted census needs full force, which still requires proof no daemon is running.
-    const force = managedOrcadUpdateForce(args)
+    const force: OrcadUpdateForce | undefined = pastLiveTerminals ? 'live-terminals' : args.force
     const result = await runManagedOrcadUpdate(
       userDataPath,
       managed,
@@ -120,7 +114,8 @@ export async function runManagedOrcadUpdate(
       reason: result.reason,
       // Force may override policy deferrals, including a newer host build.
       forceable:
-        isForceableOrcadDeferral(result) || result.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE
+        isForceableOrcadDeferral(result.code) ||
+        result.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE
     }
     // Policy refusal is final for this host, not a transient update to retry.
     if (result.code !== ORCAD_ACTIVATION_POLICY_REFUSED_CODE) {

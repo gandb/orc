@@ -23,15 +23,21 @@ export function renderServersSettingsSection(
         title={t('auto.components.settings.Settings.022effa46f', 'Remote Orca servers')}
         description={
           model.isWebClient
-            ? t('auto.components.settings.Settings.7686cb5c36', 'Connect to a saved Orca server.')
+            ? t(
+                'auto.components.settings.Settings.7686cb5c36',
+                'Connect this browser to a saved Orca server.'
+              )
             : t(
                 'auto.components.settings.Settings.remoteServersDescription',
-                'Work on another machine from here.'
+                'Run Orca on another machine and work on it from here.'
               )
         }
         searchEntries={navigation.getSectionSearchEntries('servers')}
-        headerAction={mounted ? <RuntimeServersHeaderActions /> : undefined}
-        fullWidthDescriptionOnNarrow
+        headerAction={
+          mounted ? (
+            <RuntimeServersHeaderActions canGeneratePairingUrl={!model.isWebClient} />
+          ) : undefined
+        }
       >
         {mounted ? (
           <RuntimeEnvironmentsPane

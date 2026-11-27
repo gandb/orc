@@ -76,14 +76,13 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
 
   protected async recheckHookAgentPresenceForPty(
     ptyId: string,
-    exitedSince?: number,
-    paneKeys: Iterable<string> = this.collectAgentStatusPaneKeysForPty(ptyId)
+    exitedSince?: number
   ): Promise<'live' | 'unverifiable' | 'exited' | null> {
     if (!this.checkHookAgentPresenceFn) {
       return null
     }
     const verdicts = await Promise.all(
-      Array.from(paneKeys, (paneKey) =>
+      Array.from(this.collectAgentStatusPaneKeysForPty(ptyId), (paneKey) =>
         // SAFETY: Keep the original TypeError if collecting pane keys invalidates this callback.
         exitedSince === undefined
           ? this.checkHookAgentPresenceFn!(paneKey)
@@ -102,16 +101,12 @@ export abstract class OrcaRuntimeWithSerializeAgentPromptSubmission extends Orca
   protected confirmPtyAgentExit(ptyId: string, recoverCompletedHook = false): void {
     const current = this.ptysById.get(ptyId)
     const incarnation = current?.incarnationId
-    const paneKeys = [...this.collectAgentStatusPaneKeysForPty(ptyId)]
-    void this.recheckHookAgentPresenceForPty(ptyId, undefined, paneKeys).then((verdict) => {
+    void this.recheckHookAgentPresenceForPty(ptyId).then((verdict) => {
       if (this.ptysById.get(ptyId) !== current || current?.incarnationId !== incarnation) {
         return
       }
-      const suspended = () =>
-        paneKeys.some((paneKey) => this.readPaneAgentIdentity(paneKey)?.suspended === true)
-      if (verdict === 'unverifiable' && suspended()) {
-        this.ptyTitleTrackersByPtyId.get(ptyId)?.tracker.restoreLastAgentExit()
-      } else if (verdict === null || verdict === 'unverifiable') {
+      // No identified owner keeps legacy rules; an unverifiable owned process cannot be declared exited from silence.
+      if (verdict === null || verdict === 'unverifiable') {
         this.confirmLegacyPtyAgentExit(ptyId, recoverCompletedHook, verdict === 'unverifiable')
       } else if (verdict === 'exited' && !recoverCompletedHook) {
         this.recordTerminalSideEffectFact(ptyId, { kind: 'agent-exited' })

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { ActivityIndicator, Animated, Easing, ScrollView, Text, View } from 'react-native'
+import { ActivityIndicator, Animated, Easing, Text, View } from 'react-native'
 import { colors, spacing } from '../../theme/mobile-theme'
 import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -74,6 +74,7 @@ export function MobileSourceControlContent({
     commitFailureRecovery,
     commitFailureRecoveryAction,
     openBranchPicker,
+    abortConflictOperation,
     sections,
     shouldShowBranchCompareSection,
     branchEntries,
@@ -95,12 +96,21 @@ export function MobileSourceControlContent({
           branchLabel,
           branchCompareResult,
           busyAction,
-          openBranchPicker
+          openBranchPicker,
+          abortConflictOperation
         }}
         onOpenCommits={onOpenCommits}
       />
     ),
-    [branchCompareResult, branchLabel, busyAction, onOpenCommits, openBranchPicker, status]
+    [
+      abortConflictOperation,
+      branchCompareResult,
+      branchLabel,
+      busyAction,
+      onOpenCommits,
+      openBranchPicker,
+      status
+    ]
   )
   const list = useMemo(
     () => (
@@ -153,11 +163,11 @@ export function MobileSourceControlContent({
     connState !== 'connected' || commitFailureRecovery || actionError ? (
       <View style={hubStyles.changesControls}>
         {connState !== 'connected' ? (
-          // Retained rows look actionable offline; say so in one quiet line above them.
-          <View style={styles.feedbackLine}>
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-            <Text style={styles.feedbackText}>
-              {t('sourceControl.content.reconnectingToComputer', 'Reconnecting…')}
+          // Retained rows look actionable offline; show reconnect state beside them.
+          <View style={styles.reconnectBanner}>
+            <ActivityIndicator size="small" color={colors.statusAmber} />
+            <Text style={styles.reconnectBannerText}>
+              {t('sourceControl.content.reconnecting', 'Reconnecting to desktop...')}
             </Text>
           </View>
         ) : null}
@@ -167,12 +177,11 @@ export function MobileSourceControlContent({
             action={commitFailureRecoveryAction}
           />
         ) : actionError ? (
-          // Whole but bounded: a git error's useful part ("hint: …") is usually its last lines.
-          <ScrollView style={styles.feedbackScroll} nestedScrollEnabled>
-            <Text style={[styles.feedbackText, styles.feedbackError]} selectable>
+          <View style={styles.actionError}>
+            <Text style={styles.actionErrorText} numberOfLines={2}>
               {actionError}
             </Text>
-          </ScrollView>
+          </View>
         ) : null}
       </View>
     ) : null
@@ -183,7 +192,10 @@ export function MobileSourceControlContent({
         <View style={hubStyles.changesControls}>{header}</View>
         <CleanStateFade animate={cleanedByCommit}>
           <Text style={styles.stateTitle}>
-            {t('sourceControl.content.noChanges', 'No changes')}
+            {t('sourceControl.content.emptyTitle', 'No local changes')}
+          </Text>
+          <Text style={styles.stateText}>
+            {t('sourceControl.content.emptyMessage', 'Working tree is clean.')}
           </Text>
         </CleanStateFade>
       </View>

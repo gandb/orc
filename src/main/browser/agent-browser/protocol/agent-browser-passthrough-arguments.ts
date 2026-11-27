@@ -1,16 +1,9 @@
 import { BrowserError } from '../../browser-error'
 
-/**
- * Splits an agent-browser command line (backslash escapes, quotes).
- * `keepEmptyWords` keeps `""` as a word, as a shell does for argv; batch steps drop it like agent-browser.
- */
-export function splitAgentBrowserCommandLine(
-  input: string,
-  { keepEmptyWords = false }: { keepEmptyWords?: boolean } = {}
-): string[] {
+/** Splits a command line the way agent-browser splits each `batch` command (backslash escapes, quotes). */
+export function splitAgentBrowserCommandLine(input: string): string[] {
   const args: string[] = []
   let value = ''
-  let quotedWord = false
   let quote: '"' | "'" | null = null
   let escaped = false
   for (const char of input.trim()) {
@@ -22,17 +15,15 @@ export function splitAgentBrowserCommandLine(
     } else if (quote) {
       if (char === quote) {
         quote = null
-        quotedWord = keepEmptyWords
       } else {
         value += char
       }
     } else if (char === '"' || char === "'") {
       quote = char
     } else if (/\s/.test(char)) {
-      if (value || quotedWord) {
+      if (value) {
         args.push(value)
         value = ''
-        quotedWord = false
       }
     } else {
       value += char
@@ -42,7 +33,7 @@ export function splitAgentBrowserCommandLine(
   if (quote) {
     throw new BrowserError('invalid_argument', 'Browser command has an unclosed quote.')
   }
-  if (value || quotedWord) {
+  if (value) {
     args.push(value)
   }
   return args
@@ -161,12 +152,9 @@ export function assertAgentBrowserPassthroughStaysOnPage(args: readonly string[]
       refuse(`agent-browser's global option ${option}`, 'Orca sets global options itself.')
     }
   }
-  if (args.length === 0) {
-    return
-  }
   const [command, subcommand] = args
   if (!command) {
-    refuse('an empty command', 'Put the agent-browser command first.')
+    return
   }
   const refusal = REFUSED_COMMANDS.get(command)
   if (refusal) {

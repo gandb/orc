@@ -140,7 +140,7 @@ const WORKERS: Agent[] = [
   },
   {
     name: 'worker-task_e5',
-    agent: 'antigravity',
+    agent: 'gemini',
     status: 'working',
     task: 'Update the CLI reference for the new flags',
     message: 'Updated 6 of 9 flag sections',

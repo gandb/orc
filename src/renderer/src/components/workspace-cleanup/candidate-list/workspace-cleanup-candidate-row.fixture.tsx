@@ -1,4 +1,3 @@
-import { getWorkspaceCleanupGroup } from '../../../../../shared/workspace-cleanup/workspace-cleanup-groups'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { REPO_COLORS } from '../../../../../shared/repository/appearance/repo-badge-color'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -47,6 +46,7 @@ type Scenario = {
   status?: string | null
   deletionPhase?: WorkspaceCleanupDeletionPhase
   failure?: Omit<WorkspaceCleanupFailure, 'worktreeId' | 'displayName'>
+  gitPending?: boolean
   selected?: boolean
   expanded?: boolean
 }
@@ -75,8 +75,15 @@ function ws(
   }
 }
 
-function Rows({ scenarios }: { scenarios: Scenario[] }): React.JSX.Element {
+function Rows({
+  scenarios,
+  showHostLabel = false
+}: {
+  scenarios: Scenario[]
+  showHostLabel?: boolean
+}): React.JSX.Element {
   const noop = (): void => {}
+  const showSizeColumn = scenarios.some((scenario) => scenario.size != null)
   return (
     <div>
       {scenarios.map((scenario, index) => {
@@ -89,7 +96,8 @@ function Rows({ scenarios }: { scenarios: Scenario[] }): React.JSX.Element {
             candidate={candidate}
             reviewInfo={{ ...NO_REVIEW, ...scenario.review }}
             repo={REPOS[candidate.repoName] ?? null}
-            group={getWorkspaceCleanupGroup(candidate)}
+            showHostLabel={showHostLabel}
+            showSizeColumn={showSizeColumn}
             expanded={scenario.expanded ?? false}
             last={index === scenarios.length - 1}
             lastActivityLabel={scenario.activity}
@@ -106,6 +114,7 @@ function Rows({ scenarios }: { scenarios: Scenario[] }): React.JSX.Element {
                   }
                 : undefined
             }
+            gitEvidencePending={scenario.gitPending}
             selected={scenario.selected ?? false}
             onIgnore={noop}
             onRestore={noop}
@@ -212,7 +221,7 @@ const STATES: Scenario[] = [
     activity: '9d ago',
     failure: { message: 'Workspace is locked by another process.' }
   },
-  { candidate: ws('checking', 'orca', { git: GIT_UNKNOWN }), activity: '2d ago' },
+  { candidate: ws('checking', 'orca', { git: GIT_UNKNOWN }), activity: '2d ago', gitPending: true },
   {
     candidate: ws('mystery', 'orca', {
       executionHostId: undefined,
@@ -286,12 +295,12 @@ export const singleHost = defineFixture({
 
 export const multiHost = defineFixture({
   width: 880,
-  render: () => <Rows scenarios={MULTI_HOST} />
+  render: () => <Rows scenarios={MULTI_HOST} showHostLabel />
 })
 
 export const states = defineFixture({
   width: 880,
-  render: () => <Rows scenarios={STATES} />
+  render: () => <Rows scenarios={STATES} showHostLabel />
 })
 
 export const variety = defineFixture({
@@ -322,7 +331,7 @@ export const overflow = defineFixture({
 
 export const narrow = defineFixture({
   width: 560,
-  render: () => <Rows scenarios={[...MULTI_HOST.slice(0, 3), OVERFLOW_ROW]} />
+  render: () => <Rows scenarios={[...MULTI_HOST.slice(0, 3), OVERFLOW_ROW]} showHostLabel />
 })
 
 /** Keyboard focus reveals the same row actions hover does. */

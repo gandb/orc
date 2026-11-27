@@ -10,25 +10,24 @@ import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   canCleanupUnregisteredOrcaWorktreeDirectory,
+  canSafelyRemoveOrphanedWorktreeDirectory,
   isDangerousWorktreeRemovalPath,
   ORPHANED_WORKTREE_DIRECTORY_MESSAGE,
   UNREGISTERED_MISSING_WORKTREE_MESSAGE
 } from '../../../workspaces/removal/worktree-removal-safety'
 import { resolveWorktreeRemovalHomeForHost } from '../../../workspaces/removal/worktree-removal-execution-host-route'
-import { removeLocalWorktreePath } from '../../../workspaces/removal/local-worktree-filesystem'
-import { provesLocalOrphanedWorktree } from '../../../workspaces/removal/local-orphaned-worktree-proof'
 import {
-  captureAcceptedCheckoutGuard,
-  proveOrphanedCheckoutGuard,
-  type ProvenOrphanCheckoutGuard
-} from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+  getLocalWorktreePathAccess,
+  removeLocalWorktreePath,
+  toLocalWorktreeRuntimePaths
+} from '../../../workspaces/removal/local-worktree-filesystem'
 import { cleanupUnusedWorktreePushTargetRemote, notifyWorktreesChanged } from '../worktree-remote'
 import { invalidateAuthorizedRootsCache } from './registered-worktree-roots-cache'
 import type { RemoveWorktreeArgs } from '../ipc-context-schemas'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import { preservedBranchCleanupByScope } from './preserved-branch-cleanup'
 import {
-  removeDeletedCheckoutMetadataAndTransientState,
+  removeWorktreeMetadataAndTransientState,
   stopPtysForDestructiveWorktreeRemoval
 } from './worktree-removal-ownership'
 import { isAlreadyRemovedWorktreePath } from './worktree-removal-filesystem'
@@ -47,28 +46,31 @@ export async function removeUnregisteredWorktree(
 ): Promise<RemoveWorktreeResult> {
   const { mainWindow, store, runtime } = context
   const removalHome = resolveWorktreeRemovalHomeForHost(removalHostId)
-  let orphanGuard: ProvenOrphanCheckoutGuard | null = null
+  let canCleanOrphanedDirectory = false
   if (
     canCleanupUnregisteredOrcaWorktreeDirectory({
       meta: removedMeta
     })
   ) {
+    const access = getLocalWorktreePathAccess(localWorktreeGitOptions)
     if (!isDangerousWorktreeRemovalPath(worktreePath, repo.path, removalHome)) {
-      orphanGuard = await proveOrphanedCheckoutGuard(worktreePath, localWorktreeGitOptions, () =>
-        provesLocalOrphanedWorktree(worktreePath, repo.path, localWorktreeGitOptions, removalHome)
+      const [runtimeWorktree, runtimeRepo] = await toLocalWorktreeRuntimePaths(
+        [worktreePath, repo.path],
+        localWorktreeGitOptions
+      )
+      canCleanOrphanedDirectory = await canSafelyRemoveOrphanedWorktreeDirectory(
+        runtimeWorktree,
+        runtimeRepo,
+        removalHome,
+        access
       )
     }
   }
-  const canCleanOrphanedDirectory = orphanGuard !== null
   const native = usesNativeWindowsRemoval(worktreePath, localWorktreeGitOptions)
   if (canCleanOrphanedDirectory || (native && removedMeta)) {
     assertWorktreeDoesNotContainRegisteredWorktree(worktreePath, registeredWorktrees)
     if (canCleanOrphanedDirectory && !args.force) {
       throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
-    }
-    const deletionGuard: ProvenOrphanCheckoutGuard = orphanGuard ?? {
-      markerLast: true,
-      ...(await captureAcceptedCheckoutGuard(worktreePath, localWorktreeGitOptions)).markerOptions
     }
 
     const removalGate = await runtime.acquireFileWatcherRemoval(worktreePath)
@@ -80,11 +82,10 @@ export async function removeUnregisteredWorktree(
       await (usesNativeWindowsRemoval(worktreePath, localWorktreeGitOptions)
         ? removeWorktree(repo.path, worktreePath, args.force ?? false, {
             ...localWorktreeGitOptions,
-            ...deletionGuard,
             deleteBranch: false,
             knownRemovedWorktree: null
           })
-        : removeLocalWorktreePath(worktreePath, localWorktreeGitOptions, undefined, deletionGuard))
+        : removeLocalWorktreePath(worktreePath, localWorktreeGitOptions))
       removalCompleted = true
     } finally {
       await removalGate.finish(removalCompleted)
@@ -98,7 +99,7 @@ export async function removeUnregisteredWorktree(
     )
     invalidateAuthorizedRootsCache()
     runtime.clearOptimisticReconcileToken(args.worktreeId)
-    await removeDeletedCheckoutMetadataAndTransientState(
+    removeWorktreeMetadataAndTransientState(
       { store, runtime },
       args.worktreeId,
       removalHostId,
@@ -128,7 +129,7 @@ export async function removeUnregisteredWorktree(
     )
     invalidateAuthorizedRootsCache()
     runtime.clearOptimisticReconcileToken(args.worktreeId)
-    await removeDeletedCheckoutMetadataAndTransientState(
+    removeWorktreeMetadataAndTransientState(
       { store, runtime },
       args.worktreeId,
       removalHostId,

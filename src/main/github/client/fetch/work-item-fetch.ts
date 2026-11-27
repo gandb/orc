@@ -26,18 +26,15 @@ import { mapIssueWorkItem, mapPullRequestWorkItem } from './../map/work-item'
 import { readCompletePRCheckObservation } from '../check/complete-pr-check-observation'
 import { summarizePRCheckRollup } from '../../../../shared/source-control/checks/pr-check-status'
 
-type PRWorkItemReadOptions = { includeChecksSummary?: boolean }
-
 async function withCompletePRChecks(
   item: MainWorkItem,
   repository: GitHubApiRepository | null,
   number: number,
-  options: GhExecOptions,
-  { includeChecksSummary = true }: PRWorkItemReadOptions
+  options: GhExecOptions
 ): Promise<MainWorkItem> {
   const source = repository ?? ownerRepoFromPullRequestUrl(item.url)
   const rollup =
-    includeChecksSummary && source && item.number === number
+    source && item.number === number
       ? await readCompletePRCheckObservation(source, number, item.headSha, options)
       : undefined
   return {
@@ -82,6 +79,33 @@ export async function fetchIssueWorkItem(
   return mapIssueWorkItem(JSON.parse(stdout) as Record<string, unknown>)
 }
 
+/** One REST call for hover previews; skips the review, check and merge metadata a full lookup adds. */
+export async function fetchWorkItemPreview(
+  repoPath: string,
+  ownerRepo: GitHubApiRepository,
+  number: number,
+  type: 'issue' | 'pr',
+  connectionId?: string | null,
+  localGitOptions: LocalGitExecOptions = {}
+): Promise<MainWorkItem | null> {
+  const ghOptions = {
+    ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
+    ...githubHostExecOptions(ownerRepo)
+  }
+  const base = `repos/${ownerRepo.owner}/${ownerRepo.repo}`
+  if (type === 'issue') {
+    const { stdout } = await ghExecFileAsync(['api', `${base}/issues/${number}`], ghOptions)
+    const item: Record<string, unknown> = JSON.parse(stdout)
+    // `#N` links point at /issues/N even when N is a PR.
+    if (!('pull_request' in item)) {
+      return mapIssueWorkItem(item)
+    }
+  }
+  const { stdout } = await ghExecFileAsync(['api', `${base}/pulls/${number}`], ghOptions)
+  const pull: Record<string, unknown> = JSON.parse(stdout)
+  return mapPullRequestWorkItem(pull, ownerRepo)
+}
+
 // REST pull data omits latestReviews; retain gh's reviewer fields.
 export const WORK_ITEM_PR_REVIEW_JSON_FIELDS = 'reviewRequests,latestReviews'
 
@@ -122,8 +146,7 @@ export async function fetchPullRequestWorkItem(
   ownerRepo: GitHubApiRepository | null,
   number: number,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {},
-  readOptions: PRWorkItemReadOptions = {}
+  localGitOptions: LocalGitExecOptions = {}
 ): Promise<MainWorkItem | null> {
   const ghOptions = {
     ...ghRepoExecOptions(githubRepoContext(repoPath, connectionId, localGitOptions)),
@@ -148,8 +171,7 @@ export async function fetchPullRequestWorkItem(
         mapPullRequestWorkItem(item, ownerRepo),
         ownerRepo,
         number,
-        ghOptions,
-        readOptions
+        ghOptions
       )
       // Best-effort merge metadata must not trigger a REST fallback that drops latestReviews.
       const baseRefName = typeof item.baseRefName === 'string' ? item.baseRefName : undefined
@@ -194,8 +216,7 @@ export async function fetchPullRequestWorkItem(
         mapPullRequestWorkItem(JSON.parse(stdout) as Record<string, unknown>, ownerRepo),
         ownerRepo,
         number,
-        ghOptions,
-        readOptions
+        ghOptions
       )
       const reviewFields = await fetchPullRequestReviewFields(number, ownerRepo, ghOptions)
       return { ...mapped, ...reviewFields }
@@ -215,8 +236,7 @@ export async function fetchPullRequestWorkItem(
     mapPullRequestWorkItem(JSON.parse(stdout) as Record<string, unknown>),
     null,
     number,
-    ghOptions,
-    readOptions
+    ghOptions
   )
 }
 
@@ -225,8 +245,7 @@ export async function fetchPullRequestWorkItemFromCandidates(
   number: number,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {},
-  preference?: IssueSourcePreference,
-  readOptions?: PRWorkItemReadOptions
+  preference?: IssueSourcePreference
 ): Promise<MainWorkItem | null> {
   const candidates = await resolvePullRequestLookupCandidates(
     repoPath,
@@ -238,14 +257,7 @@ export async function fetchPullRequestWorkItemFromCandidates(
     if (preference === 'origin') {
       return null
     }
-    return fetchPullRequestWorkItem(
-      repoPath,
-      null,
-      number,
-      connectionId,
-      localGitOptions,
-      readOptions
-    )
+    return fetchPullRequestWorkItem(repoPath, null, number, connectionId, localGitOptions)
   }
   for (const candidate of candidates) {
     try {
@@ -254,8 +266,7 @@ export async function fetchPullRequestWorkItemFromCandidates(
         candidate,
         number,
         connectionId,
-        localGitOptions,
-        readOptions
+        localGitOptions
       )
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)

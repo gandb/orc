@@ -1,4 +1,3 @@
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
 import { webContents } from 'electron'
 import type {
   BrowserTabInfo,
@@ -48,8 +47,8 @@ export class CdpTabCommands {
     }
     return {
       browserPageId: resolvedPageId,
-      url: redactKagiSessionToken(guest.getURL()),
-      title: redactKagiSessionToken(guest.getTitle())
+      url: guest.getURL(),
+      title: guest.getTitle()
     }
   }
 
@@ -65,8 +64,8 @@ export class CdpTabCommands {
       tabs.push({
         browserPageId: tabId,
         index,
-        url: redactKagiSessionToken(guest.getURL()),
-        title: redactKagiSessionToken(guest.getTitle()),
+        url: guest.getURL(),
+        title: guest.getTitle(),
         active: wcId === this.bridgeState.activeWebContentsId
       })
       index++

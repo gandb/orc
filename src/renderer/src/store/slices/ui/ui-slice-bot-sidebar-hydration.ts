@@ -12,18 +12,13 @@ export function hydrateBotSidebarState(
   ui: PersistedUIState
 ): Pick<
   UISlice,
-  | 'hideBotCreatedWorkspaces'
-  | 'botSidebarView'
-  | 'botChatFolds'
-  | 'sidebarBotsHeight'
-  | 'sidebarProjectsFirst'
+  'hideBotCreatedWorkspaces' | 'botSidebarView' | 'botChatFolds' | 'sidebarBotsHeight'
 > {
   return {
     hideBotCreatedWorkspaces: ui.hideBotCreatedWorkspaces !== false,
     botSidebarView: normalizeBotSidebarView(ui.botSidebarView),
     botChatFolds: normalizeBotChatFolds(ui.botChatFolds),
-    sidebarBotsHeight: normalizeSidebarBotsHeight(ui.sidebarBotsHeight),
-    sidebarProjectsFirst: ui.sidebarProjectsFirst === true
+    sidebarBotsHeight: normalizeSidebarBotsHeight(ui.sidebarBotsHeight)
   }
 }
 

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Share2, Trash2 } from 'lucide-react'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store/index'
 import { discoverSkillsForRuntimeTarget } from '@/runtime/skills/configuration/runtime-skills-client'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -14,6 +15,9 @@ import type {
 } from '../../../../shared/skills/discovery/skills'
 import { MAX_SKILL_DELETE_BATCH } from '../../../../shared/skills/deletion/skill-delete-contract'
 import { SkillsList } from './catalog/SkillsList'
+import { SkillShareDialog } from './sharing/SkillShareDialog'
+import { SkillInstallDialog } from './installation/SkillInstallDialog'
+import { SkillInstallManagementDialog } from './installation/SkillInstallManagementDialog'
 import { SkillsPageHeader } from './catalog/SkillsPageHeader'
 import { SkillsFilterToolbar } from './catalog/SkillsFilterToolbar'
 import { SkillsSelectionHeader } from './catalog/SkillsSelectionHeader'
@@ -24,9 +28,7 @@ import {
   SkillsRemoteShareNotice,
   SkillsScanErrorBand
 } from './catalog/skills-page-states'
-import { SkillsPageDialogs } from './SkillsPageDialogs'
-import { RailPage, RailPageScroll } from '@/components/rail-page/RailPage'
-import { RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
+import { SKILLS_PAGE_COLUMN } from './catalog/skills-page-column'
 import { scannedSkillSourceCount, summarizeSkillSources } from './catalog/skill-source-inventory'
 import { useSkillDiscoveryHostLabel } from './catalog/use-skill-discovery-host-label'
 import { countSkillsBySource, filterSkills, type SkillsFilterState } from './catalog/skills-filter'
@@ -187,12 +189,12 @@ export default function SkillsPage(): React.JSX.Element {
   // Clear search between skills and shared links because their query domains differ.
   const exitSharedLinks = useCallback((): void => {
     setView('skills')
-    setFilters((current) => ({ ...NO_FILTERS, sourceKind: current.sourceKind }))
+    setFilters(NO_FILTERS)
   }, [])
 
   const openSharedLinks = useCallback((): void => {
     setView('shared')
-    setFilters((current) => ({ ...NO_FILTERS, sourceKind: current.sourceKind }))
+    setFilters(NO_FILTERS)
   }, [])
 
   useSkillsPageKeyboardNavigation({
@@ -230,45 +232,10 @@ export default function SkillsPage(): React.JSX.Element {
     setInstallOpen(true)
   }
 
-  const closeShare = (): void => {
-    setShareSkills([])
-    exitSelection()
-  }
-  const changeInstallOpen = (next: boolean): void => {
-    setInstallOpen(next)
-    if (!next) {
-      setInstallLink('')
-    }
-  }
-  const totalCount =
-    result &&
-    !loading &&
-    !scanError &&
-    sourceEntries.every(({ status }) => status !== 'unavailable')
-      ? skills.length
-      : null
-  const refreshing = view === 'shared' ? ownedShares.loading : loading
-  const refreshSkills = (): void => {
-    deleteFlow.reprobe()
-    void loadSkills()
-  }
-  const refresh = view === 'shared' ? ownedShares.refresh : refreshSkills
-  const startSelection = (mode: 'share' | 'delete'): void => {
-    setSelectionMode(mode)
-    setSelectedSkillIds(new Set())
-  }
-
   return (
-    <RailPage as="main">
+    <main className="flex min-h-0 flex-1 flex-col bg-background">
       {selectionMode ? (
         <SkillsSelectionHeader
-          refresh={
-            <RailPageRefreshButton
-              label={t('auto.components.skills.SkillsPage.cb142070b4', 'Refresh')}
-              busy={refreshing}
-              onRefresh={refresh}
-            />
-          }
           title={
             deleting
               ? t(
@@ -308,17 +275,21 @@ export default function SkillsPage(): React.JSX.Element {
         />
       ) : (
         <SkillsPageHeader
-          skillCount={totalCount}
-          refreshing={refreshing}
-          onRefresh={refresh}
+          skillCount={skills.length}
           sourceEntries={sourceEntries}
           scannedSourceCount={scannedSkillSourceCount(sourceEntries)}
-          hostLabel={local ? null : hostLabel}
+          hostLabel={hostLabel}
           onClose={closeSkillsPage}
-          onStartShare={() => startSelection('share')}
+          onStartShare={() => {
+            setSelectionMode('share')
+            setSelectedSkillIds(new Set())
+          }}
           deleteSupported={deleteFlow.supported}
           deleteUnsupportedReason={deleteFlow.unsupportedReason}
-          onStartDelete={() => startSelection('delete')}
+          onStartDelete={() => {
+            setSelectionMode('delete')
+            setSelectedSkillIds(new Set())
+          }}
           onInstallFromLink={openInstallDialog}
           onManageInstalls={() => setManagementOpen(true)}
           onOpenSharedLinks={openSharedLinks}
@@ -329,38 +300,42 @@ export default function SkillsPage(): React.JSX.Element {
         filters={filters}
         agentOptions={agentOptions}
         sourceCounts={sourceCounts}
-        totalCount={totalCount}
+        totalCount={skills.length}
         resultCount={visibleSkills.length}
         linkCount={ownedShares.shares.length}
-        linkCountKnown={!ownedShares.loading && !ownedShares.error}
-        onOpenSharedLinks={openSharedLinks}
-        onSelectSource={(sourceKind) => {
-          if (view === 'shared') {
-            exitSharedLinks()
-          }
-          setFilters((current) => ({ ...current, sourceKind }))
-        }}
+        loading={view === 'shared' ? ownedShares.loading : loading}
+        onViewChange={(next) => (next === 'shared' ? openSharedLinks() : exitSharedLinks())}
         onFiltersChange={setFilters}
+        onRefresh={() => {
+          if (view === 'shared') {
+            ownedShares.refresh()
+            return
+          }
+          deleteFlow.reprobe()
+          void loadSkills()
+        }}
       />
       {scanError ? (
-        <SkillsScanErrorBand detail={scanError.detail} disabled={loading} onRetry={refreshSkills} />
+        <SkillsScanErrorBand
+          detail={scanError.detail}
+          disabled={loading}
+          onRetry={() => {
+            deleteFlow.reprobe()
+            void loadSkills()
+          }}
+        />
       ) : null}
       {deleteFlow.result ? (
         <SkillDeleteResultBand result={deleteFlow.result} onDismiss={deleteFlow.dismissResult} />
       ) : null}
 
-      {view === 'skills' && hostLabel && !local ? (
-        <SkillsRemoteShareNotice hostLabel={hostLabel} />
-      ) : null}
-
-      <RailPageScroll as="section" className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
-        <div className="py-2" data-skills-page-list="true">
+      <section className="scrollbar-sleek min-h-0 flex-1 overflow-y-auto">
+        <div className={cn(SKILLS_PAGE_COLUMN, 'py-2')} data-skills-page-list="true">
           {view === 'shared' ? (
-            <div className="rail-page-row-gutter">
-              <SkillSharedLinksView query={filters.query} shares={ownedShares} />
-            </div>
+            <SkillSharedLinksView query={filters.query} shares={ownedShares} />
           ) : (
             <>
+              {hostLabel && !local ? <SkillsRemoteShareNotice hostLabel={hostLabel} /> : null}
               {loading && skills.length === 0 ? (
                 <SkillsListSkeleton />
               ) : visibleSkills.length > 0 ? (
@@ -395,22 +370,41 @@ export default function SkillsPage(): React.JSX.Element {
               ) : skills.length > 0 ? (
                 <SkillsNoMatchesState onClearFilters={() => setFilters(NO_FILTERS)} />
               ) : result ? (
-                <SkillsEmptyState onRefresh={refreshSkills} onInstallFromLink={openInstallDialog} />
+                <SkillsEmptyState
+                  onRefresh={() => {
+                    deleteFlow.reprobe()
+                    void loadSkills()
+                  }}
+                  onInstallFromLink={openInstallDialog}
+                />
               ) : null}
             </>
           )}
         </div>
-      </RailPageScroll>
+      </section>
 
-      <SkillsPageDialogs
-        shareSkills={shareSkills}
-        installLink={installLink}
-        installOpen={installOpen}
-        managementOpen={managementOpen}
-        onCloseShare={closeShare}
-        onInstallOpenChange={changeInstallOpen}
-        onManagementOpenChange={setManagementOpen}
+      <SkillShareDialog
+        skills={shareSkills}
+        open={shareSkills.length > 0}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) {
+            setShareSkills([])
+            exitSelection()
+          }
+        }}
       />
-    </RailPage>
+      <SkillInstallDialog
+        key={installLink || 'manual-install'}
+        open={installOpen}
+        initialLink={installLink}
+        onOpenChange={(next) => {
+          setInstallOpen(next)
+          if (!next) {
+            setInstallLink('')
+          }
+        }}
+      />
+      <SkillInstallManagementDialog open={managementOpen} onOpenChange={setManagementOpen} />
+    </main>
   )
 }

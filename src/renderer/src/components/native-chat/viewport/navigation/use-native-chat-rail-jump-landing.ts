@@ -4,20 +4,6 @@ import { useLayoutEffect, useRef } from 'react'
 import { nativeChatSlotIndexOf } from '../../conversation/slots/native-chat-transcript-slot-selection'
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 
-/** The transcript window's own slot row; an expanded tool run nests rows with the same `data-index`. */
-export function nativeChatTranscriptSlotRow(
-  scrollRoot: HTMLElement | null,
-  index: number
-): HTMLElement | null {
-  const transcriptWindow = scrollRoot?.querySelector('[data-native-chat-window]')
-  for (const child of transcriptWindow?.children ?? []) {
-    if (child instanceof HTMLElement && child.dataset.index === String(index)) {
-      return child
-    }
-  }
-  return null
-}
-
 export function useNativeChatRailJumpLanding({
   railJump,
   slots,
@@ -42,12 +28,7 @@ export function useNativeChatRailJumpLanding({
     }
     servicedRef.current = railJump.requestId
     const index = nativeChatSlotIndexOf(slots, railJump.messageId)
-    // The message left the transcript: nothing to scroll to or light.
-    if (index < 0) {
-      release(null)
-      return
-    }
-    const row = nativeChatTranscriptSlotRow(scrollRef.current, index)
+    const row = scrollRef.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)
     if (row) {
       onScroll?.()
       scrollMessageToTop(row)

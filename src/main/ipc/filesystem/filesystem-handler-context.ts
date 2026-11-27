@@ -47,15 +47,7 @@ export function createFilesystemHandlerContext(
     downloadSessions.delete(transferId)
     session.disposeRendererLifetime()
     clearTimeout(session.cleanupTimer)
-    try {
-      await session.handle.close()
-    } catch (error) {
-      // Why: close can report a lost write (e.g. EIO on network mounts); never promote that file.
-      if (!cleanupTemp) {
-        await cleanupLocalTransferPath(session.tempPath)
-        throw error
-      }
-    }
+    await session.handle.close().catch(() => {})
     if (cleanupTemp) {
       await cleanupLocalTransferPath(session.tempPath)
     }

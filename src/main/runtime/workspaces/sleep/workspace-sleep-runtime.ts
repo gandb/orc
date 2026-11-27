@@ -24,7 +24,6 @@ import {
   type WorkspaceSleepDeps,
   type WorkspaceSleepQueue
 } from './workspace-sleep-execution'
-import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
 import type { LaunchHostRepo } from '../catalog/worktree-launch-host-repo'
 import type { WorkspaceLifecycleQueue } from '../lifecycle/workspace-lifecycle-queue'
@@ -101,11 +100,11 @@ export class WorkspaceSleepCoordinator {
 
   constructor(private readonly runtime: WorkspaceSleepRuntime) {}
 
-  sleep(request: WorkspaceSleepRequest, admit?: WorkspaceChatStopAdmission) {
+  sleep(request: WorkspaceSleepRequest): Promise<WorkspaceSleepOutcome[]> {
     for (const { worktreeId } of request.targets) {
       this.sleepRequests.noteRequested(worktreeId)
     }
-    return sleepWorkspaces(this.deps(), this.queue(), request, admit)
+    return sleepWorkspaces(this.deps(), this.queue(), request)
   }
 
   /** A phone is answered on acceptance: it ignores the result and chat stops can outlast its request timeout. */
@@ -289,13 +288,13 @@ export class WorkspaceSleepCoordinator {
       notify: (notice) => runtime.notifyWorkspaceSleep(notice),
       sleepOwnTerminals: (worktreeId) => runtime.sleepTerminalsForWorktree(`id:${worktreeId}`),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
-      stopOwnChats: async (worktreeId, markAsleep, admit) => {
+      stopOwnChats: async (worktreeId, markAsleep) => {
         await runtime.ensureStructuredAgentSessionHost()
         const host = getStructuredAgentSessionHost()
         if (!host) {
           throw new Error('structured_agent_session_host_unavailable')
         }
-        return host.sleepWorkspace(worktreeId, markAsleep, admit)
+        return host.sleepWorkspace(worktreeId, markAsleep)
       },
       suspendVm: platform
         ? (worktreeId, wanted) => this.queueVmSuspend(platform, worktreeId, wanted)

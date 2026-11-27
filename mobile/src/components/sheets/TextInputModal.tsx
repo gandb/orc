@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { View, Text, Pressable, type KeyboardTypeOptions } from 'react-native'
+import { ActivityIndicator, View, Text, Pressable, type KeyboardTypeOptions } from 'react-native'
 import type { LucideIcon } from 'lucide-react-native'
 import { colors, spacing, radii, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
@@ -7,7 +7,6 @@ import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 import { TextField } from '../composer-input/TextField'
-import { MobilePendingButton } from '../controls/MobilePendingButton'
 
 type SheetProps = {
   title: string
@@ -98,8 +97,7 @@ export function TextInputSheetContent({
   useMobileColorScheme()
   const t = useMobileTranslation()
 
-  const filled = !submitBlocked && (allowEmpty || value.trim().length > 0)
-  const canSubmit = !busy && filled
+  const canSubmit = !busy && !submitBlocked && (allowEmpty || value.trim().length > 0)
   const NoticeIcon = notice?.icon
 
   function handleSubmit() {
@@ -144,16 +142,20 @@ export function TextInputSheetContent({
         >
           <Text style={styles.cancelText}>{cancelLabel ?? t('common.cancel', 'Cancel')}</Text>
         </Pressable>
-        <MobilePendingButton
-          label={submitLabel ?? t('common.save', 'Save')}
-          style={styles.submitButton}
-          labelStyle={styles.submitText}
-          disabledStyle={styles.submitButtonDisabled}
-          spinnerColor={colors.bgBase}
-          pending={busy}
-          disabled={!filled}
+        <Pressable
+          style={({ pressed }) => [
+            styles.submitButton,
+            pressed && styles.buttonPressed,
+            !canSubmit && styles.submitButtonDisabled
+          ]}
+          disabled={!canSubmit}
           onPress={handleSubmit}
-        />
+        >
+          {busy ? (
+            <ActivityIndicator size="small" color={colors.bgBase} style={styles.submitSpinner} />
+          ) : null}
+          <Text style={styles.submitText}>{submitLabel ?? t('common.save', 'Save')}</Text>
+        </Pressable>
       </View>
     </>
   )
@@ -217,6 +219,12 @@ const styles = themedStyleSheet(() => ({
   },
   buttonPressed: {
     opacity: 0.7
+  },
+  // Keeps the button's height while it spins.
+  submitSpinner: {
+    width: 14,
+    height: 14,
+    transform: [{ scale: 0.7 }]
   },
   submitButtonDisabled: {
     opacity: 0.4

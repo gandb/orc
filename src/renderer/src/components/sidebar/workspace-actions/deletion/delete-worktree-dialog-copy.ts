@@ -101,7 +101,7 @@ export function getDeleteWorktreeDialogCopy(
           )
         : t(
             'auto.components.sidebar.DeleteWorktreeDialog.deleteSingleWorktreeAndBranch',
-            'Deletes the worktree, local changes, and its branch if merged.'
+            'Deletes the worktree and its branch (kept if unmerged).'
           ),
     mainWorktreeBlocker: args.isFolderWorkspaceDelete
       ? t(
@@ -158,7 +158,8 @@ export function getDeleteWorktreeLineageDialogDescription(
   )
 }
 
-export function getDeleteWorktreeDialogTitle(
+/** The question title and the verb button for this delete. */
+export function getDeleteWorktreeDialogHeading(
   args: {
     isBatchDelete: boolean
     deleteAllLineage: boolean
@@ -167,23 +168,34 @@ export function getDeleteWorktreeDialogTitle(
     childWorkspaceCount: number
   },
   t: Translate = translate
-): string {
+): { title: string; deleteLabel: string } {
   const { name } = args
   if (args.isBatchDelete) {
-    return t('worktree.delete.batchTitle', 'Delete {{count}} workspaces?', {
-      count: args.worktreeCount
-    })
+    return {
+      title: t('worktree.delete.batchTitle', 'Delete {{count}} workspaces?', {
+        count: args.worktreeCount
+      }),
+      deleteLabel: t('worktree.delete.batchVerb', 'Delete {{count}} workspaces', {
+        count: args.worktreeCount
+      })
+    }
   }
   if (args.deleteAllLineage) {
-    return t(
-      'worktree.delete.withChildrenTitle',
-      'Delete {{name}} and {{count}} child workspaces?',
-      {
-        name,
-        count: args.childWorkspaceCount,
-        defaultValue_one: 'Delete {{name}} and {{count}} child workspace?'
-      }
-    )
+    return {
+      title: t(
+        'worktree.delete.withChildrenTitle',
+        'Delete {{name}} and {{count}} child workspaces?',
+        {
+          name,
+          count: args.childWorkspaceCount,
+          defaultValue_one: 'Delete {{name}} and {{count}} child workspace?'
+        }
+      ),
+      deleteLabel: t('worktree.delete.allVerb', 'Delete all')
+    }
   }
-  return t('worktree.delete.singleTitle', 'Delete {{name}}?', { name })
+  return {
+    title: t('worktree.delete.singleTitle', 'Delete {{name}}?', { name }),
+    deleteLabel: t('worktree.delete.singleVerb', 'Delete workspace')
+  }
 }

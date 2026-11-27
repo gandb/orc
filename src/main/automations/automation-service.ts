@@ -20,7 +20,6 @@ import {
 import { writeAutomationRunUsage } from './run-history/run-usage-collection'
 import type * as Launch from './launch/automation-launch'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import { createCoalescingKeyedRunner } from '../../shared/concurrency/coalescing-keyed-runner'
 import { clearAutomationDispatchTokens } from './ownership/dispatch-tokens'
 import {
   AutomationRunCompletionWatcher,
@@ -55,7 +54,7 @@ export class AutomationService {
   private readonly store: Store
   private readonly tickMs: number
   private timer: ReturnType<typeof setInterval> | null = null
-  private readonly duePasses = createCoalescingKeyedRunner<void>()
+  private evaluating = false
   private stopped = false
   private dispatchGeneration = 0
   private readonly claudeUsage: AutomationUsageClient | null
@@ -77,7 +76,7 @@ export class AutomationService {
   private readonly completionWatcher: AutomationRunCompletionWatcher | null
   /** Desktop automation traffic holds this lease to defer queued external probes. */
   externalProbePriority: (<T>(run: () => T) => T) | null = null
-  readonly wakeGate = new AutomationWakeGate()
+  readonly wakeGate = new AutomationWakeGate(() => this.store)
 
   constructor(
     store: Store,
@@ -91,7 +90,6 @@ export class AutomationService {
       onRunRefused?: (automation: Automation, error: string) => void
       chatDispatcher?: Launch.AutomationLauncher
       terminalObserver?: AutomationRunTerminalObserver
-      isHostQuitting?: () => boolean
       onAutomationsChanged?: PublishAutomationsChanged
       runTerminalRetention?: (service: AutomationService) => RunTerminalRetention
     } = {}
@@ -112,8 +110,7 @@ export class AutomationService {
           observer: opts.terminalObserver,
           readRun: (automationId, runId) =>
             this.store.listAutomationRuns(automationId).find((entry) => entry.id === runId) ?? null,
-          markDispatchResult: (result) => this.markDispatchResult(result),
-          isHostQuitting: opts.isHostQuitting
+          markDispatchResult: (result) => this.markDispatchResult(result)
         })
       : null
     this.runTerminalRetention = opts.runTerminalRetention?.(this) ?? null
@@ -240,35 +237,38 @@ export class AutomationService {
     })
   }
 
-  /** A tick during a pass queues one more pass at that tick's time; later ticks replace it, so a pass spanning two or more ticks catches up only the newest one. */
-  private evaluateDueRuns(): Promise<void> {
-    const now = Date.now()
-    return this.duePasses('due', 'due', async () => {
-      // A run started in a dark wake is cut off by the next sleep.
-      if (this.stopped || !this.wakeGate.admits(this.store)) {
-        return
-      }
-      const generation = this.dispatchGeneration
-      if (this.availableLauncher()) {
-        this.completionWatcher?.markTerminalSurfaceReady()
-      }
+  private async evaluateDueRuns(): Promise<void> {
+    // A run started in a dark wake is cut off by the next sleep.
+    if (this.evaluating || this.stopped || !this.wakeGate.admits(this.store, this.tickMs)) {
+      return
+    }
+    this.evaluating = true
+    const generation = this.dispatchGeneration
+    if (this.availableLauncher()) {
+      this.completionWatcher?.markTerminalSurfaceReady()
+    }
+    try {
       await runDueAutomations({
-        ctx: this.triggerRunContext(this.wakeGate.takeDelayMs(now, this.tickMs)),
-        now,
+        ctx: this.triggerRunContext(),
+        now: Date.now(),
         isActive: () => !this.stopped && generation === this.dispatchGeneration,
         captureTarget: (listed) =>
           captureLegacyRunTarget(this.store, listed, this.allowRemoteHostScheduling)
       })
-    }).catch((error: unknown) => console.error('[automations] scheduler pass failed', error))
+    } finally {
+      this.evaluating = false
+      this.wakeGate.clear()
+    }
   }
 
   /** Captures the dispatch generation, so a stop() while it waits cancels the launch. */
-  private triggerRunContext(wakeGateDelayMs = 0): AutomationTriggerRunContext {
+  private triggerRunContext(): AutomationTriggerRunContext {
     const generation = this.dispatchGeneration
     return {
       store: this.store,
       runs: this.runs,
-      wakeGateDelayMs,
+      tickMs: this.tickMs,
+      wakeGate: this.wakeGate,
       inLane: (automationId, operation) => this.runInAutomationLane(automationId, operation),
       describeRefusal: (target) => {
         const canDispatch = canDispatchTo(

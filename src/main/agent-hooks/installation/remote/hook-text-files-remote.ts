@@ -43,22 +43,17 @@ export async function listRemoteDirectory(
   }
 }
 
-/**
- * With `computedFrom` (the bytes the edit was made from, null for absent), returns false without
- * publishing when the file changed since, so the caller redoes its edit instead of clobbering a save.
- */
 export async function writeTextFileRemoteAtomic(
   sftp: SFTPWrapper,
   remotePath: string,
-  content: string,
-  options?: { computedFrom: string | null }
-): Promise<boolean> {
+  content: string
+): Promise<void> {
   const dir = dirnamePosix(remotePath)
   await mkdirpRemote(sftp, dir)
   try {
     const existing = await readFile(sftp, remotePath)
     if (existing === content) {
-      return true
+      return
     }
   } catch {
     // Retry through the atomic write path after a failed read.
@@ -69,12 +64,7 @@ export async function writeTextFileRemoteAtomic(
     const mode = await getRemoteFileModeOrDefault(sftp, remotePath, DEFAULT_REMOTE_CONFIG_MODE)
     await writeFile(sftp, tmp, content, mode)
     await chmod(sftp, tmp, mode)
-    // Last check before the rename; only this round trip is left for a save to slip through.
-    if (options && (await readTextFileRemote(sftp, remotePath)) !== options.computedFrom) {
-      return false
-    }
     await rename(sftp, tmp, remotePath)
-    return true
   } finally {
     try {
       await unlink(sftp, tmp)

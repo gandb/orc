@@ -1,10 +1,9 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { delimiter, isAbsolute, posix, resolve as resolvePath, win32 } from 'node:path'
+import { homedir } from 'node:os'
+import { delimiter, isAbsolute, resolve as resolvePath } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import {
-  expandHomeArgs,
-  isSpawnableCommand,
   resolveCliCommand,
   resolveExecutableCommand
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -14,10 +13,6 @@ import {
 } from '../../../shared/agent-launch/startup/tui-agent-launch-command-override'
 import '../agent-session-wire/providers/structured-agent-session-adapter'
 import {
-  providerDiagnostic,
-  withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import {
   AgentSessionPreSpawnError,
   isAgentSessionPreSpawnError
 } from '../agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -26,8 +21,8 @@ import {
   resolveGuestNativeProgram
 } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
 import {
-  isManagedAgentCopyPath,
-  managedAgentCommandFor
+  isManagedAgentCli,
+  managedAgentCommand
 } from '../../managed-agent-cli/managed-agent-cli-registry'
 
 export type StructuredAgentResolutionOperation = {
@@ -49,7 +44,7 @@ export function assertStructuredAgentResolutionCurrent(
 }
 
 export type StructuredAgentCommandSettings = Partial<
-  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv' | 'antigravityManagedAgyEnabled'>
+  Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv'>
 >
 type CommandSettings = StructuredAgentCommandSettings
 type CommandOptions = NonNullable<Parameters<typeof resolveExecutableCommand>[1]>
@@ -73,47 +68,40 @@ function resolveOverride(
   return command && plan
     ? {
         command,
-        prefixArgs: expandHomeArgs(plan.prefixArgs, options.homePath),
-        program: plan.program
+        prefixArgs: plan.prefixArgs.map((token) =>
+          token.startsWith('~/')
+            ? resolvePath(options.homePath ?? homedir(), token.slice(2))
+            : token
+        )
       }
     : null
 }
 
-export type StructuredAgentCommand = {
-  command: string
-  prefixArgs: string[]
-  /** The name of the program the user's Command runs, never its arguments; absent for the stock CLI. */
-  configuredProgram?: string
+// Extensionless commands cannot spawn on Windows; .cmd/.bat use Orca’s shim handling.
+function spawnableOn(platform: NodeJS.Platform, command: string): boolean {
+  return platform !== 'win32' || /\.(exe|com|cmd|bat)$/i.test(command)
 }
+
+export type StructuredAgentCommand = { command: string; prefixArgs: string[] }
 
 /** Read live settings on every lookup; invalid explicit commands must refuse instead of launching stock CLI. */
 export function resolveStructuredAgentCommand(
   agent: TuiAgent,
   settings: CommandSettings,
   options: CommandOptions = {},
-  stock: { command?: string; resolve?: typeof resolveCliCommand; managedCopy?: boolean } = {}
+  stock: { command?: string; resolve?: typeof resolveCliCommand } = {}
 ): StructuredAgentCommand {
   if (!hasExplicitTuiLaunchCommand(settings, agent)) {
     // WSL PATH may contain drive-mounted Windows shims after native entries.
     const command = stock.command ?? agent
     const resolved = resolveGuestNativeProgram(command, options, stock.resolve)
-    // The user's own install wins; Orca's copy serves hosts that have none, where it may run.
+    // The user's own install wins; Orca's copy serves hosts that have none.
     const managed =
-      stock.managedCopy !== false && (resolved === null || !isAbsolute(resolved))
-        ? managedAgentCommandFor(agent, command)
+      isManagedAgentCli(agent) && !stock.command && (resolved === null || !isAbsolute(resolved))
+        ? managedAgentCommand(agent)
         : null
     if (managed) {
       return { command: managed, prefixArgs: [] }
-    }
-    // Orca's copy, reached through a PATH an Orca terminal passed on, may not run either.
-    if (
-      stock.managedCopy === false &&
-      resolved !== null &&
-      isManagedAgentCopyPath(agent, resolved)
-    ) {
-      throw new AgentSessionPreSpawnError(`${command} is not installed on this host`, {
-        reason: 'cliMissing'
-      })
     }
     if (resolved === null) {
       throw new AgentSessionPreSpawnError(
@@ -123,28 +111,13 @@ export function resolveStructuredAgentCommand(
     }
     return { command: resolved, prefixArgs: [] }
   }
-  const configured = settings.agentCmdOverrides?.[agent]?.trim() ?? ''
-  const platform = options.platform ?? process.platform
   const invocation = resolveOverride(agent, settings, options)
-  if (!invocation || !isSpawnableCommand(platform, invocation.command)) {
-    const refusal = new AgentSessionPreSpawnError(
-      `the ${agent} Command setting is not a runnable program`,
-      { reason: 'agentCommandNotRunnable' }
-    )
-    // Shell syntax keeps the general sentence, which says how to fix it; only a name not found is named.
-    const plan = invocation ? null : structuredAgentCommandPlan(configured, platform)
-    throw plan
-      ? withProviderDiagnostic(
-          refusal,
-          providerDiagnostic(`'${plan.program}' isn't a program Orca can find`, 'person')
-        )
-      : refusal
+  if (!invocation || !spawnableOn(options.platform ?? process.platform, invocation.command)) {
+    throw new AgentSessionPreSpawnError(`the ${agent} Command setting is not a runnable program`, {
+      reason: 'agentCommandNotRunnable'
+    })
   }
-  const { program, ...resolved } = invocation
-  return {
-    ...resolved,
-    configuredProgram: (platform === 'win32' ? win32 : posix).basename(program)
-  }
+  return invocation
 }
 
 export type ProgramSearch<T> = {

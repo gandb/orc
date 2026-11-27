@@ -3,8 +3,8 @@ import { getConnectedWorkspaces } from './issue-context-resolution'
 import { linearNotConnectedError } from './linear-not-connected-error'
 
 /** The connected workspaces, or the gap line when there are none. */
-export async function requireConnectedWorkspaces(): Promise<LinearWorkspace[]> {
-  const workspaces = await getConnectedWorkspaces()
+export function requireConnectedWorkspaces(): LinearWorkspace[] {
+  const workspaces = getConnectedWorkspaces()
   if (workspaces.length === 0) {
     throw linearNotConnectedError()
   }

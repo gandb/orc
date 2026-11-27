@@ -144,7 +144,7 @@ export default function BrowserSettingsScreen({
     >
       <SettingsSection
         first
-        title={t('settings.browserSettingsScreen.linksHeading', 'Links')}
+        title={t('settings.browserSettingsScreen.linksHeading', 'LINKS')}
         footer={
           <>
             <SettingsNote>

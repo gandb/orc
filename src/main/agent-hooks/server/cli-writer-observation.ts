@@ -10,18 +10,14 @@ import {
 } from '../../../shared/agent-status/process/agent-process-presence'
 import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
 import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
-import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { sameAgentStatusTerminalOwner } from '../../../shared/agent-status/identity/agent-status-terminal-owner'
-import { cliWriterTopology, type CliWriterTopology } from './cli-writer-topology'
-import {
-  readTmuxHookPane,
-  readTmuxHookPaneHint
-} from '../../../shared/agent-hook-listener/presence/tmux-client-attachment'
+
+// Execution metadata follows the conversation binding and disappears at serialization.
+export const OPEN_CODE_WRITER_TOPOLOGY = Symbol('openCodeWriterTopology')
 
 export type CliWriterObservation = {
   current: () => boolean
   presence: () => Promise<AgentProcessVerdict | null>
-  topology: CliWriterTopology
+  topology: 'pane-owned' | 'shared' | 'unverifiable'
 }
 
 export function retainOpenCodeWriterTopology(
@@ -45,35 +41,35 @@ export function retainOpenCodeWriterTopology(
           ('opencodeTui' in body && body.opencodeTui === 1)
         ? 'shared'
         : 'unverifiable'
-  event.executionHost = topology
+  Object.defineProperty(event.providerSession, OPEN_CODE_WRITER_TOPOLOGY, { value: topology })
+}
+
+/** OpenCode-family servers can outlive their pane; only the binding they posted can prove otherwise. */
+export function cliWriterTopology(row: AgentHookEventPayload): CliWriterObservation['topology'] {
+  const binding = row.providerSession
+  const topology =
+    binding && OPEN_CODE_WRITER_TOPOLOGY in binding ? binding[OPEN_CODE_WRITER_TOPOLOGY] : undefined
+  return topology === 'shared'
+    ? 'shared'
+    : row.source !== 'opencode' &&
+        row.source !== 'opencode2' &&
+        row.source !== 'mimo-code' &&
+        row.payload.agentType !== 'opencode' &&
+        row.payload.agentType !== 'opencode2'
+      ? 'pane-owned'
+      : topology === 'pane-owned'
+        ? topology
+        : 'unverifiable'
 }
 
 /** A tmux server outlives the pane it was started from, so nothing it publishes is pane-owned. */
 export function tmuxCliWriterEvent<T extends AgentHookEventPayload>(row: T): T {
-  return row.providerSession ? { ...row, executionHost: 'shared' } : row
-}
-
-/** A hook that ran inside a tmux pane reaches this pane through a client; its server outlives the
- *  pane even after the client detaches, when the pane's foreground no longer shows tmux. A pane
- *  that only inherited Orca's own tmux environment hosts nothing. */
-export function retainTmuxHookWriterTopology(
-  event: AgentHookEventPayload | null,
-  body: unknown,
-  env: NodeJS.ProcessEnv = process.env
-): void {
-  if (!event?.providerSession || !body || typeof body !== 'object') {
-    return
+  if (!row.providerSession) {
+    return row
   }
-  const tmux =
-    readTmuxHookPane('tmux' in body ? body.tmux : undefined) ??
-    readTmuxHookPaneHint('tmuxPane' in body ? body.tmuxPane : undefined)
-  const inherited = readTmuxHookPaneHint(
-    env.TMUX_PANE && env.TMUX ? `${env.TMUX_PANE} ${env.TMUX.split(',')[0]}` : undefined
-  )
-  // A decided binding keeps its topology.
-  if (tmux && !(inherited?.pane === tmux.pane && inherited.socket === tmux.socket)) {
-    event.executionHost ??= 'shared'
-  }
+  const providerSession = { ...row.providerSession }
+  Object.defineProperty(providerSession, OPEN_CODE_WRITER_TOPOLOGY, { value: 'shared' })
+  return { ...row, providerSession }
 }
 
 export type CliWriterExecutionMatches = (
@@ -114,32 +110,7 @@ export function deriveCliWriterTopology<T extends AgentHookEventPayload>(
   sender: AgentProcessIdentity | undefined = row.agentPresence?.process
 ): T {
   const binding = row.providerSession
-  // The host follows the conversation's binding: a row that carries the baseline's own binding
-  // carries its host.
-  if (
-    binding &&
-    row.executionHost === undefined &&
-    baseline?.providerSession === binding &&
-    baseline.executionHost !== undefined
-  ) {
-    row = { ...row, executionHost: baseline.executionHost }
-  }
-  if (!binding || row.executionHost === undefined) {
-    if (
-      binding &&
-      baseline &&
-      cliWriterTopology(baseline) === 'shared' &&
-      !newRun &&
-      row.payload.agentType === baseline.payload.agentType &&
-      sameAgentStatusTerminalOwner(baseline, row) &&
-      agentProviderSessionsEqual(row.payload.agentType, baseline.providerSession, binding) &&
-      (!sender ||
-        !baseline.agentPresence?.process ||
-        isSameAgentProcess(sender, baseline.agentPresence.process)) &&
-      matches?.(row, baseline)
-    ) {
-      return tmuxCliWriterEvent(row)
-    }
+  if (!binding || !(OPEN_CODE_WRITER_TOPOLOGY in binding)) {
     return row
   }
   const inherited = baseline?.providerSession === binding
@@ -158,13 +129,5 @@ export function deriveCliWriterTopology<T extends AgentHookEventPayload>(
   ) {
     return row
   }
-  // A tmux host outlives an unverified writer too; only an unverified pane-owned claim is dropped.
-  if (row.executionHost === 'shared') {
-    return row
-  }
-  const unverified = { ...row, providerSession: { ...binding } }
-  delete unverified.executionHost
-  return unverified
+  return { ...row, providerSession: { ...binding } }
 }
-
-export { cliWriterTopology }

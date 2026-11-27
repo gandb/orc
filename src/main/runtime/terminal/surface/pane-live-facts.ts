@@ -22,17 +22,17 @@ export class PaneLiveFacts<T> {
     { fact: T; awaits?: AwaitedBind; binding?: string }
   >()
 
-  constructor(private readonly changed: (paneKey: string) => void) {}
+  constructor(private readonly changed: () => void) {}
 
   /** With `awaits`, the fact shows only once the pane binds that terminal. */
   set(paneKey: string, fact: T, awaits?: AwaitedBind): void {
     this.byPaneKey.set(paneKey, { fact, ...(awaits ? { awaits } : {}) })
-    this.changed(paneKey)
+    this.changed()
   }
 
   clear(paneKey: string): void {
     if (this.byPaneKey.delete(paneKey)) {
-      this.changed(paneKey)
+      this.changed()
     }
   }
 

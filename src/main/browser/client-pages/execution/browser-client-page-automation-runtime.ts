@@ -26,15 +26,13 @@ type AutomationRuntimeDependencies = {
     'getGuestWebContentsId' | 'registerGuest' | 'unregisterGuest'
   >
   getAgentBrowserBridge(): Pick<AgentBrowserBridge, 'onTabClosed'> | null
-  executeRpc: BrowserClientPageAutomationRpc
+  executeRpc(
+    method: BrowserClientAutomationMethod,
+    params: Record<string, unknown>,
+    agent: boolean,
+    signal: AbortSignal
+  ): Promise<unknown>
 }
-
-export type BrowserClientPageAutomationRpc = (
-  method: BrowserClientAutomationMethod,
-  params: Record<string, unknown>,
-  agent: boolean,
-  signal: AbortSignal
-) => Promise<unknown>
 
 type AutomationRegistration = {
   pageHostGeneration: number

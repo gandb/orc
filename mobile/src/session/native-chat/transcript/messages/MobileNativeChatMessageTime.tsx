@@ -1,6 +1,10 @@
 import { memo } from 'react'
 import { Text } from 'react-native'
-import { useMobileMessageTime } from './use-mobile-message-time'
+import {
+  getNativeChatMessageDay,
+  getNativeChatMessageTimeFormatter
+} from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-time'
+import { useSharedNowSnapshot } from '../../../../hooks/use-now'
 import { colors, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
@@ -10,13 +14,13 @@ import { scaledType } from './mobile-native-chat-message-styles'
 export function useMobileNativeChatMessageTimeLabel(
   timestamp: number | null | undefined
 ): { short: string; full: string } | null {
-  // A row with no time, such as waiting agent mail, keeps no clock running.
-  const time = useMobileMessageTime(timestamp != null)
-  if (timestamp == null) {
+  const today = useSharedNowSnapshot(30_000, getNativeChatMessageDay)
+  const date = timestamp == null ? null : new Date(timestamp)
+  if (!date || Number.isNaN(date.getTime())) {
     return null
   }
-  const short = time.label(timestamp)
-  return short ? { short, full: time.full(timestamp) } : null
+  const formatter = getNativeChatMessageTimeFormatter(undefined, today)
+  return { short: formatter.format(date, today.date), full: formatter.formatFull(date) }
 }
 
 export const MobileNativeChatMessageTime = memo(function MobileNativeChatMessageTime({

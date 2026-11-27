@@ -54,8 +54,7 @@ export async function connectRuntimeHostForNavigation(args: {
  */
 export async function connectRuntimeHostAndReloadProjects(
   environmentId: string,
-  /** Null: the caller tells the failure itself. */
-  failureMessage?: string | null
+  failureMessage?: string
 ): Promise<boolean> {
   const store = useAppStore.getState()
   const reachable = await connectRuntimeHostForNavigation({
@@ -65,7 +64,7 @@ export async function connectRuntimeHostAndReloadProjects(
     fetchWorktrees: store.fetchWorktrees,
     fetchLineage: store.fetchWorktreeLineage
   })
-  if (!reachable && failureMessage !== null) {
+  if (!reachable) {
     toast.error(
       failureMessage ??
         translate(

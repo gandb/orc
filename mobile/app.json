@@ -2,7 +2,7 @@
   "expo": {
     "name": "Orca",
     "slug": "orca-mobile",
-    "version": "0.0.71",
+    "version": "0.0.67",
     "orientation": "default",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -95,7 +95,7 @@
         "android.permission.USE_FINGERPRINT"
       ],
       "package": "dev.orca.app",
-      "versionCode": 35,
+      "versionCode": 31,
       "googleServicesFile": "./google-services.json"
     },
     "plugins": [
@@ -116,7 +116,6 @@
       ],
       "expo-notifications",
       "./plugins/android-respect-rotation-lock.js",
-      "./plugins/android-optional-hardware-features.js",
       "./plugins/android-window-density.js",
       "./plugins/android-release-signing.js",
       "./plugins/android-navigation-bar-theme.js",

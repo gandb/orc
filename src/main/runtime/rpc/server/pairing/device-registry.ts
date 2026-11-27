@@ -227,10 +227,7 @@ export class DeviceRegistry extends DeviceRegistrySightings {
     return mobilePairingConnectionModeOf(this.getDevice(deviceId))
   }
 
-  listDevices(options: { fresh?: boolean } = {}): readonly DeviceEntry[] {
-    if (options.fresh) {
-      this.adoptExternalEdits({ fresh: true })
-    }
+  listDevices(): readonly DeviceEntry[] {
     return this.devices
   }
 

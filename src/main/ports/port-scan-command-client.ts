@@ -21,9 +21,8 @@ import {
 // Backstop stalled workers within the 30s user-blocking scan budget; spawn stalls are measured in the worker.
 export const WORKER_STALL_GRACE_MS = 26_000
 export const CALL_DEADLINE_MS = PORT_SCAN_COMMAND_TIMEOUT_MS + WORKER_STALL_GRACE_MS
-// Outlast visible polling: 30s focused, stretched 4x to 120s while visible-but-unfocused
-// (UNFOCUSED_POLL_SLOWDOWN); hidden windows stop polling and let this teardown expire.
-export const IDLE_TEARDOWN_MS = 150_000
+// Outlast visible 30s polling; hidden windows stop polling and let this teardown expire.
+export const IDLE_TEARDOWN_MS = 5 * 60_000
 export const MAX_CONSECUTIVE_DEATHS = 3
 // One scan issues at most three commands; anything beyond this is pile-up.
 export const MAX_QUEUED_CALLS = 8
@@ -69,17 +68,10 @@ export class PortScanCommandClient {
   async run(
     command: string,
     args: string[],
-    darwinOperation?: DarwinPortScanOperation,
-    linuxSocketInodes?: number[]
+    darwinOperation?: DarwinPortScanOperation
   ): Promise<PortScanCommandResult> {
     const response = await this.requests.dispatch(
-      (id) => ({
-        id,
-        command,
-        args,
-        ...(darwinOperation ? { darwinOperation } : {}),
-        ...(linuxSocketInodes ? { linuxSocketInodes } : {})
-      }),
+      (id) => ({ id, command, args, ...(darwinOperation ? { darwinOperation } : {}) }),
       CALL_DEADLINE_MS
     )
     if (response.ok) {
@@ -117,9 +109,8 @@ let sharedClient: PortScanCommandClient | null = null
 export function runPortScanCommand(
   command: string,
   args: string[],
-  darwinOperation?: DarwinPortScanOperation,
-  linuxSocketInodes?: number[]
+  darwinOperation?: DarwinPortScanOperation
 ): Promise<PortScanCommandResult> {
   sharedClient ??= new PortScanCommandClient({ workerFactory: defaultWorkerFactory })
-  return sharedClient.run(command, args, darwinOperation, linuxSocketInodes)
+  return sharedClient.run(command, args, darwinOperation)
 }

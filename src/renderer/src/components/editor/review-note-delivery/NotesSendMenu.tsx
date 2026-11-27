@@ -121,7 +121,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
   }, [defaultScopeId, enabledScopes])
   const hasDeliverableNotes = enabledScopes.length > 0
   // Notes only on their way to an agent are not sent yet.
-  const disabledReason = !owner
+  const disabledTitle = !owner
     ? undefined
     : scopes.some((scope) => scope.notes.length > 0)
       ? t('components.native-chat.question.sending', 'Sending…')
@@ -221,6 +221,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                 triggerClassName
               )}
               disabled={!hasDeliverableNotes}
+              title={hasDeliverableNotes ? enabledSendTooltip(t) : disabledTitle}
               aria-label={
                 triggerLabel
                   ? t(
@@ -230,8 +231,6 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                     )
                   : enabledSendTooltip(t)
               }
-              // A disabled button can't take focus, so its tooltip never reaches screen readers.
-              aria-description={hasDeliverableNotes ? undefined : disabledReason}
               onMouseDown={(event) => event.stopPropagation()}
               onClick={(event) => event.stopPropagation()}
             >
@@ -252,9 +251,9 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
             </button>
           </DropdownMenuTrigger>
         </TooltipTrigger>
-        {hasDeliverableNotes || disabledReason ? (
+        {hasDeliverableNotes || disabledTitle ? (
           <TooltipContent side="bottom" sideOffset={6}>
-            {hasDeliverableNotes ? enabledSendTooltip(t) : disabledReason}
+            {hasDeliverableNotes ? enabledSendTooltip(t) : disabledTitle}
           </TooltipContent>
         ) : null}
       </Tooltip>

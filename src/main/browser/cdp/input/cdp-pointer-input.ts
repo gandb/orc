@@ -26,21 +26,10 @@ export type CdpPointerState = {
   lastClick: LastPointerClick | null
 }
 
-/** Agents and people each keep their own pointer, so an agent's press lands where the agent moved. */
-export type CdpPointerOwner = 'agent' | 'person'
+const pointerStates = new WeakMap<WebContents, CdpPointerState>()
 
-const pointerStates = new WeakMap<WebContents, Map<CdpPointerOwner, CdpPointerState>>()
-
-export function cdpPointerStateFor(
-  webContents: WebContents,
-  owner: CdpPointerOwner
-): CdpPointerState {
-  let states = pointerStates.get(webContents)
-  if (!states) {
-    states = new Map()
-    pointerStates.set(webContents, states)
-  }
-  let state = states.get(owner)
+export function cdpPointerStateFor(webContents: WebContents): CdpPointerState {
+  let state = pointerStates.get(webContents)
   if (!state) {
     state = {
       x: 0,
@@ -50,7 +39,7 @@ export function cdpPointerStateFor(
       clickCount: 1,
       lastClick: null
     }
-    states.set(owner, state)
+    pointerStates.set(webContents, state)
   }
   return state
 }

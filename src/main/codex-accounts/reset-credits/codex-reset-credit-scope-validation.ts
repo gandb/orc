@@ -47,12 +47,12 @@ function sameTarget(left: RateLimitRuntimeTarget, right: RateLimitRuntimeTarget)
   return left.runtime === right.runtime && left.wslDistro === right.wslDistro
 }
 
-export async function validateCodexResetCreditScope(
+export function validateCodexResetCreditScope(
   expectedScope: CodexResetCreditExpectedScope,
   validation: CodexResetCreditScopeValidation,
   dependencies: CodexResetCreditScopeDependencies
-): Promise<{ managedHomePath: string; rateLimits: RateLimitState }> {
-  const rateLimitState = await dependencies.rateLimits.getState()
+): { managedHomePath: string; rateLimits: RateLimitState } {
+  const rateLimitState = dependencies.rateLimits.getState()
   if (!sameTarget(rateLimitState.codexTarget, expectedScope.target)) {
     throw new CodexResetCreditScopeRejection(
       'targetChanged',

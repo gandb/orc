@@ -72,12 +72,9 @@ export function countSyncFsCalls(rel, source) {
   return collector.collectUses(rel, source).count
 }
 
-export async function collectMainSyncFsCounts(root = process.cwd(), sources = undefined) {
+export async function collectMainSyncFsCounts(root = process.cwd()) {
   const counts = new Map()
-  for (const [rel, source] of sources ?? (await readEventLoopSources(root))) {
-    if (!SCAN_ROOTS.some((scope) => rel.startsWith(`${scope}/`))) {
-      continue
-    }
+  for (const [rel, source] of await readEventLoopSources(root, SCAN_ROOTS)) {
     const count = countSyncFsCalls(rel, source)
     if (count > 0) {
       counts.set(rel, count)
@@ -86,8 +83,8 @@ export async function collectMainSyncFsCounts(root = process.cwd(), sources = un
   return counts
 }
 
-export async function main(root = process.cwd(), arg = undefined, sources = undefined) {
-  const counts = await collectMainSyncFsCounts(root, sources)
+export async function main(root = process.cwd(), arg = undefined) {
+  const counts = await collectMainSyncFsCounts(root)
   return runCountRatchet(
     {
       name: 'main-sync-fs',

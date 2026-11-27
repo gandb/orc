@@ -1,14 +1,5 @@
 import { errorMessage } from '../../../shared/errors/error-message'
-import {
-  OrcadPreflightUnansweredError,
-  preflightInstalledOrcad
-} from '../install/orcad-remote-preflight'
-
-type OrcadCandidatePreflightFailure = {
-  // A failed preflight is remembered as host incompatibility; an unanswered one is retried next connect.
-  code: 'orcad_candidate_preflight_failed' | 'orcad_candidate_preflight_unanswered'
-  failure: string
-}
+import { preflightInstalledOrcad } from '../install/orcad-remote-preflight'
 
 /** Preflight before any stop; asked to, the candidate also names the daemon generations under the served data root. */
 export async function preflightOrcadCandidate(
@@ -16,9 +7,7 @@ export async function preflightOrcadCandidate(
     userDataDir: string
   },
   probeDaemons: boolean
-): Promise<
-  { hostDaemonProtocols: readonly number[] | undefined } | OrcadCandidatePreflightFailure
-> {
+): Promise<{ hostDaemonProtocols: readonly number[] | undefined } | { failure: string }> {
   try {
     const answer = await preflightInstalledOrcad({
       ...options,
@@ -28,10 +17,6 @@ export async function preflightOrcadCandidate(
   } catch (error) {
     options.signal?.throwIfAborted()
     return {
-      code:
-        error instanceof OrcadPreflightUnansweredError
-          ? 'orcad_candidate_preflight_unanswered'
-          : 'orcad_candidate_preflight_failed',
       failure: `Candidate profile preflight failed; the incumbent was not stopped: ${errorMessage(error)}`
     }
   }

@@ -9,7 +9,6 @@ import {
   hasShallowWatchDelivered,
   noteShallowWatchDelivered
 } from '../native-subscriptions/shallow-watch-delivery-probe'
-import { watchedDirectoryDeletionCheck } from '../../../../../shared/file-watch/windows-deleted-directory-watch'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
 const CANARY_INTERVAL_MS = 10_000
@@ -95,31 +94,25 @@ export async function startWatcherDeliveryCanary(
   // Keep one fs.watch: opening one per probe makes macOS rebuild the shared FSEventStream.
   let independentLastEventAt = 0
   let independentWatch: FSWatcher | null = null
-  const closeIndependentWatch = (target: FSWatcher): void => {
-    if (independentWatch === target) {
-      independentWatch = null
-    }
-    try {
-      target.close()
-    } catch {
-      // Already failed; close is best-effort.
-    }
-  }
-  const isCanaryDirDeleted = watchedDirectoryDeletionCheck(canaryDir)
   const ensureIndependentWatch = (): boolean => {
     if (independentWatch) {
       return true
     }
     try {
-      const created = watch(canaryDir, { persistent: false }, (eventType, fileName) => {
-        if (isCanaryDirDeleted(eventType, fileName)) {
-          closeIndependentWatch(created)
-          return
-        }
+      const created = watch(canaryDir, { persistent: false }, () => {
         independentLastEventAt = Date.now()
         noteShallowWatchDelivered()
       })
-      created.on('error', () => closeIndependentWatch(created))
+      created.on('error', () => {
+        if (independentWatch === created) {
+          independentWatch = null
+        }
+        try {
+          created.close()
+        } catch {
+          // Already failed; close is best-effort.
+        }
+      })
       independentWatch = created
       return true
     } catch {

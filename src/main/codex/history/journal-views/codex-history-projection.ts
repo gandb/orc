@@ -37,9 +37,7 @@ export function preserveSavedHistoryPayload(
         item.status == null
           ? old
           : state === 'completed'
-            ? old.kind === 'diff'
-              ? old
-              : { kind: 'diff', path: patch.path, patch: patch.patch }
+            ? { kind: 'diff', path: patch.path, patch: patch.patch }
             : {
                 kind: 'tool-call',
                 name: 'Diff',

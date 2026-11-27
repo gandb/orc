@@ -1,9 +1,6 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
-import {
-  readRuntimeStatuses,
-  appRuntimeStatusSubscriptions
-} from '@/store/slices/runtime-status/views/runtime-status-owner'
+import type { AppState } from '@/store/types'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   LOCAL_EXECUTION_HOST_ID,
@@ -36,7 +33,9 @@ export function useAiVaultResumeCatalogs(scope: ExecutionHostScope): void {
       void ensureLocalRuntimeCapabilities().then(loadLocal)
     }
     const loadRuntime = (environmentId: string): void => {
-      const status = lastVerifiedRuntimeStatus(readRuntimeStatuses().get(environmentId))
+      const status = lastVerifiedRuntimeStatus(
+        useAppStore.getState().runtimeStatusByEnvironmentId.get(environmentId)
+      )
       if (!disposed && status) {
         void loadHostStructuredAgents(
           toRuntimeExecutionHostId(environmentId),
@@ -45,54 +44,46 @@ export function useAiVaultResumeCatalogs(scope: ExecutionHostScope): void {
         )
       }
     }
-    let seenEnvironments = useAppStore.getState().runtimeEnvironments
-    let seenStatuses = readRuntimeStatuses()
-    const loadChangedRuntimes = (): void => {
-      const environments = useAppStore.getState().runtimeEnvironments
-      const statuses = readRuntimeStatuses()
-      const previousEnvironments = seenEnvironments
-      const previousStatuses = seenStatuses
-      seenEnvironments = environments
-      seenStatuses = statuses
+    const loadRuntimes = (previous?: AppState): void => {
       if (all) {
-        if (environments === previousEnvironments && statuses === previousStatuses) {
-          return
-        }
+        const state = useAppStore.getState()
         const previousIds =
-          environments !== previousEnvironments
-            ? new Set(previousEnvironments.map((environment) => environment.id))
+          previous && state.runtimeEnvironments !== previous.runtimeEnvironments
+            ? new Set(previous.runtimeEnvironments.map((environment) => environment.id))
             : undefined
-        for (const environment of environments) {
+        for (const environment of state.runtimeEnvironments) {
           if (
+            !previous ||
             (previousIds && !previousIds.has(environment.id)) ||
-            statuses.get(environment.id) !== previousStatuses.get(environment.id)
+            state.runtimeStatusByEnvironmentId.get(environment.id) !==
+              previous.runtimeStatusByEnvironmentId.get(environment.id)
           ) {
             loadRuntime(environment.id)
           }
         }
-      } else if (
-        host?.kind === 'runtime' &&
-        statuses.get(host.environmentId) !== previousStatuses.get(host.environmentId)
-      ) {
+      } else if (host?.kind === 'runtime') {
         loadRuntime(host.environmentId)
       }
     }
-    // One store wake per publication; the reference gate inside skips unchanged inputs.
-    const stopChanges =
+    const stopStore =
       all || host?.kind === 'runtime'
-        ? appRuntimeStatusSubscriptions().subscribeStore(loadChangedRuntimes)
+        ? useAppStore.subscribe((state, previous) => {
+            const changed = all
+              ? state.runtimeEnvironments !== previous.runtimeEnvironments ||
+                state.runtimeStatusByEnvironmentId !== previous.runtimeStatusByEnvironmentId
+              : host?.kind === 'runtime' &&
+                state.runtimeStatusByEnvironmentId.get(host.environmentId) !==
+                  previous.runtimeStatusByEnvironmentId.get(host.environmentId)
+            if (changed) {
+              loadRuntimes(previous)
+            }
+          })
         : undefined
-    if (all) {
-      for (const environment of seenEnvironments) {
-        loadRuntime(environment.id)
-      }
-    } else if (host?.kind === 'runtime') {
-      loadRuntime(host.environmentId)
-    }
+    loadRuntimes()
     return () => {
       disposed = true
       stopLocal?.()
-      stopChanges?.()
+      stopStore?.()
     }
   }, [scope])
 }

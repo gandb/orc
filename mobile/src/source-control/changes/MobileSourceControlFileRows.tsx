@@ -165,10 +165,7 @@ export function ChangeFileRow({
       : null
   const trailing = (guard: (onPress: () => void) => () => void) =>
     rowBusy ? (
-      // In the button's box, so the row keeps its height while the action runs.
-      <View style={styles.iconButton}>
-        <ActivityIndicator size="small" color={colors.textSecondary} />
-      </View>
+      <ActivityIndicator size="small" color={colors.textSecondary} />
     ) : !hasConflictActions && (item.canUnstage || item.canStage) ? (
       <Pressable
         style={({ pressed }) => [
@@ -213,9 +210,9 @@ export function ChangeFileRow({
     >
       {(guardPress) => (
         <Pressable
-          style={[
+          style={({ pressed }) => [
             styles.fileRow,
-            (detail || splitGitPath(item.path).folder) && styles.fileRowTwoLine,
+            pressed && item.canOpen && styles.fileRowPressed,
             !item.canOpen && !hasConflictActions && styles.fileRowUnavailable
           ]}
           onPress={guardPress(() => {
@@ -234,20 +231,15 @@ export function ChangeFileRow({
             }
           )}
         >
-          {({ pressed }) => (
-            <>
-              {pressed && item.canOpen ? <PressWash /> : null}
-              <FileRowBody
-                status={item.status}
-                path={item.path}
-                detail={detail}
-                added={item.added}
-                removed={item.removed}
-                trailing={trailing(guardPress)}
-                actions={conflictActions(guardPress)}
-              />
-            </>
-          )}
+          <FileRowBody
+            status={item.status}
+            path={item.path}
+            detail={detail}
+            added={item.added}
+            removed={item.removed}
+            trailing={trailing(guardPress)}
+            actions={conflictActions(guardPress)}
+          />
         </Pressable>
       )}
     </SwipeRowActions>
@@ -265,9 +257,9 @@ export function BranchFileRow({
   const t = useMobileTranslation()
   return (
     <Pressable
-      style={[
+      style={({ pressed }) => [
         styles.fileRow,
-        (entry.oldPath || splitGitPath(entry.path).folder) && styles.fileRowTwoLine,
+        pressed && entry.canOpen && styles.fileRowPressed,
         !entry.canOpen && styles.fileRowUnavailable
       ]}
       onPress={() =>
@@ -280,28 +272,17 @@ export function BranchFileRow({
         { path: entry.path }
       )}
     >
-      {({ pressed }) => (
-        <>
-          {pressed && entry.canOpen ? <PressWash /> : null}
-          <FileRowBody
-            status={entry.status}
-            path={entry.path}
-            detail={
-              entry.oldPath
-                ? t('sourceControl.fileRows.renamedFrom', 'from {{path}}', { path: entry.oldPath })
-                : undefined
-            }
-            added={entry.added}
-            removed={entry.removed}
-          />
-        </>
-      )}
+      <FileRowBody
+        status={entry.status}
+        path={entry.path}
+        detail={
+          entry.oldPath
+            ? t('sourceControl.fileRows.renamedFrom', 'from {{path}}', { path: entry.oldPath })
+            : undefined
+        }
+        added={entry.added}
+        removed={entry.removed}
+      />
     </Pressable>
   )
-}
-
-// The row stays opaque (Discard waits behind it), so the press is a translucent layer over it.
-function PressWash() {
-  useMobileColorScheme()
-  return <View pointerEvents="none" style={styles.fileRowPressed} />
 }

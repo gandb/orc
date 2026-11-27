@@ -11,10 +11,7 @@ import type { LinearIssue } from '../../../../shared/linear/issue-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
 import { useAppStore } from '@/store'
 import { useShallow } from 'zustand/react/shallow'
-import {
-  findTaskPageJiraIssue,
-  pickNewerJiraIssue
-} from '@/components/task-page/jira/listing/task-page-jira-cache-selectors'
+import { findTaskPageJiraIssue } from '@/components/task-page/jira/listing/task-page-jira-cache-selectors'
 export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
   const {
     pageData,
@@ -201,28 +198,17 @@ export function useTaskPageDetailRouting(model: TaskPageGitHubIssueDraftModel) {
       searchCache: s.jiraSearchCache
     }))
   )
-  const selectedJiraSiteId =
-    selectedJiraIssueFallback?.siteId ?? pageData.openJiraIssue?.siteId ?? null
-  const cachedSelectedJiraIssue = useMemo(
-    () =>
-      findTaskPageJiraIssue(
-        jiraCacheSnapshot.issueCache,
-        jiraCacheSnapshot.searchCache,
-        selectedJiraIssueKey,
-        { sourceContext: jiraTaskSourceContext, siteId: selectedJiraSiteId }
-      ),
-    [
-      jiraCacheSnapshot.issueCache,
-      jiraCacheSnapshot.searchCache,
-      selectedJiraIssueKey,
-      jiraTaskSourceContext,
-      selectedJiraSiteId
-    ]
+  const cachedSelectedJiraIssue = findTaskPageJiraIssue(
+    jiraCacheSnapshot.issueCache,
+    jiraCacheSnapshot.searchCache,
+    selectedJiraIssueKey,
+    {
+      sourceContext: jiraTaskSourceContext,
+      siteId: selectedJiraIssueFallback?.siteId ?? pageData.openJiraIssue?.siteId ?? null
+    }
   )
   const selectedJiraIssue = selectedJiraIssueKey
-    ? cachedSelectedJiraIssue && selectedJiraIssueFallback
-      ? pickNewerJiraIssue(selectedJiraIssueFallback, cachedSelectedJiraIssue)
-      : (cachedSelectedJiraIssue ?? selectedJiraIssueFallback)
+    ? (cachedSelectedJiraIssue ?? selectedJiraIssueFallback)
     : null
   const jiraDetailSourceContext = useMemo(() => {
     if (

@@ -25,12 +25,9 @@ import {
   folderWorkspaceKey,
   parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
-import { botGroupRoomPaneKey } from '../../../../shared/bots/bot-notification-pane-keys'
+import { botGroupRoomPaneKey } from '../../../../shared/bots/bot-group-room-pane-key'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
-import {
-  buildNotificationOptions,
-  notificationNeedsSlackReplyCheck
-} from '../../../ipc/notifications/notification-options'
+import { buildNotificationOptions } from '../../../ipc/notifications/notification-options'
 import type { MobileNotificationDispatchEvent } from '../../push/notifications/runtime-mobile-notification-controller'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
@@ -57,8 +54,6 @@ export type StructuredAttentionMobileDeliveryDeps = {
   readOrchestration: (paneKey: string) => AgentStatusOrchestrationContext | undefined
   /** The group room a member session talks in; null for any other session. */
   readBotGroupRoom?: (sessionId: string) => BotGroupRoomOfSession | null
-  /** Whether the session answers a Slack thread; its replies are written in Slack's markup. */
-  repliesInSlack?: (sessionId: string) => boolean
   dispatch: (event: MobileNotificationDispatchEvent) => void
   /** Withdraws a notification this host delivered; a no-op for one it never sent. */
   reconcile: (state: StructuredAttentionState) => void
@@ -180,9 +175,7 @@ export function createStructuredAttentionMobileDelivery(
           : {})
       }
       const { title, body } = buildNotificationOptions(
-        notificationNeedsSlackReplyCheck(request) && deps.repliesInSlack?.(sessionId)
-          ? { ...request, agentRepliesInSlack: true }
-          : request,
+        request,
         getRuntimeDesktopSurface().translateNotification
       )
       // Apply the desktop fan-out preferences to phone delivery too.

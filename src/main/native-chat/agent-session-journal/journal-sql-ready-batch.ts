@@ -1,42 +1,57 @@
-import type { JournalWriterStep } from './writing/journal-writer-step'
+import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlRequest } from './journal-sql-protocol'
 
 const MAX_STEPS = 64
-/** A sending chat's write waits for the bulk transaction in progress, so none outgrows one large tool output. */
-const MAX_BYTES = 256 * 1024
+const MAX_BYTES = 1024 * 1024
 
-/** Sender work only: sizing reads each step's admission reservation, never its body. */
+/** Sender work only: classification never opens a saved projection. */
 export function prepareJournalSqlRequest(
   id: number,
   command: JournalSqlRequest['command']
 ): JournalSqlRequest {
   let batch: JournalSqlRequest['batch']
-  // Receipts and fork installs keep their own transaction (a fork install raises it to FULL sync).
-  if (command.type === 'write' && !command.command.effects && !command.command.forkInstall) {
+  if (command.type === 'write' && !command.command.effects) {
     const { operation } = command.command
     if (
       operation.kind === 'steps' &&
       operation.steps.length > 0 &&
-      operation.steps.every(itemStep)
+      operation.steps.every(
+        (step) =>
+          step.kind === 'resolved-item' &&
+          step.resolution.kind === 'text-snapshot' &&
+          streamingText(step.resolution.body)
+      )
     ) {
       batch = {
         sessionId: command.command.target.sessionId,
         steps: operation.steps.length,
-        // Bodies are reserved at admission; only the envelope (target, host facts) is measured.
+        // Admission already reserved identity/body bytes; only size the remaining envelope.
         bytes:
           operation.steps.reduce((total, step) => total + step.reservedBytes, 0) +
           Buffer.byteLength(
-            JSON.stringify({ ...command.command, operation: { ...operation, steps: [] } }),
+            JSON.stringify({
+              ...command.command,
+              operation: {
+                ...operation,
+                steps: operation.steps.map((step) =>
+                  step.kind === 'resolved-item' && step.resolution.kind === 'text-snapshot'
+                    ? {
+                        ...step,
+                        resolution: { ...step.resolution, body: null, identity: null }
+                      }
+                    : step
+                )
+              }
+            }),
             'utf8'
           )
       }
     }
   }
-  const urgent = command.type === 'write' && command.command.urgent === true
-  return { id, command, ...(batch ? { batch } : {}), ...(urgent ? { urgent } : {}) }
+  return { id, command, ...(batch ? { batch } : {}) }
 }
 
-/** Controls, repeated chats, an oversized atomic command and the urgent/bulk divide keep their own boundary. */
+/** Controls, repeated chats and an oversized atomic command keep their own boundary. */
 export function takeJournalSqlReadyBatch(queue: JournalSqlRequest[]): JournalSqlRequest[] {
   const first = queue[0]
   if (!first?.batch) {
@@ -51,7 +66,6 @@ export function takeJournalSqlReadyBatch(queue: JournalSqlRequest[]): JournalSql
     if (
       !next ||
       request.command.type !== first.command.type ||
-      request.urgent !== first.urgent ||
       (count > 0 &&
         (sessions.has(next.sessionId) ||
           steps + next.steps > MAX_STEPS ||
@@ -70,7 +84,11 @@ export function takeJournalSqlReadyBatch(queue: JournalSqlRequest[]): JournalSql
   return queue.splice(0, count)
 }
 
-/** Settlements check their permit before COMMIT and lifecycle steps settle turns, so both commit alone. */
-function itemStep(step: JournalWriterStep): boolean {
-  return step.kind === 'item' || step.kind === 'creation-fact' || step.kind === 'resolved-item'
+function streamingText(body: AgentJournalMessageItem): boolean {
+  return (
+    (body.role === 'assistant' || body.role === 'reasoning') &&
+    body.completedAt === undefined &&
+    body.state === undefined &&
+    body.blocks.every((block) => block.type === 'text')
+  )
 }

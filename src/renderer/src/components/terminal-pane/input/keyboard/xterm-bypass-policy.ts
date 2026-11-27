@@ -38,8 +38,6 @@ export type XtermImeKeyboardOptions = {
   isMac: boolean
   // Keep Windows preedit-diff suppression separate from macOS/Linux standalone 229 commits.
   isLinux: boolean
-  // Android soft keyboards send letters and Backspace as bare 229 keydowns that xterm must see to commit (#50460).
-  isAndroid: boolean
 }
 
 export const TERMINAL_INTERRUPT_INPUT = '\x03'
@@ -100,8 +98,7 @@ export function shouldSuppressTerminalImeKeyboardEvent(
     candidateKeyGuardActive,
     pendingCandidateKeyReleaseActive,
     isMac,
-    isLinux,
-    isAndroid
+    isLinux
   } = options
   const suppressCandidateKey =
     isLinux &&
@@ -114,8 +111,8 @@ export function shouldSuppressTerminalImeKeyboardEvent(
   if (!isXtermHandledKeyEvent(event.type)) {
     return false
   }
-  // Suppress composing/Process keys, but let bare macOS/Linux/Android 229 schedule commit diffs; Windows retains suppression for its preedit race.
-  const passesStandalone229Keydown = isMac || isLinux || isAndroid
+  // Suppress composing/Process keys, but let bare macOS/Linux 229 schedule commit diffs; Windows retains suppression for its preedit race.
+  const passesStandalone229Keydown = isMac || isLinux
   const passesIdleComposing229Keydown =
     event.type === 'keydown' &&
     event.keyCode === 229 &&

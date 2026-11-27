@@ -23,31 +23,19 @@ function decodedScript(args: string[]): string {
   return Buffer.from(payload, 'base64').toString('utf16le')
 }
 
-function relayFilePathFromSpawnArgs(args: string[], variableName: 'PID' | 'OrcaExitCode'): string {
-  const encodedPath = decodedScript(args).match(
-    new RegExp(`WriteAllText\\(\\(Read-OrcaValue '([^']+)'\\), \\[string\\]\\$${variableName}\\)`)
+function pidFilePathFromSpawnArgs(args: string[]): string {
+  const script = decodedScript(args)
+  const encodedPath = script.match(
+    /WriteAllText\(\(Read-OrcaValue '([^']+)'\), \[string\]\$PID\)/
   )?.[1]
   if (!encodedPath) {
-    throw new Error(`${variableName} relay path is missing`)
+    throw new Error('PID relay path is missing')
   }
   return Buffer.from(encodedPath, 'base64').toString('utf8')
 }
 
 describe('buildWindowsHostInteractiveLoginSpawn', () => {
-  it("relays the login's exit code past start /wait, which always exits 0", async () => {
-    const spawn = withWindows(() =>
-      buildWindowsHostInteractiveLoginSpawn('C:\\Tools\\claude.cmd', ['auth', 'login'])
-    )
-    const exitCodeFilePath = relayFilePathFromSpawnArgs(spawn.args, 'OrcaExitCode')
-
-    await expect(spawn.readExitCode()).resolves.toBeNull()
-    writeFileSync(exitCodeFilePath, '1')
-    await expect(spawn.readExitCode()).resolves.toBe(1)
-    await spawn.cleanup()
-    expect(existsSync(exitCodeFilePath)).toBe(false)
-  })
-
-  it('relays a batch login through a visible, PID-addressable console', async () => {
+  it('relays a batch login through a visible, PID-addressable console', () => {
     const spawn = withWindows(() =>
       buildWindowsHostInteractiveLoginSpawn('C:\\Tools\\claude.cmd', [
         'auth',
@@ -68,29 +56,15 @@ describe('buildWindowsHostInteractiveLoginSpawn', () => {
     expect(script).toContain(encodedValue(getCmdExePath()))
     expect(script).toContain(encodedValue('C:\\Tools\\claude.cmd'))
     expect(script).toContain(encodedValue('--claudeai'))
-    const pidFilePath = relayFilePathFromSpawnArgs(spawn.args, 'PID')
+    const pidFilePath = pidFilePathFromSpawnArgs(spawn.args)
 
     expect(spawn.stdio).toBe('ignore')
     expect(spawn.windowsHide).toBe(true)
     expect(spawn.getTerminationPid()).toBeNull()
     writeFileSync(pidFilePath, '2468')
     expect(spawn.getTerminationPid()).toBe(2468)
-    await spawn.cleanup()
+    spawn.cleanup()
     expect(existsSync(pidFilePath)).toBe(false)
-  })
-
-  it('builds an absolute relay PowerShell path when SystemRoot is blank', async () => {
-    vi.stubEnv('SystemRoot', '')
-    vi.stubEnv('windir', '')
-    const spawn = withWindows(() =>
-      buildWindowsHostInteractiveLoginSpawn('C:\\Tools\\claude.exe', ['auth', 'login'])
-    )
-    try {
-      expect(spawn.args[5]).toBe('C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe')
-    } finally {
-      vi.unstubAllEnvs()
-      await spawn.cleanup()
-    }
   })
 
   it('waits for the relay PID when cancellation races console startup', async () => {
@@ -103,13 +77,13 @@ describe('buildWindowsHostInteractiveLoginSpawn', () => {
       expect(spawn.getTerminationPid()).toBeNull()
 
       await vi.advanceTimersByTimeAsync(100)
-      const pidFilePath = relayFilePathFromSpawnArgs(spawn.args, 'PID')
+      const pidFilePath = pidFilePathFromSpawnArgs(spawn.args)
       writeFileSync(pidFilePath, '8642')
       await vi.advanceTimersByTimeAsync(25)
 
       await expect(pendingPid).resolves.toBe(8642)
     } finally {
-      await spawn.cleanup()
+      spawn.cleanup()
       vi.useRealTimers()
     }
   })

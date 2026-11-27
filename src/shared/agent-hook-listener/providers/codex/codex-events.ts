@@ -41,13 +41,8 @@ import {
   resolveCodexPaneStatus,
   setCodexMainAgentTurnState
 } from './codex-state'
-import {
-  codexWaitBesideQuestion,
-  pendingCodexAsyncQuestion,
-  trackCodexAsyncQuestions
-} from './codex-async-questions'
+import { pendingCodexAsyncQuestion, trackCodexAsyncQuestions } from './codex-async-questions'
 import { reviewerEvidenceDeferred } from './codex-rollout-prefetch-scope'
-import { retireCodexPaneTranscripts } from './codex-pane-transcript-retirement'
 
 export function buildCodexStatusPayload(
   state: HookListenerState,
@@ -55,21 +50,15 @@ export function buildCodexStatusPayload(
   promptText: string,
   paneKey: string,
   hookPayload: Record<string, unknown>,
-  options: AgentLeadStatusResolution & {
-    updateLead: boolean
-    sessionBoundary?: true
-    reviewerOwnsApproval?: boolean
-  }
+  options: AgentLeadStatusResolution & { updateLead: boolean; sessionBoundary?: true }
 ): ParsedAgentStatusPayload | null {
-  const reviewed = options.reviewerOwnsApproval === true
   const snapshot = options.updateLead
-    ? (codexWaitBesideQuestion(state, paneKey, eventName, hookPayload, reviewed) ??
-      resolveToolState(state, paneKey, extractToolFields('codex', eventName, hookPayload), {
+    ? resolveToolState(state, paneKey, extractToolFields('codex', eventName, hookPayload), {
         resetOnNewTurn: isNewTurnEvent('codex', eventName)
-      }))
+      })
     : (state.lastToolByPaneKey.get(paneKey) ?? {})
   const lead = state.codexLeadStateByPaneKey.get(paneKey)
-  // A human's approval or blocking question on screen wins; otherwise a waiting row shows the open async question.
+  // An approval or blocking question on screen wins; otherwise a waiting row shows the open async question.
   const asyncQuestion =
     options.stateName === 'waiting' && !snapshot.interactivePrompt
       ? pendingCodexAsyncQuestion(state, paneKey)
@@ -85,8 +74,7 @@ export function buildCodexStatusPayload(
     agentType: 'codex',
     model: lead?.model,
     toolName: asyncQuestion?.toolName ?? snapshot.toolName,
-    // The snapshot's input belongs to whatever tool runs now, not the question.
-    toolInput: asyncQuestion ? asyncQuestion.title : snapshot.toolInput,
+    toolInput: snapshot.toolInput,
     interactivePrompt: asyncQuestion?.prompt ?? snapshot.interactivePrompt,
     lastAssistantMessage: snapshot.lastAssistantMessage,
     lastAssistantMessageIsToolOutput: snapshot.lastAssistantMessageIsToolOutput,
@@ -212,7 +200,8 @@ export function normalizeCodexEvent(
   const transcriptPath = readFirstString(hookPayload, ['transcript_path', 'transcriptPath'])
   if (eventName === 'SessionStart' && !agentId) {
     // New processes must not retain children whose Stop hooks were lost.
-    retireCodexPaneTranscripts(state, paneKey)
+    state.codexSubagentRosterByPaneKey.delete(paneKey)
+    state.codexSubagentTranscriptByPaneKey.delete(paneKey)
   }
   if (agentId && transcriptPath && eventName === 'PermissionRequest') {
     const transcriptState = getOrCreateCodexSubagentTranscriptState(state, paneKey)
@@ -312,7 +301,6 @@ export function normalizeCodexEvent(
   })
   return buildCodexStatusPayload(state, eventName, promptText, paneKey, hookPayload, {
     ...resolveCodexPaneStatus(state, paneKey, record),
-    updateLead: true,
-    reviewerOwnsApproval: stateName === 'waiting' && ownedState === 'working'
+    updateLead: true
   })
 }

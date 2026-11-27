@@ -7,7 +7,6 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { pruneWorkspaceSessionBrowserHistory } from '../../../../shared/workspace-session/workspace-session-browser-history'
 
 import { workspaceSessionPatchNeedsFullNormalization } from './terminal-session-cleanup'
@@ -29,13 +28,7 @@ import {
 import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
 import { keepWslMoveFrozenSessionsForStore } from '../../moving-wsl-projects/terminal-state/wsl-move-session-freeze'
 import { type WriteSchedulingOperations, scheduleSave } from '../profile-writing/write-scheduling'
-import {
-  membershipRewritesFor,
-  withStoreRewrites,
-  type WrittenWorkspaceScope
-} from './workspace-session-write-listeners'
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
-import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 
 export class SessionSnapshotOperations {
   readonly [sessionSnapshotOperationsContext]: SessionSnapshotOperationsContext
@@ -49,12 +42,7 @@ export class SessionSnapshotOperations {
     this[sessionSnapshotOperationsContext] = { runtime, sessions, bindingRecovery, scheduling }
   }
 
-  /** `written`: the workspaces the caller changed, when it knows them; the Store's own rewrites can still widen it. */
-  setWorkspaceSession(
-    session: PersistedState['workspaceSession'],
-    hostId?: string | null,
-    written?: WrittenWorkspaceScope
-  ): void {
+  setWorkspaceSession(session: PersistedState['workspaceSession'], hostId?: string | null): void {
     const resolved = resolveHostId(hostId)
     const { runtime } = this[sessionSnapshotOperationsContext]
     if (runtime.durableMutationPhase === 'rollback') {
@@ -70,15 +58,10 @@ export class SessionSnapshotOperations {
     }
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
       this.assertSnapshotAdmission(true)
-      setLocalWorkspaceSession(this, session, false, written)
+      setLocalWorkspaceSession(this, session)
       return
     }
-    setHostWorkspaceSession(
-      this[sessionSnapshotOperationsContext].sessions,
-      resolved,
-      session,
-      written
-    )
+    setHostWorkspaceSession(this[sessionSnapshotOperationsContext].sessions, resolved, session)
   }
 
   stageWorkspaceSessionBeforeUnload(
@@ -94,11 +77,7 @@ export class SessionSnapshotOperations {
     setHostWorkspaceSession(this[sessionSnapshotOperationsContext].sessions, resolved, session)
   }
 
-  patchWorkspaceSession(
-    patch: WorkspaceSessionPatch,
-    hostId?: string | null,
-    written?: WrittenWorkspaceScope
-  ): void {
+  patchWorkspaceSession(patch: WorkspaceSessionPatch, hostId?: string | null): void {
     const resolved = resolveHostId(hostId)
     // Scalar patches skip topology work; membership patches retain stale-binding protections.
     let next: WorkspaceSessionState = {
@@ -106,79 +85,25 @@ export class SessionSnapshotOperations {
       ...patch
     }
     if (workspaceSessionPatchNeedsFullNormalization(patch)) {
-      this.setWorkspaceSession(next, resolved, written)
+      this.setWorkspaceSession(next, resolved)
       return
     }
     if (Object.hasOwn(patch, 'browserUrlHistory')) {
       next = pruneWorkspaceSessionBrowserHistory(next)
     }
-    const rewrites = membershipRewritesFor(written)
     // Unified-tab patches bypass full normalization but still need close tombstones.
     if (Object.hasOwn(patch, 'unifiedTabs')) {
-      next = dropClosedTerminalTabs(next, undefined, rewrites?.worktreeIds)
+      next = dropClosedTerminalTabs(next)
     }
     if (resolved === LOCAL_EXECUTION_HOST_ID) {
       const { state } = this[sessionSnapshotOperationsContext].runtime
       next = keepWslMoveFrozenSessionsForStore(next, state.workspaceSession)
     }
-    this.publishSession(next, resolved, written, rewrites)
+    this.publishSession(next, resolved)
   }
 
-  /** Relay ids and their ownership only: no rows change, so topology is untouched, and listeners hear
-   *  only about the tabs whose relay ids changed. */
-  patchWorkspaceSessionRelays(
-    patch: Pick<
-      WorkspaceSessionPatch,
-      'remoteSessionIdsByTabId' | 'desktopRelayOwnerByTabId' | 'desktopRelayAdoptionVersion'
-    >,
-    hostId: string | null | undefined,
-    changedTabIds: readonly string[]
-  ): void {
-    const resolved = resolveHostId(hostId)
-    const session = this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(resolved)
-    let next: WorkspaceSessionState = { ...session, ...patch }
-    if (resolved === LOCAL_EXECUTION_HOST_ID) {
-      next = keepWslMoveFrozenSessionsForStore(next, session)
-    }
-    const written = { workspaces: new Set<string>(), refs: new Set(changedTabIds.map(rowShareRef)) }
-    this.publishSession(next, resolved, written, undefined, false)
-  }
-
-  /** Drops one pane's saved resume when `retire` accepts it. Topology is untouched, so rows keep
-   *  their order and the next coalesced save persists it. */
-  retireSleepingAgentSession(
-    paneKey: string,
-    retire: (saved: SleepingAgentSessionRecord) => boolean,
-    hostId?: string | null
-  ): boolean {
-    const resolved = resolveHostId(hostId)
-    const session = this[sessionSnapshotOperationsContext].sessions.getWorkspaceSession(resolved)
-    const records = session.sleepingAgentSessionsByPaneKey
-    const saved = records?.[paneKey]
-    if (!records || !saved || !retire(saved)) {
-      return false
-    }
-    this.assertSnapshotAdmission()
-    const { [paneKey]: _retired, ...kept } = records
-    let next: WorkspaceSessionState = { ...session, sleepingAgentSessionsByPaneKey: kept }
-    if (resolved === LOCAL_EXECUTION_HOST_ID) {
-      next = keepWslMoveFrozenSessionsForStore(next, session)
-    }
-    this.publishSession(next, resolved, undefined, undefined, false)
-    return true
-  }
-
-  /** `rewrites` collects what the Store's own normalization changed for a scoped write. */
-  private publishSession(
-    session: WorkspaceSessionState,
-    hostId: ExecutionHostId,
-    written?: WrittenWorkspaceScope,
-    rewrites = membershipRewritesFor(written),
-    topologyChanged = true
-  ): void {
-    if (topologyChanged) {
-      session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds)
-    }
+  private publishSession(session: WorkspaceSessionState, hostId: ExecutionHostId): void {
+    session = orderTerminalRowsByTabGroups(session)
     const { runtime, scheduling } = this[sessionSnapshotOperationsContext]
     if (hostId === LOCAL_EXECUTION_HOST_ID) {
       runtime.state.workspaceSession = session
@@ -191,8 +116,7 @@ export class SessionSnapshotOperations {
     scheduleSave(
       scheduling,
       hostId === LOCAL_EXECUTION_HOST_ID ? ['workspaceSession'] : ['workspaceSessionsByHostId'],
-      hostId,
-      withStoreRewrites(written, rewrites)
+      hostId
     )
   }
 

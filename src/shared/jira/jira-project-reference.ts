@@ -60,10 +60,6 @@ export function findJiraIssueDefaultRepo(
 }
 
 export function restrictJiraQueryToProject(jql: string, project: JiraProjectReference): string {
-  return restrictJiraQueryToProjectIds(jql, [project.id])
-}
-
-export function restrictJiraQueryToProjectIds(jql: string, projectIds: readonly string[]): string {
   let quote: string | null = null
   let orderIndex = -1
   for (let index = 0; index < jql.length; index += 1) {
@@ -76,8 +72,7 @@ export function restrictJiraQueryToProjectIds(jql: string, projectIds: readonly 
       quote = character
     } else if (
       !quote &&
-      // Test each whitespace run once; testing every space is quadratic on long runs.
-      (index === 0 || (/\s/.test(character) && !/\s/.test(jql[index - 1]))) &&
+      (index === 0 || /\s/.test(character)) &&
       /^\s*ORDER\s+BY\s+/i.test(jql.slice(index))
     ) {
       orderIndex = index
@@ -86,7 +81,5 @@ export function restrictJiraQueryToProjectIds(jql: string, projectIds: readonly 
   }
   const clause = orderIndex >= 0 ? jql.slice(0, orderIndex) : jql
   const ordering = orderIndex >= 0 ? jql.slice(orderIndex) : ''
-  const ids = projectIds.map((id) => JSON.stringify(id))
-  const restriction = ids.length === 1 ? `project = ${ids[0]}` : `project in (${ids.join(', ')})`
-  return `${restriction}${clause.trim() ? ` AND (${clause})` : ''}${ordering.trim() ? ` ${ordering.trim()}` : ''}`
+  return `project = ${JSON.stringify(project.id)}${clause.trim() ? ` AND (${clause})` : ''}${ordering.trim() ? ` ${ordering.trim()}` : ''}`
 }

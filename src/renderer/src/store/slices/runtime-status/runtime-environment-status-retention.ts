@@ -3,7 +3,7 @@ import type {
   RuntimeStatusStoreSetState,
   RuntimeStatusStoreState
 } from './runtime-status-types'
-import { stageHostStatuses } from './host-status-transaction-draft'
+import { replaceMapEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { dismissRuntimeDisconnectedToast } from './runtime-environment-disconnect-toast'
 import * as runtimeStatusConnectionGeneration from './runtime-status-connection-generation'
 
@@ -21,7 +21,11 @@ export function createRuntimeEnvironmentStatusRetention(
         if (!s.runtimeStatusByEnvironmentId.has(environmentId)) {
           return s
         }
-        return stageHostStatuses(s, [[environmentId, null]], {})
+        return {
+          runtimeStatusByEnvironmentId: replaceMapEntries(s.runtimeStatusByEnvironmentId, [
+            [environmentId, null]
+          ])
+        }
       })
     },
 
@@ -35,11 +39,12 @@ export function createRuntimeEnvironmentStatusRetention(
       set((s) => {
         const removed = [...s.runtimeStatusByEnvironmentId.keys()].filter((id) => !keep.has(id))
         return removed.length > 0
-          ? stageHostStatuses(
-              s,
-              removed.map((id) => [id, null] as const),
-              {}
-            )
+          ? {
+              runtimeStatusByEnvironmentId: replaceMapEntries(
+                s.runtimeStatusByEnvironmentId,
+                removed.map((id) => [id, null] as const)
+              )
+            }
           : s
       })
     }

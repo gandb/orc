@@ -28,21 +28,6 @@ import {
 
 function ignoreCursorLine(): void {}
 
-function withMountProgrammaticContentSync(
-  modelKey: string,
-  isApplyingRef: { current: boolean },
-  run: () => void
-): void {
-  beginProgrammaticContentSync(modelKey)
-  isApplyingRef.current = true
-  try {
-    run()
-  } finally {
-    isApplyingRef.current = false
-    endProgrammaticContentSync(modelKey)
-  }
-}
-
 // Read changing inputs through refs so retained Monaco listeners do not require remounts.
 export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
   const {
@@ -145,7 +130,9 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
         // Why: no live model holds the truth, so drop the stale cache once to reload from disk.
         requestStaleCacheReload(fileIdRef.current, contentRef.current)
       } else {
-        withMountProgrammaticContentSync(modelKey, isApplyingProgrammaticContentRef, () => {
+        beginProgrammaticContentSync(modelKey)
+        isApplyingProgrammaticContentRef.current = true
+        try {
           if (
             syncContentOnMount(
               editorInstance,
@@ -156,7 +143,10 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
           ) {
             lastSyncedContentRef.current = contentRef.current
           }
-        })
+        } finally {
+          isApplyingProgrammaticContentRef.current = false
+          endProgrammaticContentSync(modelKey)
+        }
       }
 
       setupCopy(editorInstance, monaco, filePath, propsRef)

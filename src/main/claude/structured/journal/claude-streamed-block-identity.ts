@@ -1,6 +1,5 @@
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
 
 // Stream and final frames have different UUIDs; reconcile by message.id and block order to avoid duplicate rows.
 
@@ -15,15 +14,12 @@ export type ClaudeStreamedTextDelta = {
 
 export type StreamedBlock = { identity: AgentJournalItemIdentity; startedAt: number }
 
-/** `blank` holds the tail of a text block's whitespace until visible text shows. */
-type OpenBlock = StreamedBlock & { awaited: boolean; blank: string }
-
 type StreamedMessage = {
   messageId: string | null
   stopped: boolean
-  blocks: Map<number, OpenBlock>
+  blocks: Map<number, StreamedBlock>
   /** Await final frames in block order for both text and thinking. */
-  awaitingFinal: OpenBlock[]
+  awaitingFinal: StreamedBlock[]
 }
 
 export type ClaudeStreamedBlockRegistry = {
@@ -42,9 +38,6 @@ export type ClaudeStreamedBlockRegistry = {
 export function claudeSourceBlockId(messageId: string, index: number): string {
   return `block:${messageId}:${index}`
 }
-
-// Only the whitespace just before the text can indent it, so a short tail is enough.
-const HELD_BLANK_LIMIT = 256
 
 function scopeKey(sessionId: string, parentToolUseId: string | null): string {
   return `${sessionId}/${parentToolUseId ?? ''}`
@@ -70,33 +63,16 @@ export function createClaudeStreamedBlockRegistry(
     index: number,
     uuid: string,
     startedAt: number
-  ): OpenBlock => {
+  ): StreamedBlock => {
     const identity: AgentJournalItemIdentity = {
       provider: 'claude',
       sessionId,
       uuid: streamed.messageId ? claudeSourceBlockId(streamed.messageId, index) : uuid
     }
-    const block = { identity, startedAt, awaited: false, blank: '' }
+    const block = { identity, startedAt }
     streamed.blocks.set(index, block)
-    return block
-  }
-
-  // Claude Code sends no final frame for a blank text block, so it gets no row until text shows.
-  const shownText = (streamed: StreamedMessage, block: OpenBlock, text: string): string | null => {
-    if (block.awaited) {
-      return text
-    }
-    if (blockType === 'text' && !/\S/.test(text)) {
-      block.blank = ownRetainedString(
-        (block.blank + text.slice(-HELD_BLANK_LIMIT)).slice(-HELD_BLANK_LIMIT)
-      )
-      return null
-    }
-    block.awaited = true
     streamed.awaitingFinal.push(block)
-    const shown = block.blank + text
-    block.blank = ''
-    return shown
+    return block
   }
 
   return {
@@ -134,12 +110,9 @@ export function createClaudeStreamedBlockRegistry(
         if (block?.type !== blockType) {
           return null
         }
-        const streamed = messageFor(scope)
-        const started = mint(streamed, sessionId, index, uuid, observedAt)
-        const text = shownText(streamed, started, claudeText(block[blockType]) ?? '')
-        return text
-          ? { identity: started.identity, startedAt: started.startedAt, text, parentToolUseId }
-          : null
+        const started = mint(messageFor(scope), sessionId, index, uuid, observedAt)
+        const text = claudeText(block[blockType])
+        return text ? { ...started, text, parentToolUseId } : null
       }
       if (event.type !== 'content_block_delta') {
         return null
@@ -152,10 +125,7 @@ export function createClaudeStreamedBlockRegistry(
       const streamed = messageFor(scope)
       const started =
         streamed.blocks.get(index) ?? mint(streamed, sessionId, index, uuid, observedAt)
-      const shown = shownText(streamed, started, text)
-      return shown
-        ? { identity: started.identity, startedAt: started.startedAt, text: shown, parentToolUseId }
-        : null
+      return { ...started, text, parentToolUseId }
     },
     reconcile: (frame) => {
       const scope = scopeKey(frame.sessionId, frame.parentToolUseId)

@@ -155,7 +155,7 @@ export function createPaneDOM(
     panePointerDownHandler,
     paneMouseEnterHandler,
     paneDragCleanup,
-    imeCandidateAnchorCleanup: null,
+    compositionHandler: null,
     focusClassSyncCleanup: null,
     domBlockFillCleanup: null,
     terminalScrollIntentDisposable: null,

@@ -13,8 +13,6 @@ export type RemotePlacementRow = {
   dispatch_id: string | null
   created_at: string
   never_sent_at: string | null
-  creator_orca_session_id: string | null
-  creator_pane_key: string | null
 }
 
 /**

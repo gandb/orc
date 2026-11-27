@@ -1,11 +1,11 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { assertWslDistroAllowed } from '@orca/process-host/wsl-distro-allowlist'
 import type { WindowsHostInteractiveLoginSpawn } from '../providers/shell-launch/windows/windows-interactive-login-spawn'
 import type {
   CodexManagedAccount,
   CodexManagedAccountSummary,
-  CodexRateLimitAccountsState
+  CodexRateLimitAccountsState,
+  CodexSystemDefaultIdentity
 } from '../../shared/agent-accounts/managed-account-types'
 import type { CodexRateLimitResetResult } from '../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { CodexResetCreditExpectedScope } from '../../shared/agent-accounts/codex/codex-reset-credit-scope'
@@ -39,21 +39,22 @@ function killLoginProcessTree(
   child: CodexLoginChild,
   interactiveLogin?: WindowsHostInteractiveLoginSpawn | null
 ): void {
-  const pid = interactiveLogin?.getTerminationPid?.() ?? child.pid
+  const terminationPid = interactiveLogin?.getTerminationPid?.() ?? child.pid
   if (
     process.platform === 'win32' &&
-    typeof pid === 'number' &&
-    (child.exitCode ?? child.signalCode) === null &&
+    typeof terminationPid === 'number' &&
+    child.exitCode === null &&
+    child.signalCode === null &&
     // Record only attempted kills; Electron-owned PIDs fall back to a direct signal.
     admitSelfInitiatedTreeKill({
-      pid,
+      pid: terminationPid,
       site: 'codex-account-login-teardown',
       scope: 'win-taskkill-tree'
     })
   ) {
     try {
       // Kill descendants too: their Windows file handles can block post-login home operations.
-      execFileSync(windowsSystem32Binary('taskkill.exe'), ['/pid', String(pid), '/t', '/f'], {
+      execFileSync('taskkill', ['/pid', String(terminationPid), '/t', '/f'], {
         windowsHide: true,
         timeout: WINDOWS_LOGIN_TREE_KILL_TIMEOUT_MS,
         stdio: 'ignore'
@@ -111,8 +112,7 @@ export class CodexAccountService {
       runtimeHome,
       configMirror: this.configMirror,
       lifecycle,
-      resolveSystemDefault: async () =>
-        this.identity.resolveSystemDefault(await this.configMirror.readHostModelProvider()),
+      resolveSystemDefault: () => this.resolveSystemDefaultIdentity(),
       readIdentityFromHostHome: (path, accountId) =>
         this.identity.readFromTrustedHome(
           this.managedHomePaths.assertHostOwnership(path, accountId)
@@ -146,7 +146,7 @@ export class CodexAccountService {
     return next
   }
 
-  listAccounts(): Promise<CodexRateLimitAccountsState> {
+  listAccounts(): CodexRateLimitAccountsState {
     return this.selection.list()
   }
 
@@ -230,10 +230,7 @@ export class CodexAccountService {
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this
   // synchronous write touches no state a queued account change reads.
-  renameAccount(
-    accountId: string,
-    displayName: string | null
-  ): Promise<CodexRateLimitAccountsState> {
+  renameAccount(accountId: string, displayName: string | null): CodexRateLimitAccountsState {
     const before = this.store.getSettings().managedAccountDisplayNames
     const state = this.selection.rename(accountId, displayName)
     // Account streams otherwise republish only on usage changes; an unchanged name writes nothing.
@@ -277,8 +274,12 @@ export class CodexAccountService {
     return this.resetCredits.consumeCurrent()
   }
 
-  private getSnapshot(): Promise<CodexRateLimitAccountsState> {
+  private getSnapshot(): CodexRateLimitAccountsState {
     return this.selection.snapshot()
+  }
+
+  private resolveSystemDefaultIdentity(): CodexSystemDefaultIdentity {
+    return this.identity.resolveSystemDefault(this.configMirror.readHostModelProvider())
   }
 
   private readIdentityFromHome(
@@ -315,7 +316,7 @@ export class CodexAccountService {
     deviceChannel?.signal.addEventListener('abort', cancelForChannel, { once: true })
     try {
       await runCodexLoginSession(managedHomePath, {
-        wslCommand: windowsSystem32Binary('wsl.exe'),
+        wslCommand: 'wsl.exe',
         spawn: ({ command, args, env, stdio }) => {
           assertWslDistroAllowed(command, args)
           return spawn(command, args, {

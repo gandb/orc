@@ -23,11 +23,17 @@ import {
 } from '../pty/process-inspection'
 import type { TerminalProcessInspection as PtyProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import {
+  _resetPtyOwnerHostColorsForTest,
+  setPtyOwnerHostColors
+} from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import {
   advanceLoadGeneration,
+  clearPtyState,
+  pendingLocalPtySpawns,
   ptyProcesses,
   ptyIncarnations,
+  resetLoadGeneration,
   type DataCallback,
   type ExitCallback
 } from './local-pty-provider-state'
@@ -49,6 +55,7 @@ import {
   writeLocalPty
 } from './local-pty-session-operations'
 import { spawnLocalPty } from './local-pty-spawn'
+import { cancelAllPendingLocalPtySpawns } from './local-pty-spawn-state'
 import { killAllLocalPtys, killOrphanedLocalPtys, shutdownLocalPty } from './local-pty-termination'
 
 export class LocalPtyProvider implements IPtyProvider {
@@ -182,9 +189,7 @@ export class LocalPtyProvider implements IPtyProvider {
       id,
       options?.steadyState !== true,
       options?.ignoreDetached === true,
-      // This provider never proves a shell idle, so the pane re-checks anyway; keep the cheap job-only read.
-      options?.jobMembershipOnly === true ||
-        steadyPollJudgesByJobMembership(options, foregroundProcess)
+      steadyPollJudgesByJobMembership(options, foregroundProcess)
     )
     // Neither asynchronous inspection may publish a replacement pane's identity.
     if (ptyProcesses.get(id) !== proc || ptyIncarnations.get(id) !== incarnation) {
@@ -221,7 +226,8 @@ export class LocalPtyProvider implements IPtyProvider {
   }
 
   async listProcesses(opts?: { ptyIds?: readonly string[] }): Promise<PtyProcessInfo[]> {
-    return listLocalPtyProcesses(opts?.ptyIds)
+    const rows = await listLocalPtyProcesses()
+    return opts?.ptyIds ? rows.filter((row) => opts.ptyIds?.includes(row.id)) : rows
   }
 
   getDefaultShell(): Promise<string> {
@@ -260,4 +266,14 @@ export class LocalPtyProvider implements IPtyProvider {
   killAll(): void {
     killAllLocalPtys()
   }
+}
+
+export function _resetLocalPtyProviderStateForTest(): void {
+  cancelAllPendingLocalPtySpawns()
+  pendingLocalPtySpawns.clear()
+  for (const id of ptyProcesses.keys()) {
+    clearPtyState(id)
+  }
+  resetLoadGeneration()
+  _resetPtyOwnerHostColorsForTest()
 }

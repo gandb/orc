@@ -115,15 +115,7 @@ export async function beginSubmissionHandover(
     return outgoing()
   }
   // Preserve handover time so turn-open cannot re-anchor elapsed work.
-  let requestedAt: number
-  try {
-    requestedAt = await structuredAgentSessionHandoverOrigin(ctx.journal, submission)
-  } catch (error) {
-    attempt?.end()
-    release?.()
-    released()
-    throw error
-  }
+  const requestedAt = await structuredAgentSessionHandoverOrigin(ctx.journal, submission)
   return {
     run: async (commit) => {
       try {

@@ -61,8 +61,7 @@ export type ProviderAccountVisibilityOptions = {
 export type CodexAccountActionRunner = (
   action: ProviderAccountAction,
   operation: () => Promise<CodexRateLimitAccountsState>,
-  /** Several lanes when one System default clears host and WSL slots together. */
-  actionRuntime?: ProviderAccountRuntimeView | readonly ProviderAccountRuntimeView[]
+  actionRuntime?: ProviderAccountRuntimeView
 ) => Promise<void>
 
 export type ClaudeAccountActionRunner = (

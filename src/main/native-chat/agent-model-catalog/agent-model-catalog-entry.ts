@@ -3,7 +3,6 @@ import {
   mergedAgentModelCatalogModels
 } from './agent-model-catalog-models'
 import { configuredCatalogChoice } from './agent-model-catalog-configured-row'
-import { withSeenRows, type SeenAgentModelRows } from './agent-model-catalog-seen-rows'
 import * as modelCatalogOwnership from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { fillUnknownModelEfforts } from '../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
 import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
@@ -116,8 +115,6 @@ export type AgentModelCatalogEntry = {
   fastModeSupport?: AgentSessionFastModeSupport
   origin: 'live-session' | 'probe'
   fetchedAt: number
-  /** In memory only: rows listed in this process that the listings may lack. */
-  seen?: SeenAgentModelRows
 }
 
 export function agentModelCatalogResultFromEntry(
@@ -173,6 +170,13 @@ export function agentModelCatalogEntry(
   }
 }
 
+export function retainedAgentModelCatalogModels(
+  _previous: Pick<AgentModelCatalogEntry, 'models'> | null | undefined,
+  listing: AgentModelCatalogLiveListing
+): AgentSessionModelOption[] {
+  return listing.models
+}
+
 export function agentModelCatalogEntryWithSuccess(
   previous: AgentModelCatalogEntry | undefined,
   identity: { agent: string; fingerprint: string },
@@ -214,12 +218,10 @@ export function agentModelCatalogEntryWithSuccess(
         : null
     )
   }
-  // A later listing must not forget a menu a chat confirmed; probes stay model-specific-only.
-  const models =
-    modelCatalogOwnership.usesModelSpecificAcpEfforts(identity.agent) ||
-    modelCatalogOwnership.confirmsListedEffortAtSend(identity.agent)
-      ? fillUnknownModelEfforts(success.models, previous?.models ?? [])
-      : success.models
+  const incoming = retainedAgentModelCatalogModels(previous, success)
+  const models = modelCatalogOwnership.usesModelSpecificAcpEfforts(identity.agent)
+    ? fillUnknownModelEfforts(incoming, previous?.models ?? [])
+    : incoming
   if (models.length === 0) {
     return null
   }
@@ -288,14 +290,13 @@ export function entryWithConfiguredDefault(
   if (samePolicy && models === live?.models) {
     return null
   }
-  const rebuilt = agentModelCatalogEntry(
+  return agentModelCatalogEntry(
     agent,
     fingerprint,
     discovered,
     live && models && models !== live.models ? { ...live, models } : live,
     samePolicy ? entry.configured : next && { ...next, at }
   )
-  return withSeenRows(rebuilt, entry.seen)
 }
 
 /** Display observations share listing lifetime but are never durable facts. */

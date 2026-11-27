@@ -1,7 +1,7 @@
 import { redactPtyIdForDiagnostics } from '../../../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { recordTerminalFreezeBreadcrumb } from '../../render-health/diagnostics/terminal-freeze-breadcrumbs'
 
-const hiddenClaims = new Map<string, { count: number; graphics: number }>()
+const hiddenClaimCounts = new Map<string, number>()
 
 type VisibilityClaim = { ptyId: string; visible: boolean }
 
@@ -15,16 +15,11 @@ export type RendererPtyVisibilityClaimOwner = object & {
 const visibilityClaimsByOwner = new Map<RendererPtyVisibilityClaimOwner, VisibilityClaim>()
 const visibleClaimCounts = new Map<string, number>()
 
-function sendHiddenState(ptyId: string, hidden: boolean, retainGraphics = false): void {
+function sendHiddenState(ptyId: string, hidden: boolean): void {
   recordTerminalFreezeBreadcrumb(hidden ? 'renderer-gate-mark' : 'renderer-gate-unmark', {
     id: redactPtyIdForDiagnostics(ptyId)
   })
-  const pty = (globalThis as { window?: Window }).window?.api?.pty
-  if (retainGraphics) {
-    pty?.setHiddenRendererPty?.(ptyId, hidden, true)
-  } else {
-    pty?.setHiddenRendererPty?.(ptyId, hidden)
-  }
+  ;(globalThis as { window?: Window }).window?.api?.pty?.setHiddenRendererPty?.(ptyId, hidden)
 }
 
 function sendVisibility(ptyId: string, visible: boolean): void {
@@ -33,21 +28,13 @@ function sendVisibility(ptyId: string, visible: boolean): void {
 
 /**
  * Holds a hidden-delivery claim until the returned release function runs.
- * Main sees the first acquire, last release, and changes to aggregate graphics retention.
+ * Main sees only the first-acquire/last-release transitions for each PTY.
  */
-export function acquireHiddenRendererPtyDeliveryClaim(
-  ptyId: string,
-  retainGraphics = false
-): () => void {
-  const claims = hiddenClaims.get(ptyId) ?? { count: 0, graphics: 0 }
-  const wasRetaining = claims.graphics > 0
-  claims.count += 1
-  if (retainGraphics) {
-    claims.graphics += 1
-  }
-  hiddenClaims.set(ptyId, claims)
-  if (claims.count === 1 || (!wasRetaining && retainGraphics)) {
-    sendHiddenState(ptyId, true, retainGraphics)
+export function acquireHiddenRendererPtyDeliveryClaim(ptyId: string): () => void {
+  const nextCount = (hiddenClaimCounts.get(ptyId) ?? 0) + 1
+  hiddenClaimCounts.set(ptyId, nextCount)
+  if (nextCount === 1) {
+    sendHiddenState(ptyId, true)
   }
 
   let released = false
@@ -56,26 +43,20 @@ export function acquireHiddenRendererPtyDeliveryClaim(
       return
     }
     released = true
-    if (hiddenClaims.get(ptyId) !== claims) {
+    const currentCount = hiddenClaimCounts.get(ptyId) ?? 0
+    if (currentCount <= 1) {
+      hiddenClaimCounts.delete(ptyId)
+      sendHiddenState(ptyId, false)
       return
     }
-    claims.count -= 1
-    if (retainGraphics) {
-      claims.graphics -= 1
-    }
-    if (claims.count === 0) {
-      hiddenClaims.delete(ptyId)
-      sendHiddenState(ptyId, false)
-    } else if (retainGraphics && claims.graphics === 0) {
-      sendHiddenState(ptyId, true)
-    }
+    hiddenClaimCounts.set(ptyId, currentCount - 1)
   }
 }
 
 /** Clears stale main state for a visible PTY without overriding another live
  * hidden owner that is still completing a pane-to-watcher handoff. */
 export function declareRendererPtyDeliveryVisible(ptyId: string): void {
-  if (!hiddenClaims.has(ptyId)) {
+  if (!hiddenClaimCounts.has(ptyId)) {
     sendHiddenState(ptyId, false)
   }
 }
@@ -138,4 +119,11 @@ export function releaseRendererPtyVisibilityClaim(owner: RendererPtyVisibilityCl
   if (removeVisibleClaim(previous)) {
     sendVisibility(previous.ptyId, false)
   }
+}
+
+/** Test seam: renderer reload naturally clears these module-scoped claims. */
+export function _resetPtyRendererDeliveryClaimsForTest(): void {
+  hiddenClaimCounts.clear()
+  visibilityClaimsByOwner.clear()
+  visibleClaimCounts.clear()
 }

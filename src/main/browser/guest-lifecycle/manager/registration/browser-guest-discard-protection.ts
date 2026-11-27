@@ -7,10 +7,7 @@ export {
   registerBrowserSessionNotificationGrant
 } from './browser-guest-idle-protection'
 import { randomUUID } from 'node:crypto'
-import {
-  type BrowserPageStateFormData,
-  readBrowserGuestCurrentFormData
-} from './browser-page-state-form-data'
+import { observeBrowserGuestRequests } from '../../../sessions/requests/browser-session-web-request-observer'
 import {
   BROWSER_GUEST_PROTECTION_CHALLENGE,
   BROWSER_GUEST_PROTECTION_REPORT,
@@ -23,7 +20,6 @@ type ProtectionOwner = {
   navigating: boolean
   currentEdited: boolean
   currentPost: boolean
-  currentPostChecked: boolean
   mediaGranted: boolean
   unavailable: boolean
   // Null until the private observer reports them for the current challenge.
@@ -120,7 +116,6 @@ export function installBrowserGuestDiscardProtection(
     navigating: false,
     currentEdited: false,
     currentPost: false,
-    currentPostChecked: false,
     mediaGranted: false,
     pictureInPicture: null,
     pdf: null
@@ -203,27 +198,30 @@ export function installBrowserGuestDiscardProtection(
     publish()
   }
   // Only the current document protects; restored back/forward entries reload on demand.
+  let pendingMethod: string | null = null
+  const stopRequests = observeBrowserGuestRequests(guest.id, (session, event, details) => {
+    if (
+      event === 'onBeforeRequest' &&
+      details.resourceType === 'mainFrame' &&
+      session === guest.session
+    ) {
+      pendingMethod = details.method
+    }
+  })
   const navigation = (
     details: Electron.Event<Electron.WebContentsDidStartNavigationEventParams>
   ): void => {
     if (details.isMainFrame && !details.isSameDocument) {
+      pendingMethod = null
       owner.navigating = true
       invalidate()
-    } else if (details.isMainFrame && !owner.currentPostChecked && !owner.currentEdited) {
-      // History API updates drop the entry's form body while the POST result stays on screen, so
-      // read it once per document before the first one lands; edits already protect until commit.
-      owner.currentPostChecked = true
-      owner.currentPost ||= readBrowserGuestCurrentFormData(guest) !== 'none'
-      publish()
     } else if (!details.isMainFrame) {
       publish()
     }
   }
   const committed = (): void => {
     owner.currentEdited = false
-    // Set when a discard finds Chromium recorded a form body; read only then, not on every load.
-    owner.currentPost = false
-    owner.currentPostChecked = false
+    owner.currentPost = pendingMethod !== null && pendingMethod !== 'GET'
     owner.mediaGranted = false
     publish()
   }
@@ -267,6 +265,7 @@ export function installBrowserGuestDiscardProtection(
   guest.on('did-navigate', committed)
   guest.on('did-navigate-in-page', inPageNavigation)
   return () => {
+    stopRequests()
     stopIdleProtection()
     if (owners.get(guest) === owner) {
       owners.delete(guest)
@@ -288,16 +287,5 @@ export function protectBrowserGuestMedia(guest: Electron.WebContents): void {
   const owner = owners.get(guest)
   if (owner) {
     owner.mediaGranted = true
-  }
-}
-
-/** A discard read the current page's form data; a POST result is kept from further attempts. */
-export function noteBrowserGuestFormData(
-  guest: Electron.WebContents,
-  formData: BrowserPageStateFormData
-): void {
-  const owner = owners.get(guest)
-  if (owner && formData === 'form-data') {
-    owner.currentPost = true
   }
 }

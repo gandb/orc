@@ -1,4 +1,4 @@
-import { Copy, CopyX, ExternalLink, Eye, ListX, Pencil, Pin, PinOff, X } from 'lucide-react'
+import { Pencil, Pin, PinOff, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -134,12 +134,10 @@ export function EditorFileTabContextMenu({
         {t('auto.components.tab.bar.EditorFileTabContextMenu.1ba8492c5b', 'Close')}
         {closeShortcut ? <ContextMenuShortcut>{closeShortcut}</ContextMenuShortcut> : null}
       </ContextMenuItem>
-      <ContextMenuItem onSelect={onCloseOthers} disabled={tabCount <= 1}>
-        <CopyX className="size-3.5" />
+      <ContextMenuItem inset onSelect={onCloseOthers} disabled={tabCount <= 1}>
         {t('components.tab.bar.EditorFileTabContextMenu.closeOthers', 'Close Others')}
       </ContextMenuItem>
-      <ContextMenuItem onSelect={onCloseAll}>
-        <ListX className="size-3.5" />
+      <ContextMenuItem inset onSelect={onCloseAll}>
         {t('auto.components.tab.bar.EditorFileTabContextMenu.ba1369dd24', 'Close All Editor Tabs')}
         {closeAllShortcut ? <ContextMenuShortcut>{closeAllShortcut}</ContextMenuShortcut> : null}
       </ContextMenuItem>
@@ -148,6 +146,7 @@ export function EditorFileTabContextMenu({
       {canShowMarkdownPreview ? (
         <>
           <ContextMenuItem
+            inset
             onSelect={() => {
               onActivate()
               onOpenMarkdownPreview(
@@ -162,7 +161,6 @@ export function EditorFileTabContextMenu({
               )
             }}
           >
-            <Eye className="size-3.5" />
             {t(
               'auto.components.tab.bar.EditorFileTabContextMenu.bfd5797ef4',
               'Open Markdown Preview'
@@ -175,29 +173,29 @@ export function EditorFileTabContextMenu({
       {!isVirtualEditorFile(file) && (
         <>
           <ContextMenuItem
+            inset
             onSelect={() => {
               void window.api.ui.writeClipboardText(
                 formatClipboardFilePath(file.filePath, revealOwner)
               )
             }}
           >
-            <Copy className="size-3.5" />
             {t('auto.components.tab.bar.EditorFileTabContextMenu.5b85754786', 'Copy Path')}
           </ContextMenuItem>
           <ContextMenuItem
+            inset
             onSelect={() => {
               void window.api.ui.writeClipboardText(file.relativePath)
             }}
           >
-            <Copy className="size-3.5" />
             {t('auto.components.tab.bar.EditorFileTabContextMenu.52ce4f4605', 'Copy Relative Path')}
           </ContextMenuItem>
           <ContextMenuSeparator />
           <ContextMenuItem
+            inset
             disabled={revealBlocked}
             onSelect={() => void revealInFileManager(file.filePath, revealOwner)}
           >
-            <ExternalLink className="size-3.5" />
             {getRevealInFileManagerLabel(t)}
             {revealBlocked ? <LocalOnlyMenuHint /> : null}
           </ContextMenuItem>

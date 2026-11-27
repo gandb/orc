@@ -1,7 +1,5 @@
-import { useCallback, useRef, type ReactNode, type Ref } from 'react'
+import type { ReactNode, Ref } from 'react'
 import {
-  Pressable,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -42,23 +40,9 @@ export function TextField({
 }: TextFieldProps): React.JSX.Element {
   useMobileColorScheme()
   const focus = useInputFocus({ onFocus, onBlur })
-  const ownInputRef = useRef<TextInputInstance>(null)
-  const bindInputRef = useCallback(
-    (node: TextInputInstance | null) => {
-      ownInputRef.current = node
-      if (typeof inputRef === 'function') {
-        return inputRef(node)
-      }
-      if (inputRef) {
-        inputRef.current = node
-      }
-      return undefined
-    },
-    [inputRef]
-  )
   const input = (
     <TextInput
-      ref={bindInputRef}
+      ref={inputRef}
       editable={editable}
       placeholderTextColor={colors.textMuted}
       selectionColor={colors.accentBlue}
@@ -72,23 +56,12 @@ export function TextField({
     <View
       style={[styles.field, focus.focused && styles.focused, !editable && styles.disabled, style]}
     >
-      {editable ? (
-        <Pressable
-          accessible={false}
-          focusable={false}
-          tabIndex={-1}
-          onPress={() => ownInputRef.current?.focus()}
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
-      {leading != null ? <View pointerEvents="none">{leading}</View> : null}
+      {leading}
       {label ? (
-        <View style={styles.labelledText} pointerEvents="box-none">
-          <View pointerEvents="none">
-            <Text style={styles.fieldLabel} numberOfLines={1}>
-              {label}
-            </Text>
-          </View>
+        <View style={styles.labelledText}>
+          <Text style={styles.fieldLabel} numberOfLines={1}>
+            {label}
+          </Text>
           {input}
         </View>
       ) : (

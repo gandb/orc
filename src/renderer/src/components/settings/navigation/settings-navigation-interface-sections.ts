@@ -24,8 +24,7 @@ export function buildInterfaceSettingsSections(
     hostQueuesMessages,
     typedChatPermissions,
     managedBrowserCreationEnabled,
-    mobileEmulatorCreationEnabled,
-    showWorkspaceCardLayout
+    mobileEmulatorCreationEnabled
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -42,9 +41,7 @@ export function buildInterfaceSettingsSections(
       searchEntries: getAppearancePaneSearchEntries({
         showDesktopThemeImports: showDesktopOnlySettings,
         showSystemTray: showDesktopOnlySettings && isWindows,
-        showMenuBarIcon: showDesktopOnlySettings && isMac,
-        showTilingWindowMode: showDesktopOnlySettings && !isMac && !isWindows,
-        showWorkspaceCardLayout
+        showMenuBarIcon: showDesktopOnlySettings && isMac
       }),
       group: 'interface'
     },

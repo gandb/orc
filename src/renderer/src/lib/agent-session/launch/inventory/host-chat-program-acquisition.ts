@@ -1,14 +1,11 @@
 import {
   useAppViewExternalStore,
-  useAppStateViewActive
+  useAppStateViewActive,
+  useAppStateValue
 } from '@/store/retained-views/app-state-view'
 import { useEffect, useMemo } from 'react'
 import { useAppStore } from '@/store/index'
-import {
-  agentLaunchRouteStoreFor,
-  type ProspectiveWorkspace
-} from '../routing/agent-launch-route-input'
-import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import type { ProspectiveWorkspace } from '../routing/agent-launch-route-input'
 import {
   agentsOfferedForLaunch,
   resolveChatProgramContext,
@@ -69,10 +66,8 @@ export function useChatProgramFacts(workspace: ProspectiveWorkspace, active = tr
   const viewActive = useAppStateViewActive()
   useChatProgramFactsVersion()
   // Hidden worktrees' tab bars stay mounted; resolving per store write there is wasted work.
-  const key = useAppStateValueWithHostStatuses((state, statuses) =>
-    active
-      ? resolveChatProgramContext(agentLaunchRouteStoreFor(state, statuses), workspace).revision
-      : null
+  const key = useAppStateValue((state) =>
+    active ? resolveChatProgramContext(state, workspace).revision : null
   )
   useEffect(() => {
     return active && viewActive
@@ -89,12 +84,8 @@ export function useAgentsOfferedForLaunch(
   detected: ReadonlySet<TuiAgent> | null
 ): ReadonlySet<TuiAgent> | null {
   useChatProgramFacts(workspace)
-  const key = useAppStateValueWithHostStatuses((state, statuses) =>
-    detected === null
-      ? null
-      : agentsOfferedForLaunch(agentLaunchRouteStoreFor(state, statuses), workspace, [
-          ...detected
-        ]).join(',')
+  const key = useAppStateValue((state) =>
+    detected === null ? null : agentsOfferedForLaunch(state, workspace, [...detected]).join(',')
   )
   return useMemo(() => (key === null ? null : new Set(key.split(',').filter(isTuiAgent))), [key])
 }

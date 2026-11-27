@@ -155,12 +155,11 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
       throw new TerminalSessionOwnerUnverifiedError('inventory deadline')
     }
     const inventory = await pending
-    // A provider failure outranks staleness, so callers that re-read stale listings don't repeat it.
-    if (inventory.failure) {
-      throw inventory.failure.error
-    }
     if (inventory.epoch !== this.epoch) {
       throw new TerminalSessionOwnerUnverifiedError('stale inventory')
+    }
+    if (inventory.failure) {
+      throw inventory.failure.error
     }
     return selectListedDaemonProcesses(inventory, this.routes, this.routeIncarnations, opts)
   }
@@ -271,15 +270,6 @@ export class DaemonSessionOwnerResolver<T extends IPtyProvider> {
     epoch: number,
     replaceEstablishedRoutes = false
   ): OwnerInventory<T> {
-    // Every reader discards an outdated inventory, so indexing its rows would be wasted work.
-    if (epoch !== this.epoch) {
-      return {
-        candidatesBySessionId: new Map(),
-        complete: false,
-        epoch,
-        failure: entries.find((entry) => entry.failure)?.failure
-      }
-    }
     return indexDaemonOwnerInventory(
       entries,
       epoch,

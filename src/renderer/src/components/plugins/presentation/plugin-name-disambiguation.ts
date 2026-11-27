@@ -8,7 +8,6 @@ import {
   pluginNameClashKeys,
   type PluginNameCandidate
 } from '../../../../../shared/plugins/plugin-name-clashes'
-import { pluginDisplayText } from '../../../../../shared/plugins/plugin-display-text'
 
 export function pluginNameWithPublisher(
   name: string,
@@ -27,16 +26,9 @@ export function disambiguatedPluginNames(
   items: readonly PluginNameCandidate[],
   t?: Translate
 ): Map<string, string> {
-  // Orca's own plugin names read in the UI language; other plugins keep theirs.
-  const named = t
-    ? items.map((item) => ({
-        ...item,
-        name: pluginDisplayText(item.name, item.official, t)
-      }))
-    : items
-  const clashing = pluginNameClashKeys(named)
+  const clashing = pluginNameClashKeys(items)
   return new Map(
-    named.map((item) => [
+    items.map((item) => [
       item.key,
       clashing.has(item.key) && item.publisher
         ? pluginNameWithPublisher(item.name, item.publisher, t)

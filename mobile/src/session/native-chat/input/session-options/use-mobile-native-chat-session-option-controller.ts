@@ -5,7 +5,6 @@ import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent
 import type { AgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
 import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
 import { useCallback, useMemo } from 'react'
-import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import type {
   NativeChatSessionOptionSettingsMutation,
   SessionOptionDescriptor,
@@ -33,8 +32,8 @@ export function useMobileNativeChatSessionOptionController(args: {
   hostId: string
   isTabChatView: (tabId: string) => boolean
   isWorking: boolean
-  /** The terminal agent's status row: its model, live effort and session, as desktop reads them. */
-  reportedStatus?: Pick<AgentStatusEntry, 'model' | 'modelSwitchCommand' | 'providerSession'> | null
+  reportedModel: string | null
+  modelSwitchCommand?: string
   structured: {
     optionSurface?: SessionOptionsSurface
     conversationCommands?: readonly AgentSessionConversationCommand[]
@@ -61,7 +60,7 @@ export function useMobileNativeChatSessionOptionController(args: {
     hostId,
     isTabChatView,
     isWorking,
-    reportedStatus,
+    reportedModel,
     structured,
     toggleTabChatView,
     worktreeId
@@ -102,12 +101,10 @@ export function useMobileNativeChatSessionOptionController(args: {
   )
   const sessionOptions = useMobileNativeChatSessionOptions({
     discoveredModels,
-    modelSwitchCommand: reportedStatus?.modelSwitchCommand,
+    modelSwitchCommand: args.modelSwitchCommand,
     agent: activeChatStructured ? null : agent,
     scopeKey: mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId),
-    reportedModel: reportedStatus?.model ?? null,
-    reportedEffort: reportedStatus?.providerSession?.effort,
-    reportingSessionId: reportedStatus?.providerSession?.id,
+    reportedModel,
     dispatchCommand,
     onAgentPicker: handleAgentPicker,
     writeSettings

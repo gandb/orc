@@ -1,5 +1,4 @@
-import { inCredentialFileOrder, credentialFileExists } from '../credentials/credential-file-io'
-import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { writeEncryptedCredential } from '../credentials/integration-credential-file'
@@ -24,7 +23,7 @@ const siteFileCache = createIntegrationStateFileCache({
 })
 const tokenFileCache = createIntegrationTokenFileCache({ service: 'Jira', filePath: getTokenPath })
 
-export async function getCredentialError(siteId: string): Promise<string | undefined> {
+export function getCredentialError(siteId: string): string | undefined {
   return tokenFileCache.error(siteId)
 }
 
@@ -44,17 +43,17 @@ function getTokenPath(siteId: string): string {
   return join(getTokenDir(), `${Buffer.from(siteId).toString('base64url')}.enc`)
 }
 
-async function ensureOrcaDir(): Promise<void> {
+function ensureOrcaDir(): void {
   const dir = getOrcaDir()
-  if (!(await credentialFileExists(dir))) {
-    await mkdir(dir, { recursive: true })
+  if (!existsSync(dir)) {
+    mkdirSync(dir, { recursive: true })
   }
 }
 
-async function ensureTokenDir(): Promise<void> {
+function ensureTokenDir(): void {
   const dir = getTokenDir()
-  if (!(await credentialFileExists(dir))) {
-    await mkdir(dir, { recursive: true })
+  if (!existsSync(dir)) {
+    mkdirSync(dir, { recursive: true })
   }
 }
 
@@ -67,7 +66,7 @@ function emptySiteFile(): JiraSiteFile {
   }
 }
 
-export async function hasStoredToken(siteId: string): Promise<boolean> {
+export function hasStoredToken(siteId: string): boolean {
   return tokenFileCache.has(siteId)
 }
 
@@ -109,13 +108,13 @@ function normalizeSite(input: unknown): JiraSite | null {
   }
 }
 
-async function readSiteFileFromDisk(): Promise<JiraSiteFile> {
+function readSiteFileFromDisk(): JiraSiteFile {
   const path = getSiteFilePath()
-  if (!(await credentialFileExists(path))) {
+  if (!existsSync(path)) {
     return emptySiteFile()
   }
   try {
-    const parsed: Partial<JiraSiteFile> = JSON.parse(await readFile(path, { encoding: 'utf-8' }))
+    const parsed = JSON.parse(readFileSync(path, { encoding: 'utf-8' })) as Partial<JiraSiteFile>
     const sites = Array.isArray(parsed.sites)
       ? parsed.sites
           .map((site) => normalizeSite(site))
@@ -138,14 +137,13 @@ async function readSiteFileFromDisk(): Promise<JiraSiteFile> {
   }
 }
 
-export async function getSiteFile(): Promise<JiraSiteFile> {
-  const file = await inCredentialFileOrder(getSiteFilePath(), () => siteFileCache.get())
+export function getSiteFile(): JiraSiteFile {
+  const file = siteFileCache.get()
   return selectableSiteFile(file)
 }
 
-async function selectableSiteFile(file: JiraSiteFile): Promise<JiraSiteFile> {
-  const presence = await Promise.all(file.sites.map((site) => hasStoredToken(site.id)))
-  const sites = file.sites.filter((_, index) => presence[index])
+function selectableSiteFile(file: JiraSiteFile): JiraSiteFile {
+  const sites = file.sites.filter((site) => hasStoredToken(site.id))
   const activeSiteId =
     file.activeSiteId && sites.some((site) => site.id === file.activeSiteId)
       ? file.activeSiteId
@@ -165,48 +163,36 @@ async function selectableSiteFile(file: JiraSiteFile): Promise<JiraSiteFile> {
   }
 }
 
-export async function writeSiteFile(file: JiraSiteFile): Promise<void> {
-  return inCredentialFileOrder(getSiteFilePath(), async () => {
-    await ensureOrcaDir()
-    const next = await selectableSiteFile(file)
-    await writeFile(getSiteFilePath(), JSON.stringify(next, null, 2), {
-      encoding: 'utf-8',
-      mode: 0o600
-    })
-    siteFileCache.invalidate()
+export function writeSiteFile(file: JiraSiteFile): void {
+  ensureOrcaDir()
+  const next = selectableSiteFile(file)
+  writeFileSync(getSiteFilePath(), JSON.stringify(next, null, 2), {
+    encoding: 'utf-8',
+    mode: 0o600
   })
+  siteFileCache.invalidate()
 }
 
-export async function readToken(siteId: string): Promise<string | null> {
+export function readToken(siteId: string): string | null {
   return tokenFileCache.read(siteId)
 }
 
 /** How a site's stored token sits on disk, or null when none is stored. */
-export async function getSiteTokenProtection(
-  siteId: string
-): Promise<SecretAtRestProtection | null> {
+export function getSiteTokenProtection(siteId: string): SecretAtRestProtection | null {
   return readCredentialFileProtection(getTokenPath(siteId))
 }
 
-export async function saveToken(siteId: string, apiToken: string): Promise<void> {
-  return inCredentialFileOrder(`${getTokenPath(siteId)}.mutation`, async () => {
-    await ensureOrcaDir()
-    await ensureTokenDir()
-    await writeEncryptedCredential('Jira', getTokenPath(siteId), apiToken)
-    // The next action reads the actual file, including any overlapping writer's replacement.
-    tokenFileCache.forget(siteId)
-  })
+export function saveToken(siteId: string, apiToken: string): void {
+  ensureOrcaDir()
+  ensureTokenDir()
+  writeEncryptedCredential('Jira', getTokenPath(siteId), apiToken)
+  // The next action reads the actual file, including any overlapping writer's replacement.
+  tokenFileCache.forget(siteId)
 }
 
-export async function deleteToken(siteId: string): Promise<void> {
-  return inCredentialFileOrder(`${getTokenPath(siteId)}.mutation`, async () => {
-    tokenFileCache.forget(siteId)
-    try {
-      await unlink(getTokenPath(siteId))
-    } catch {}
-  })
-}
-
-export function inSiteRegistryOrder<T>(run: () => Promise<T>): Promise<T> {
-  return inCredentialFileOrder(`${getSiteFilePath()}.registry`, run)
+export function deleteToken(siteId: string): void {
+  tokenFileCache.forget(siteId)
+  try {
+    unlinkSync(getTokenPath(siteId))
+  } catch {}
 }

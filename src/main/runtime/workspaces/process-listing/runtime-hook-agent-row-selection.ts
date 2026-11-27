@@ -1,4 +1,3 @@
-import { paneAgentIdentity } from '../../../agent-hooks/server/pane-agent-identity'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../../shared/agent-status/contracts/agent-status-freshness'
 import {
   pickHostTurnEnd,
@@ -33,15 +32,8 @@ export type RuntimeAgentRowSnapshot = {
 }
 
 function isLiveObservation(row: AgentStatusIpcPayload): boolean {
-  if (row.structuredHost) {
-    return row.restoredUnconfirmed !== true
-  }
   // Restored rows cannot prove current liveness; resume-identity rows carry no status.
-  if (row.restoredUnconfirmed === true || row.providerSessionOnly === true) {
-    return false
-  }
-  const identity = paneAgentIdentity({ paneKey: row.paneKey, row })
-  return identity !== null && !identity.ended
+  return row.restoredUnconfirmed !== true && row.providerSessionOnly !== true
 }
 
 type HookRowJoin = {

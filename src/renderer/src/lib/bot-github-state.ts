@@ -2,8 +2,7 @@
 // by every GitHub surface for that host (createConnectorHostState).
 import {
   BOT_GITHUB_OFF,
-  type ConnectorGitHubState,
-  gitHubLinkedAccounts
+  type ConnectorGitHubState
 } from '../../../shared/connector-bot-github-contract'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -45,9 +44,9 @@ function linkShape(current: BotGitHubView): string | null {
   if (current.status !== 'ready') {
     return null
   }
-  const { installations } = current.github
+  const { account, installations } = current.github
   return JSON.stringify([
-    gitHubLinkedAccounts(current.github).map((account) => account.userId),
+    account?.userId ?? null,
     // Repositories too: adding some to an existing install keeps its id.
     installations.map((installation) => [
       installation.installationId,

@@ -55,11 +55,7 @@ export async function openStructuredAgentSessionProviderChild(
     if (outcome === 'ready') {
       return
     }
-    // A kept agent that ended before this acquisition fails no start: its send goes to a fresh one.
-    const endedBefore =
-      child.generation !== null &&
-      context.deps.adapter.endedBeforeAcquire?.(sessionId, child.generation) === true
-    if (!(outcome instanceof Error) || endedBefore) {
+    if (!(outcome instanceof Error)) {
       startupAttempts.released(sessionId, child)
       return
     }

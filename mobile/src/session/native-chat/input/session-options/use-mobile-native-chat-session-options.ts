@@ -28,11 +28,10 @@ import {
   readNativeChatSessionOptionCache,
   writeNativeChatSessionOptionCache
 } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-cache'
-import { createNativeChatSessionOptionRecord } from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-state'
 import {
-  takeNativeChatStatusReport,
-  type NativeChatStatusReportMemory
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-status-session-options'
+  createNativeChatSessionOptionRecord,
+  matchNativeChatCatalogModelId
+} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-state'
 import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
 import { nativeChatCommandOpensTerminal } from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
 import { sayMobileNativeChatSessionOption } from './native-chat-session-option-copy'
@@ -67,8 +66,6 @@ type HookArgs = {
   agent: string | null
   scopeKey: string | null
   reportedModel: string | null
-  reportedEffort?: string
-  reportingSessionId?: string
   discoveredModels?: CatalogModel[] | null
   modelSwitchCommand?: string
   dispatchCommand: (
@@ -84,8 +81,8 @@ const EMPTY_SNAPSHOT: SessionOptionDescriptor[] = []
 const subscribeEmpty = (): (() => void) => () => {}
 const getEmptySnapshot = (): SessionOptionDescriptor[] => EMPTY_SNAPSHOT
 
-// Kept across remounts: the same session repeating its model and effort is not fresh evidence, and reapplying it would revert a newer pick.
-const appliedReportByScope: NativeChatStatusReportMemory = new Map()
+// Kept across remounts: a repeated hook model is not fresh evidence, and reapplying it would revert a newer pick.
+const appliedReportByScope = new Map<string, string>()
 
 /** A tab that runs another agent starts over: a new session there carries none of the old one's picks. */
 function startScopeOverForAgent(scopeKey: string, agent: string): void {
@@ -167,8 +164,7 @@ function createMobileSurfaceEntry(args: {
 export function useMobileNativeChatSessionOptions(
   args: HookArgs
 ): MobileNativeChatSessionOptionsController {
-  const { agent, scopeKey, reportedModel, reportedEffort, reportingSessionId, discoveredModels } =
-    args
+  const { agent, scopeKey, reportedModel, discoveredModels } = args
   const catalog = agent ? getAgentSessionOptionCatalog(agent) : null
   const identity = agent && scopeKey && catalog ? `${scopeKey}\0${agent}` : null
   const canSwitchOmpModel = args.modelSwitchCommand === 'orca-model'
@@ -225,31 +221,25 @@ export function useMobileNativeChatSessionOptions(
   }, [discoveredModels, entry])
 
   useEffect(() => {
-    if (!surface || !scopeKey || !agent || !catalog || !reportedModel) {
+    if (!surface || !scopeKey || !catalog || !reportedModel) {
       return
     }
-    // A restarted session reports afresh, even the same model and effort.
-    const report = takeNativeChatStatusReport(
-      appliedReportByScope,
-      scopeKey,
-      agent,
-      catalog,
-      discoveredModels ?? catalog.models,
-      { model: reportedModel, providerSession: { id: reportingSessionId, effort: reportedEffort } }
-    )
-    if (report) {
-      surface.reportSessionOptions(report.values, report.forNewModel)
+    // Phone-only: desktop reads Claude's model from its terminal screen, which the phone cannot see, so Claude keeps the hook model too.
+    // OMP reports exact selectors, including models absent from cached discovery.
+    const matched =
+      agent === 'omp'
+        ? reportedModel.trim()
+        : matchNativeChatCatalogModelId(
+            { ...catalog, models: discoveredModels ?? catalog.models },
+            reportedModel,
+            { allowUnlisted: agent === 'codex' }
+          )
+    if (!matched || appliedReportByScope.get(scopeKey) === matched) {
+      return
     }
-  }, [
-    agent,
-    catalog,
-    discoveredModels,
-    reportedEffort,
-    reportedModel,
-    reportingSessionId,
-    scopeKey,
-    surface
-  ])
+    setBoundedScopeCacheEntry(appliedReportByScope, scopeKey, matched)
+    surface.reportSessionOptions({ model: matched })
+  }, [agent, catalog, discoveredModels, reportedModel, scopeKey, surface])
 
   const snapshot = useSyncExternalStore(
     surface?.subscribe ?? subscribeEmpty,

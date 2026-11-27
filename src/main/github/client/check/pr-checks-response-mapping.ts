@@ -8,21 +8,33 @@ import {
   mapCommitStatusRESTStatus,
   mapCommitStatusRESTConclusion
 } from '../../api/github-read-response'
-import {
-  isPendingApprovalSuiteWithoutRuns,
-  type PRCheckContext,
-  type PRCheckPages,
-  type PRCheckSuite
-} from './pr-check-rollup'
-import type { RestCheckRun, RestCommitStatus } from './rest-pr-check-pages'
+import type {
+  GraphQLPRChecksResponse,
+  GraphQLCheckRunContext,
+  GraphQLStatusContext,
+  GraphQLStatusCheckContext,
+  GraphQLCheckSuite,
+  RestCheckRun,
+  RestCommitStatus
+} from './pr-checks-graphql-query'
 import { nullableString, nullableNumber, parseActionsRunId } from './check-detail-field-mapping'
 import {
   checkRunTimes,
   commitStatusTimes
 } from '../../../../shared/source-control/checks/pr-check-time'
-function mapGraphQLCheckRunContext(
-  context: Extract<PRCheckContext, { __typename: 'CheckRun' }>
-): PRCheckDetail | null {
+export function isGraphQLCheckRunContext(
+  context: GraphQLStatusCheckContext
+): context is GraphQLCheckRunContext {
+  return context.__typename === 'CheckRun'
+}
+
+export function isGraphQLStatusContext(
+  context: GraphQLStatusCheckContext
+): context is GraphQLStatusContext {
+  return context.__typename === 'StatusContext'
+}
+
+export function mapGraphQLCheckRunContext(context: GraphQLCheckRunContext): PRCheckDetail | null {
   const name = nullableString(context.name)
   if (!name) {
     return null
@@ -42,9 +54,7 @@ function mapGraphQLCheckRunContext(
   }
 }
 
-function mapGraphQLStatusContext(
-  context: Extract<PRCheckContext, { __typename: 'StatusContext' }>
-): PRCheckDetail | null {
+export function mapGraphQLStatusContext(context: GraphQLStatusContext): PRCheckDetail | null {
   const name = nullableString(context.context)
   if (!name) {
     return null
@@ -64,7 +74,7 @@ function mapGraphQLStatusContext(
 
 export function mapRestCheckRun(checkRun: RestCheckRun): PRCheckDetail {
   return {
-    name: checkRun.name ?? '',
+    name: checkRun.name,
     status: mapCheckRunRESTStatus(checkRun.status),
     conclusion: mapCheckRunRESTConclusion(checkRun.status, checkRun.conclusion),
     url: checkRun.details_url || checkRun.html_url || null,
@@ -92,10 +102,10 @@ export function mapRestCommitStatus(status: RestCommitStatus): PRCheckDetail | n
   }
 }
 
-function mapGraphQLPendingApprovalCheckSuite(
+export function mapGraphQLPendingApprovalCheckSuite(
   ownerRepo: GitHubApiRepository,
-  suite: PRCheckSuite,
-  headSha: string,
+  suite: GraphQLCheckSuite,
+  headSha: string | null | undefined,
   index: number
 ): PRCheckDetail {
   return {
@@ -105,39 +115,67 @@ function mapGraphQLPendingApprovalCheckSuite(
     // Approval blockers may have a suite URL without any check run.
     url:
       nullableString(suite.url) ??
-      getPendingApprovalCheckSuiteUrl(ownerRepo, headSha, suite.databaseId)
+      (headSha ? getPendingApprovalCheckSuiteUrl(ownerRepo, headSha, suite.databaseId) : null)
   }
 }
 
-export function mapGraphQLPRCheckPages(
+export function isPendingApprovalSuiteWithoutRuns(conclusion: unknown, hasRuns: boolean): boolean {
+  return (
+    typeof conclusion === 'string' && conclusion.toLowerCase() === 'action_required' && !hasRuns
+  )
+}
+
+export function mapGraphQLPRChecksResponse(
   ownerRepo: GitHubApiRepository,
-  { contexts, suites, headSha }: PRCheckPages
-): PRCheckDetail[] {
-  const checkRunContexts = contexts.filter((context) => context.__typename === 'CheckRun')
+  response: GraphQLPRChecksResponse
+): PRCheckDetail[] | null {
+  const pullRequest = response.data?.repository?.pullRequest
+  if (!pullRequest) {
+    return null
+  }
+  const commit = pullRequest.commits?.nodes?.[0]?.commit
+  if (!commit) {
+    return []
+  }
+
+  const contexts = commit.statusCheckRollup?.contexts?.nodes ?? []
+  const checkRunContexts = contexts.filter(isGraphQLCheckRunContext)
   const checkRuns = checkRunContexts
     .map(mapGraphQLCheckRunContext)
     .filter((check): check is PRCheckDetail => check !== null)
   const checkRunNames = new Set(checkRuns.map((check) => check.name))
   const checkSuiteIdsWithRuns = new Set(
-    checkRunContexts.map((context) => context.checkSuite.databaseId)
+    checkRunContexts
+      .map((context) => nullableNumber(context.checkSuite?.databaseId))
+      .filter((id): id is number => id !== null)
   )
   // Include legacy statuses, but preserve richer check-run metadata on name collisions.
   const legacyStatuses = contexts
-    .filter((context) => context.__typename === 'StatusContext')
+    .filter(isGraphQLStatusContext)
     .map(mapGraphQLStatusContext)
     .filter((check): check is PRCheckDetail => check !== null && !checkRunNames.has(check.name))
-  const pendingApprovalChecks = suites
-    .filter((suite) =>
-      isPendingApprovalSuiteWithoutRuns(
+  const pendingApprovalChecks = (commit.checkSuites?.nodes ?? [])
+    .filter((suite) => {
+      const suiteId = nullableNumber(suite.databaseId)
+      return isPendingApprovalSuiteWithoutRuns(
         suite.conclusion,
-        checkSuiteIdsWithRuns.has(suite.databaseId)
+        suiteId !== null && checkSuiteIdsWithRuns.has(suiteId)
       )
+    })
+    .map((suite, index) =>
+      mapGraphQLPendingApprovalCheckSuite(ownerRepo, suite, pullRequest.headRefOid, index)
     )
-    .map((suite, index) => mapGraphQLPendingApprovalCheckSuite(ownerRepo, suite, headSha, index))
 
-  const observedHeadSha = normalizePRCheckHeadSha(headSha)
+  const observedHeadSha = normalizePRCheckHeadSha(commit.oid)
+  const provedHead =
+    observedHeadSha &&
+    observedHeadSha === normalizePRCheckHeadSha(pullRequest.headRefOid) &&
+    (response.errors === undefined ||
+      (Array.isArray(response.errors) && response.errors.length === 0))
+      ? observedHeadSha
+      : undefined
   return [...checkRuns, ...legacyStatuses, ...pendingApprovalChecks].map((check) =>
-    observedHeadSha ? { ...check, observedHeadSha } : check
+    provedHead ? { ...check, observedHeadSha: provedHead } : check
   )
 }
 

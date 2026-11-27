@@ -241,7 +241,7 @@ export function AddProjectHostSubmenu({
                     <span className="text-[11px] text-muted-foreground">
                       {t(
                         'auto.components.sidebar.AddRepoHostSelector.addSshHostDetail',
-                        'Connect to a machine over SSH.'
+                        'Use an existing machine over SSH.'
                       )}
                     </span>
                   </span>
@@ -257,7 +257,7 @@ export function AddProjectHostSubmenu({
                     <span className="text-[11px] text-muted-foreground">
                       {t(
                         'auto.components.sidebar.AddRepoHostSelector.addRemoteServerDetail',
-                        'Orca on another computer, no SSH needed.'
+                        'Pair with Orca running on another computer.'
                       )}
                     </span>
                   </span>

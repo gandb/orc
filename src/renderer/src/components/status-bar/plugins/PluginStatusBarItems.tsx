@@ -23,7 +23,13 @@ function runItemCommand(item: ActivePluginStatusBarItem): void {
   })
 }
 
-function PluginStatusBarItem({ item }: { item: ActivePluginStatusBarItem }): React.JSX.Element {
+function PluginStatusBarItem({
+  item,
+  iconOnly
+}: {
+  item: ActivePluginStatusBarItem
+  iconOnly: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
   // Why: palette and shortcuts skip workspace commands with no workspace; pressing must too.
@@ -31,10 +37,11 @@ function PluginStatusBarItem({ item }: { item: ActivePluginStatusBarItem }): Rea
     ? pluginCommandUnavailableReason(item.command, activeWorktreeId, t)
     : null
   const tooltip = unavailable ? `${item.tooltip} · ${unavailable}` : item.tooltip
+  const showText = item.text !== undefined && (!iconOnly || !item.icon)
   const content = (
     <>
       {item.icon ? <PluginDeclarativeIconGlyph name={item.icon} className="size-3" /> : null}
-      {item.text !== undefined ? <span className="text-[11px]">{item.text}</span> : null}
+      {showText ? <span className="text-[11px]">{item.text}</span> : null}
     </>
   )
   return (
@@ -70,12 +77,12 @@ function PluginStatusBarItem({ item }: { item: ActivePluginStatusBarItem }): Rea
 }
 
 /** Items enabled plugins declare in `contributes.statusBarItems`. */
-export function PluginStatusBarItems(): React.JSX.Element {
+export function PluginStatusBarItems({ iconOnly }: { iconOnly: boolean }): React.JSX.Element {
   const items = usePluginStatusBarItems()
   return (
     <>
       {items.map((item) => (
-        <PluginStatusBarItem key={item.key} item={item} />
+        <PluginStatusBarItem key={item.key} item={item} iconOnly={iconOnly} />
       ))}
     </>
   )

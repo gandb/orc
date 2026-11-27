@@ -1,5 +1,3 @@
-import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
-import { discardKagiPrivateInitialNavigation } from '@/lib/kagi-private-initial-navigation'
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
 import type { AppState } from '../../../types'
 import {
@@ -18,18 +16,12 @@ import {
   normalizeUrl
 } from './browser-page-records'
 import { normalizeBrowserHistoryUrl } from '../../../../../../shared/workspace-session/workspace-session-browser-history'
-import {
-  linkRecordWrite,
-  replaceTabBuckets
-} from '../../../record-transitions/keyed-record-transitions'
+import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
 import {
   browserCertificateFailureEqual,
   browserPageEqual
 } from '@/runtime/web-session-tabs-sync/snapshots/state-equality-tabs'
 
-// Navigation and page-state writes replace one workspace's browser bucket. Naming it in the record's
-// change journal lets journal readers (the bot sidebar attention reader) skip a scan of every
-// browser workspace; the spread keeps surviving keys in order, as linkRecordWrite requires.
 export function createBrowserPageStateActions(
   set: BrowserSliceSet,
   get: BrowserSliceGet
@@ -46,7 +38,6 @@ export function createBrowserPageStateActions(
       get().updateBrowserPageState(pageId, updates, loadingOwner),
 
     updateBrowserPageState: (pageId, updates, loadingOwner) => {
-      updates = redactBrowserMetadata(updates)
       set((s) => {
         const page = findPage(s.browserPagesByWorkspace, pageId)
         if (!page) {
@@ -102,9 +93,6 @@ export function createBrowserPageStateActions(
                 (tab) => (tab.id === workspace.id ? mirroredWorkspace : tab)
               )
             }
-            linkRecordWrite(nextState.browserTabsByWorktree, s.browserTabsByWorktree, [
-              workspace.worktreeId
-            ])
           }
           if (unifiedLabelNeedsRepair) {
             nextState.unifiedTabsByWorktree = replaceTabBuckets(s.unifiedTabsByWorktree, [
@@ -144,9 +132,6 @@ export function createBrowserPageStateActions(
               (tab) => (tab.id === workspace.id ? nextWorkspace : tab)
             )
           }
-          linkRecordWrite(nextState.browserTabsByWorktree, s.browserTabsByWorktree, [
-            workspace.worktreeId
-          ])
         }
         if (
           workspace.activePageId === pageId &&
@@ -200,7 +185,6 @@ export function createBrowserPageStateActions(
     setBrowserTabUrl: (pageId, url) => get().setBrowserPageUrl(pageId, url),
 
     setBrowserPageUrl: (pageId, url, options) => {
-      discardKagiPrivateInitialNavigation(pageId)
       const nextUrl = normalizeUrl(url)
       if (nextUrl !== 'about:blank' && nextUrl !== ORCA_BROWSER_BLANK_URL) {
         const currentPage = findPage(get().browserPagesByWorkspace, pageId)
@@ -233,7 +217,7 @@ export function createBrowserPageStateActions(
             : entry
         )
         const nextWorkspace = mirrorWorkspaceFromActivePage(workspace, nextPages)
-        const nextState = {
+        return {
           browserPagesByWorkspace: {
             ...s.browserPagesByWorkspace,
             [workspace.id]: nextPages
@@ -245,10 +229,6 @@ export function createBrowserPageStateActions(
             )
           }
         }
-        linkRecordWrite(nextState.browserTabsByWorktree, s.browserTabsByWorktree, [
-          workspace.worktreeId
-        ])
-        return nextState
       })
       if (!options?.preserveLoadError) {
         get().setBrowserPageCertificateFailure(pageId, null)

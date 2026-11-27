@@ -152,10 +152,7 @@ export function useActivityTerminalPortalStatus(
       return disposeFrame
     }
 
-    if (readinessLatchRef.current == null) {
-      readinessLatchRef.current = createActivityPortalReadinessLatch()
-    }
-    const readinessLatch = readinessLatchRef.current
+    const readinessLatch = (readinessLatchRef.current ??= createActivityPortalReadinessLatch())
 
     const updateReadiness = (status: ActivityTerminalPortalReadiness['status']): void => {
       const nextStatus = readinessLatch.next(status)

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BotShareCandidateSummary } from '../../../../../shared/bots/bot-package'
 import { type BotRef, useStableBotRef } from '@/lib/bot-hosts'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { prepareBotShare, settleBotShare, type BotShareSelection } from './bot-share-rpc'
 
 export type BotShareCandidateState = {
@@ -16,12 +15,10 @@ export type BotShareCandidateState = {
   building: boolean
   error: string | null
   /** Builds the candidate again with these picks; the shown one stays until the new one is ready.
-   *  A pick lists the skills this dialog last listed; `fresh` (a publish retry) reads them again,
-   *  with its note. Resolves to the new candidate, or null when the build failed or a later pick
-   *  replaced it. */
+   *  Resolves to the new candidate, or null when the build failed or a later pick replaced it. */
   select: (
     change: Partial<BotShareSelection>,
-    fresh?: { setupNote: string }
+    setupNote?: string
   ) => Promise<BotShareCandidateSummary | null>
   /** Builds again from the bot as it is now, after the owner fixed a source file. */
   rebuild: () => void
@@ -47,8 +44,6 @@ export function useBotShareCandidate(
   const [building, setBuilding] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const generation = useRef(0)
-  // This dialog's skill listing on the bot's host: kept for its picks, never shared with another.
-  const [skillsSession] = useState(createNonSecureContextUuid)
 
   const setNote = useCallback((next: string) => {
     noteRef.current = next
@@ -59,8 +54,7 @@ export function useBotShareCandidate(
     async (
       next: BotShareSelection,
       source: CandidateSource,
-      setupNote?: string,
-      reuseSkills = false
+      setupNote?: string
     ): Promise<BotShareCandidateSummary | null> => {
       const current = ++generation.current
       setBuilding(true)
@@ -70,12 +64,10 @@ export function useBotShareCandidate(
           bot,
           next,
           source === 'last'
-            ? { last: true, skillsSession }
+            ? { last: true }
             : {
                 setupNote: setupNote ?? noteRef.current,
-                skillsSession,
-                ...(source === 'local' ? { localOnly: true } : {}),
-                ...(reuseSkills ? { reuseSkills: true } : {})
+                ...(source === 'local' ? { localOnly: true } : {})
               }
         )
       )
@@ -97,7 +89,7 @@ export function useBotShareCandidate(
       setBuilt({ candidate: result.value.candidate, selection: picked })
       return result.value.candidate
     },
-    [bot, setNote, skillsSession]
+    [bot, setNote]
   )
 
   const [begin, setBegin] = useState(startFrom)
@@ -121,11 +113,11 @@ export function useBotShareCandidate(
   const source = startFrom === 'local' ? 'local' : 'defaults'
   const select = (
     change: Partial<BotShareSelection>,
-    fresh?: { setupNote: string }
+    setupNote?: string
   ): Promise<BotShareCandidateSummary | null> => {
     const next = { ...selection, ...change }
     setSelection(next)
-    return fresh ? build(next, source, fresh.setupNote) : build(next, source, undefined, true)
+    return build(next, source, setupNote)
   }
 
   return {

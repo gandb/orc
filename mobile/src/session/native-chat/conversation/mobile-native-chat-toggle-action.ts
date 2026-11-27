@@ -28,8 +28,11 @@ export function getMobileNativeChatToggleActions(args: {
     {
       id: 'toggleChatView',
       label: isChat
-        ? translate('session.nativeChatToggleAction.switchToTerminalView', 'Switch to terminal')
-        : translate('session.nativeChatToggleAction.switchToChatView', 'Switch to chat'),
+        ? translate(
+            'session.nativeChatToggleAction.switchToTerminalView',
+            'Switch to terminal view'
+          )
+        : translate('session.nativeChatToggleAction.switchToChatView', 'Switch to chat view'),
       icon: isChat ? SquareTerminal : MessageSquare,
       onPress: () => {
         onClose()

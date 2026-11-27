@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react'
 import { View, Text, Pressable } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { colors, spacing, radii, typography } from '../../theme/mobile-theme'
@@ -7,47 +6,34 @@ import { useMobileColorScheme } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
 
 type ContentProps = {
-  /** Above a centred title, e.g. a security confirm's shield tile. */
-  media?: ReactNode
   title: string
   message?: string
-  /** Under the message, e.g. what a security confirm grants, one row each. */
-  details?: ReactNode
   confirmLabel?: string
   /** `null` drops the Cancel button, for a notice that only needs acknowledging. */
   cancelLabel?: string | null
   destructive?: boolean
   /** Optional for a notice, whose one button only dismisses. */
   onConfirm?: () => void
-  /** The Cancel button's own answer, e.g. Decline; closing any other way calls only `onCancel`. */
-  onCancelPress?: () => void
   onCancel: () => void
 }
 
-type Props = ContentProps & {
-  visible: boolean
-  /** False when only an answer may close it, e.g. a page blocked until it gets one. */
-  dismissible?: boolean
-}
+type Props = ContentProps & { visible: boolean }
 
-export function ConfirmModal({ visible, dismissible, ...content }: Props) {
+export function ConfirmModal({ visible, ...content }: Props) {
   return (
-    <BottomDrawer visible={visible} onClose={content.onCancel} dismissible={dismissible}>
+    <BottomDrawer visible={visible} onClose={content.onCancel}>
       <ConfirmContent {...content} />
     </BottomDrawer>
   )
 }
 
 export function ConfirmContent({
-  media,
   title,
   message,
-  details,
   confirmLabel,
   cancelLabel,
   destructive = false,
   onConfirm,
-  onCancelPress,
   onCancel
 }: ContentProps) {
   const t = useMobileTranslation()
@@ -55,21 +41,14 @@ export function ConfirmContent({
   return (
     <>
       <View style={styles.content}>
-        {media ? <View style={styles.media}>{media}</View> : null}
-        <Text style={[styles.title, media ? styles.centred : null]}>{title}</Text>
-        {message ? (
-          <Text style={[styles.message, media ? styles.centred : null]}>{message}</Text>
-        ) : null}
-        {details}
+        <Text style={styles.title}>{title}</Text>
+        {message ? <Text style={styles.message}>{message}</Text> : null}
       </View>
       <View style={styles.buttons}>
         {cancelLabel === null ? null : (
           <Pressable
             style={({ pressed }) => [styles.button, styles.cancelButton, pressed && styles.pressed]}
-            onPress={() => {
-              onCancelPress?.()
-              onCancel()
-            }}
+            onPress={onCancel}
           >
             <Text style={styles.cancelText}>{cancelLabel ?? t('common.cancel', 'Cancel')}</Text>
           </Pressable>
@@ -98,8 +77,6 @@ const styles = themedStyleSheet(() => ({
   content: {
     paddingBottom: spacing.lg
   },
-  media: { alignItems: 'center', marginBottom: spacing.md },
-  centred: { textAlign: 'center' },
   title: {
     fontSize: 16,
     fontWeight: '700',
@@ -143,10 +120,9 @@ const styles = themedStyleSheet(() => ({
     fontWeight: '600',
     color: colors.bgBase
   },
-  // The desktop's destructive-foreground: dark ink on dark's light red, white on light's.
   destructiveText: {
     fontSize: typography.bodySize,
     fontWeight: '600',
-    color: colors.onStatusRed
+    color: '#fff'
   }
 }))

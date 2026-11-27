@@ -192,8 +192,7 @@ export function extractCopilotToolFields(
       update.lastAssistantMessage = direct
     } else {
       const lastFromTranscript = readLastAssistantFromTranscript(
-        hookPayload.transcript_path ?? hookPayload.transcriptPath,
-        'copilot'
+        hookPayload.transcript_path ?? hookPayload.transcriptPath
       )
       if (lastFromTranscript) {
         update.lastAssistantMessage = lastFromTranscript

@@ -2,7 +2,7 @@ import { platform, arch } from 'node:os'
 import { app } from 'electron'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { agentBrowserDependencyBinaryPath } from '../../../../shared/remote-runtime/orcad-distribution/orcad-agent-browser-name'
+import { ensureDependencyBinaryExecutable } from './agent-browser-dependency-binary'
 
 export function agentBrowserNativeName(): string {
   const ext = process.platform === 'win32' ? '.exe' : ''
@@ -24,9 +24,13 @@ export function resolveAgentBrowserBinary(): string {
   // Bundling makes __dirname unreliable for locating development dependencies.
   const nmBin = join(
     app.getAppPath(),
-    ...agentBrowserDependencyBinaryPath(process.platform, arch())
+    'node_modules',
+    'agent-browser',
+    'bin',
+    agentBrowserNativeName()
   )
   if (existsSync(nmBin)) {
+    ensureDependencyBinaryExecutable(nmBin)
     return nmBin
   }
 

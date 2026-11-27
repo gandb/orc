@@ -1,7 +1,7 @@
 // How the desktop words an automation run's row: each phrase by its own key, times as the chat's
 // wait cards write them, and the automation's schedule.
 import { useMemo } from 'react'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { formatWaitTime } from '@/components/bots/bot-wait-copy'
 import { formatUiAutomationScheduleDescriptor } from '@/components/automations/details/automation-schedule-label'
 import { botAutomationWhenParts } from '../../../../../shared/bots/bot-automation-when'
@@ -9,8 +9,7 @@ import type { BotAutomationFacts } from '../../../../../shared/bots/bot-automati
 import {
   AUTOMATION_RUN_COPY,
   type AutomationRunCopyKey,
-  type AutomationRunWording,
-  type SayAutomationRun
+  type AutomationRunWording
 } from '../../../../../shared/automations/automation-run-row-words'
 
 // Literal keys, so localization extraction keeps each.
@@ -76,7 +75,6 @@ const KEYS: Record<AutomationRunCopyKey, string> = {
   afterThirtyDays: 'components.native-chat.automationRun.afterThirtyDays',
   waitsFor: 'components.native-chat.automationRun.waitsFor',
   thenLine: 'components.native-chat.automationRun.thenLine',
-  thenAt: 'components.native-chat.automationRun.thenAt',
   thenOnce: 'components.native-chat.automationRun.thenOnce',
   thenOnceBy: 'components.native-chat.automationRun.thenOnceBy',
   cancel: 'components.native-chat.automationRun.cancel',
@@ -99,7 +97,6 @@ const KEYS: Record<AutomationRunCopyKey, string> = {
   'what.github.assigned': 'components.native-chat.automationRun.what.github.assigned',
   'what.github.ci_failed': 'components.native-chat.automationRun.what.github.ci_failed',
   'what.github.ci_passed': 'components.native-chat.automationRun.what.github.ci_passed',
-  'what.github.ci_finished': 'components.native-chat.automationRun.what.github.ci_finished',
   'what.github.pr_conflicted': 'components.native-chat.automationRun.what.github.pr_conflicted',
   'what.github.pr_closed': 'components.native-chat.automationRun.what.github.pr_closed',
   'what.github.pr_ready': 'components.native-chat.automationRun.what.github.pr_ready',
@@ -121,11 +118,6 @@ const KEYS: Record<AutomationRunCopyKey, string> = {
   'what.other': 'components.native-chat.automationRun.what.other'
 }
 
-/** Says a run row's phrase in the desktop's language. */
-export function sayAutomationRun(t: Translate): SayAutomationRun {
-  return (key, params) => t(KEYS[key], AUTOMATION_RUN_COPY[key], params)
-}
-
 /** An automation's row wording: a run's as saved when it ran, or the automation's own. */
 export function useAutomationRunWording(
   automation: Pick<BotAutomationFacts, 'dtstart' | 'rrule' | 'on'>
@@ -134,7 +126,7 @@ export function useAutomationRunWording(
   return useMemo(() => {
     const schedule = botAutomationWhenParts(automation).find((part) => part.kind === 'schedule')
     return {
-      say: sayAutomationRun(t),
+      say: (key, params) => t(KEYS[key], AUTOMATION_RUN_COPY[key], params),
       formatTime: (at) => formatWaitTime(at),
       schedule:
         schedule?.kind === 'schedule'

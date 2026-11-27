@@ -1,14 +1,15 @@
 // The desktop's Memory upkeep on the phone: Tidy-up's switch, How often, Tidy now, and the last
 // run's changes with Undo, which reverts the whole run (its one History row).
-import type { ReactNode } from 'react'
+import { Text } from 'react-native'
 import {
   botTidyUp,
   TIDY_UP_EVERY_CHOICES,
+  tidyUpChangeCount,
   type BotTidyUp,
   type BotTidyUpView,
   type TidyUpEvery
 } from '../../../src/shared/bots/bot-tidy-up'
-import { ListRow } from '../components/list/ListGroup'
+import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import {
   ChoiceRows,
@@ -20,7 +21,9 @@ import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { lookedWhen } from './bot-up-next-copy'
 import type { SheetBot } from './bot-sheet-operations'
-import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
+import { optionStyles } from './mobile-bot-option-styles'
+import { MobileBotSettingsSection } from './MobileBotSettingsSection'
+import { MobileBotTextButton } from './MobileBotTextButton'
 
 export type TidyUpPage = 'every' | 'summary'
 type Run = NonNullable<BotTidyUpView['last']>
@@ -44,10 +47,7 @@ export function MobileTidyUpSection(props: {
   const setting = botTidyUp(props.bot)
   const last = props.view?.last ?? null
   return (
-    <SettingsSection
-      first
-      footer={t('bots.tidyUp.footerShort', 'Changes memory files only. Uses your agent plan.')}
-    >
+    <MobileBotSettingsSection title={t('bots.tidyUp.title', 'Memory upkeep')}>
       <SwitchRow
         label={t('bots.tidyUp.on', 'Tidy memory overnight')}
         detail={
@@ -71,9 +71,14 @@ export function MobileTidyUpSection(props: {
             <ListRow
               key="last"
               title={t('bots.tidyUp.lastTidied', 'Last tidied')}
-              value={last ? lookedWhen(last.at) : t('bots.tidyUp.never', 'Not yet')}
+              subtitle={
+                last
+                  ? `${lookedWhen(last.at)} · ${t('bots.tidyUp.changes', '{{count}} changes', { count: tidyUpChangeCount(last) })}`
+                  : t('bots.tidyUp.never', 'Not yet')
+              }
               navigates={last !== null}
-              onPress={last ? () => props.onOpen('summary') : undefined}
+              disabled={last === null}
+              onPress={() => props.onOpen('summary')}
             />,
             <ListRow
               key="now"
@@ -82,14 +87,19 @@ export function MobileTidyUpSection(props: {
                   ? t('bots.tidyUp.tidying', 'Tidying…')
                   : t('bots.tidyUp.now', 'Tidy now')
               }
-              accent
               disabled={props.disabled || props.view?.running === true || props.bot.paused}
               onPress={props.onTidyNow}
               accessibilityRole="button"
             />
           ]
         : null}
-    </SettingsSection>
+      <Text style={[optionStyles.optionRowDetail, optionStyles.optionPageTitle]}>
+        {t(
+          'bots.tidyUp.footer',
+          'Changes memory files only. Uses your agent plan, like a short chat. Orca must be running on your computer.'
+        )}
+      </Text>
+    </MobileBotSettingsSection>
   )
 }
 
@@ -98,11 +108,14 @@ function SummaryGroup(props: { title: string; lines: string[] }) {
     return null
   }
   return (
-    <SettingsSection title={props.title}>
-      {props.lines.map((line) => (
-        <ListRow key={line} title={line} wrapTitle />
-      ))}
-    </SettingsSection>
+    <>
+      <SectionHeader title={props.title} />
+      <ListGroup>
+        {props.lines.map((line) => (
+          <ListRow key={line} title={line} wrapTitle />
+        ))}
+      </ListGroup>
+    </>
   )
 }
 
@@ -124,38 +137,45 @@ function Summary(props: { run: Run; busy: boolean; onUndo: (rowId: string) => vo
   ]
   return (
     <>
-      <SettingsNote>
+      <Text style={[optionStyles.optionRowDetail, optionStyles.optionPageTitle]}>
         {[
           lookedWhen(run.at),
           t('bots.tidyUp.readChats', 'read {{count}} chats', { count: run.chats }),
           t('bots.tidyUp.took', 'took {{value}} min', { value: minutes })
         ].join(' · ')}
-      </SettingsNote>
+      </Text>
       <SummaryGroup title={t('bots.tidyUp.learned', 'Learned from chats')} lines={run.learned} />
       <SummaryGroup title={t('bots.tidyUp.tidied', 'Tidied')} lines={tidied} />
-      <SettingsSection
-        footer={t(
-          'bots.tidyUp.undoNoteShort',
-          'Puts MEMORY.md back as it was before this tidy-up.'
-        )}
-      >
+      <ListGroup>
         <ListRow
           title={
             run.undone
               ? t('bots.tidyUp.undone', 'Undone')
               : t('bots.tidyUp.undoAll', 'Undo this tidy-up')
           }
-          accent={!run.undone}
-          disabled={!run.undone && (run.rowId === null || props.busy)}
-          onPress={run.undone ? undefined : () => run.rowId && props.onUndo(run.rowId)}
-          accessibilityRole="button"
+          disabled={run.undone || run.rowId === null || props.busy}
+          accessory={
+            run.undone ? undefined : (
+              <MobileBotTextButton
+                label={t('bots.tidyUp.undo', 'Undo')}
+                disabled={run.rowId === null || props.busy}
+                onPress={() => run.rowId && props.onUndo(run.rowId)}
+              />
+            )
+          }
         />
-      </SettingsSection>
+      </ListGroup>
+      <Text style={[optionStyles.optionRowDetail, optionStyles.optionPageTitle]}>
+        {t(
+          'bots.tidyUp.undoNote',
+          'Undo puts MEMORY.md back as it was before this tidy-up, all at once. Full history and memory editing are on your computer, in Settings → Memory.'
+        )}
+      </Text>
     </>
   )
 }
 
-/** How often, or the last run's changes, drilled into from Memory upkeep. */
+/** How often, or the last run's changes, drilled into from the section. */
 export function MobileTidyUpPage(props: {
   page: TidyUpPage
   bot: SheetBot
@@ -164,9 +184,6 @@ export function MobileTidyUpPage(props: {
   save: (change: Partial<BotTidyUp>) => void
   onUndo: (rowId: string) => void
   onBack: () => void
-  /** Offline: How often and Undo are off. */
-  disabled: boolean
-  banner: ReactNode
 }) {
   const t = useMobileTranslation()
   useMobileColorScheme()
@@ -183,24 +200,19 @@ export function MobileTidyUpPage(props: {
             ? t('bots.tidyUp.every', 'How often')
             : t('bots.tidyUp.summaryTitle', 'Last tidy-up')
         }
-        onBack={{
-          label: t('bots.tidyUp.backToTidyUp', 'Back to Memory upkeep'),
-          onPress: props.onBack
-        }}
+        onBack={{ label: t('bots.lookAround.back', 'Back to Settings'), onPress: props.onBack }}
       />
-      {props.banner}
       {props.page === 'every' ? (
         <ChoiceRows
           choices={TIDY_UP_EVERY_CHOICES.map((id) => ({ id, label: everyLabel(t, id) }))}
           selected={botTidyUp(props.bot).every}
-          disabled={props.disabled}
           onSelect={(every) => {
             props.save({ every })
             props.onBack()
           }}
         />
       ) : run ? (
-        <Summary run={run} busy={props.busy || props.disabled} onUndo={props.onUndo} />
+        <Summary run={run} busy={props.busy} onUndo={props.onUndo} />
       ) : null}
     </>
   )

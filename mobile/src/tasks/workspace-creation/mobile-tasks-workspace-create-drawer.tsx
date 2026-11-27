@@ -71,7 +71,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(model: ConnectionPresenta
         <View>
           <View style={styles.header}>
             <SheetHeader
-              title={translate('tasks.workspaceCreateDrawer.createWorkspace', 'Create workspace')}
+              title={translate('tasks.workspaceCreateDrawer.title', 'Create Workspace')}
               subtitle={workspaceCreateDraft.item.title}
               leading={{ label: translate('common.cancel', 'Cancel'), onPress: closeDrawer }}
             />
@@ -126,7 +126,8 @@ export function renderMobileTasksWorkspaceCreateDrawer(model: ConnectionPresenta
           ) : null}
 
           <SectionHeader
-            title={translate('tasks.workspaceCreateDrawer.nameSection', 'Workspace name')}
+            title={translate('tasks.workspaceCreateDrawer.workspaceName', 'Workspace Name')}
+            trailing={translate('tasks.workspaceCreateDrawer.optionalLabel', 'Optional')}
           />
           <MobileWorkspaceNameInput
             value={workspaceNameDraft}
@@ -182,10 +183,10 @@ export function renderMobileTasksWorkspaceCreateDrawer(model: ConnectionPresenta
                   ? translate('tasks.workspaceCreateDrawer.detectingAgents', 'Detecting agents...')
                   : workspaceCreateRequiresSshConnection
                     ? translate(
-                        'tasks.workspaceCreateDrawer.connectRepositoryAction',
-                        'Connect repository'
+                        'tasks.workspaceCreateDrawer.connectRepository',
+                        'Connect Repository'
                       )
-                    : translate('tasks.workspaceCreateDrawer.createWorkspace', 'Create workspace')
+                    : translate('tasks.workspaceCreateDrawer.title', 'Create Workspace')
               }
               busy={creating}
               disabled={

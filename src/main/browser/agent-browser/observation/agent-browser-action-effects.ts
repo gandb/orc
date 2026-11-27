@@ -1,4 +1,3 @@
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { WebContents } from 'electron'
 import type { BrowserActionEffects } from '../../../../shared/browser/runtime/runtime-browser-contracts'
@@ -146,10 +145,10 @@ async function settle(
     const url = current.getURL()
     const title = current.getTitle()
     if (url !== start.url) {
-      effects.url = clip(redactKagiSessionToken(url), URL_CHARS)
+      effects.url = clip(url, URL_CHARS)
     }
     if (url !== start.url || title !== start.title) {
-      effects.title = clip(redactKagiSessionToken(title))
+      effects.title = clip(title)
     }
     const replaced = current.id !== start.guestId
     const stillLoading = loading || (replaced && isLoadingMainFrame(current))
@@ -181,25 +180,21 @@ async function settle(
     // The agent did not see this reading, so the next action must not diff against it.
     host.forgetDeltaBaseline()
   }
-  effects.newTabs = firstItems(
-    matchRequestedTabs().map((tab) => ({ ...tab, url: clip(redactKagiSessionToken(tab.url)) }))
-  )
+  effects.newTabs = firstItems(matchRequestedTabs().map((tab) => ({ ...tab, url: clip(tab.url) })))
   const popups = events.flatMap((event) =>
-    event.kind === 'popup'
-      ? [{ action: event.action, origin: clip(redactKagiSessionToken(event.origin)) }]
-      : []
+    event.kind === 'popup' ? [{ action: event.action, origin: clip(event.origin) }] : []
   )
   effects.popups = firstItems(popups)
   effects.downloads = firstItems(
     events.flatMap((event) =>
       event.kind === 'download'
-        ? [{ filename: clip(event.filename), origin: clip(redactKagiSessionToken(event.origin)) }]
+        ? [{ filename: clip(event.filename), origin: clip(event.origin) }]
         : []
     )
   )
   const print = events.find((event) => event.kind === 'print')
   if (print) {
-    effects.blockedPrint = { origin: clip(redactKagiSessionToken(print.origin)) }
+    effects.blockedPrint = { origin: clip(print.origin) }
   }
   effects.consoleErrors = firstItems(watch.consoleErrors.map((error) => clip(error)))
   return effects

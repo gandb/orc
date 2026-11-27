@@ -6,13 +6,6 @@ import { toast } from 'sonner'
 import { activateAndRevealWorktree } from '../../workspace/activation/worktree-activation'
 import { activateWslMovedWorkspace } from '../../workspace/activation/wsl-moved-chat-activation'
 import { useAppStore } from '@/store/index'
-import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../../workspace/ownership/worktree-runtime-owner'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
 import { readBotGroups } from '../../bot-group-catalog-snapshot'
 import { openBotGroupRoom } from '../../bot-group-catalog'
 import { botGroupRoomOfRow } from '../../bot-group-room-history'
@@ -23,13 +16,9 @@ import type {
   StructuredSessionOpenDeps
 } from '../../../../../shared/agent-session/view/open-structured-agent-session'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { nativeChatRestartStillStarting } from '@/components/native-chat-recovery/offers/native-chat-restart-runtimes'
-import { showChatOpenUnavailable, type ChatOpenUnavailable } from './chat-open-failure-toast'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { cancelPendingBotThreadOpen } from './bot-thread-open-lifecycle'
 
 type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps & {
-  unavailable: (agent?: string, context?: ChatOpenUnavailable) => void
+  unavailable: (agent?: string) => void
   gone: (agent?: string) => void
   hostCannotOpen: (agent?: string) => void
 }
@@ -43,6 +32,11 @@ export type StructuredSessionOpenFeedback = Pick<
 
 /** The open remedies' words, so labelled opens (the orchestration panel) say the same thing. */
 export const structuredSessionOpenFeedbackText = {
+  unavailable: () =>
+    translate(
+      'auto.lib.activateAiVaultStructuredSession.unavailable',
+      'The structured agent session is not available yet. Retry in a moment.'
+    ),
   gone: () =>
     translate(
       'auto.lib.activateAiVaultStructuredSession.gone',
@@ -67,7 +61,7 @@ export const structuredSessionOpenFeedbackText = {
 }
 
 export const structuredSessionOpenFeedback: StructuredSessionOpenFeedback = {
-  unavailable: (agent, context) => showChatOpenUnavailable(context, agent),
+  unavailable: () => toast.error(structuredSessionOpenFeedbackText.unavailable()),
   gone: () => toast.error(structuredSessionOpenFeedbackText.gone()),
   hostCannotOpen: () => toast.error(structuredSessionOpenFeedbackText.hostCannotOpen())
 }
@@ -75,7 +69,7 @@ export const structuredSessionOpenFeedback: StructuredSessionOpenFeedback = {
 /** Read only structuredSession so history clicks and drag payloads follow the same reveal path. */
 export async function activateAiVaultStructuredSession(
   session: Pick<AiVaultSession, 'structuredSession'> & { agent?: string },
-  options?: { deps: StructuredSessionActivationDeps; retry: () => Promise<unknown> },
+  deps?: StructuredSessionActivationDeps,
   target?: RuntimeClientTarget
 ): Promise<boolean> {
   if (!session.structuredSession) {
@@ -84,140 +78,51 @@ export async function activateAiVaultStructuredSession(
   // A group member's session reopens the room it talks in, not the member's own chat.
   const room = botGroupRoomOfRow(readBotGroups(), session)
   if (room) {
-    if (!options?.deps.signal) {
-      cancelPendingBotThreadOpen()
-    }
     await openBotGroupRoom(room.group, room.roomId, room.label)
     return true
   }
   await openDesktopStructuredSession(
     { kind: 'history', structuredSession: session.structuredSession, agent: session.agent },
-    {
-      target,
-      deps: options?.deps,
-      retry: options?.retry ?? (() => activateAiVaultStructuredSession(session, undefined, target))
-    }
+    target,
+    deps
   )
   return true
 }
 
-type DesktopStructuredSessionOpenOptions = {
-  target?: RuntimeClientTarget
-  deps?: StructuredSessionActivationDeps
-  locate?: StructuredSessionOpenDeps['locate']
-  feedback?: StructuredSessionOpenFeedback
-  retry?: 'open' | (() => Promise<unknown>)
-}
-
 export function openDesktopStructuredSession(
   source: StructuredSessionOpenSource,
-  options: DesktopStructuredSessionOpenOptions = {}
+  host?: RuntimeClientTarget,
+  deps?: StructuredSessionActivationDeps,
+  locate?: StructuredSessionOpenDeps['locate'],
+  feedback?: StructuredSessionOpenFeedback
 ): Promise<StructuredSessionOpenResult> {
-  const { target, deps, locate, feedback, retry } = options
-  if (!deps?.signal) {
-    cancelPendingBotThreadOpen()
-  }
-  // Read when the open starts: the selection may move before it settles.
-  const pairedHostId = openingPairedHostId(source, target)
-  const retryOpen = retry === 'open' ? () => openDesktopStructuredSession(source, options) : retry
   return openDesktopStructuredSessionInteraction(source, {
-    target,
+    target: host,
     deps,
     locate,
-    present: (result, owner) =>
+    present: (result) =>
       presentDesktopStructuredSession(
         result,
         source,
-        feedback ?? deps ?? structuredSessionOpenFeedback,
-        pairedHostId,
-        { owner, retry: retryOpen }
+        feedback ?? deps ?? structuredSessionOpenFeedback
       )
   })
-}
-
-/** The chat an open is for, when the source names one before the host answers. */
-function openingSessionId(source: StructuredSessionOpenSource): string | undefined {
-  return source.kind === 'history'
-    ? source.structuredSession.sessionId
-    : source.kind === 'notification'
-      ? source.sessionId
-      : (source.party.orcaSessionId ??
-        source.fallback?.sessionId ??
-        parseOrcaSessionAddress(source.party.address) ??
-        undefined)
-}
-
-/** The host an open targets, so its same-id workspace is selected, never a twin on another host. */
-function openingPairedHostId(
-  source: StructuredSessionOpenSource,
-  host: RuntimeClientTarget | undefined
-): ExecutionHostId | null {
-  if (host) {
-    return host.kind === 'environment'
-      ? toRuntimeExecutionHostId(host.environmentId)
-      : LOCAL_EXECUTION_HOST_ID
-  }
-  const workspace =
-    source.kind === 'history'
-      ? source.structuredSession.workspaceId
-      : source.kind === 'notification'
-        ? source.worktreeId
-        : null
-  const environmentId = workspace
-    ? runtimeEnvironmentIdOrLocalUnlessTwin(useAppStore.getState(), workspace)
-    : null
-  return environmentId ? toRuntimeExecutionHostId(environmentId) : null
-}
-
-/** Whether the selection shows another host's copy; a local open only moves off a paired twin. */
-function selectsOtherHost(
-  selected: ExecutionHostId | null,
-  wanted: ExecutionHostId | null,
-  workspace: string
-): boolean {
-  if (wanted === null) {
-    return false
-  }
-  if (wanted === LOCAL_EXECUTION_HOST_ID) {
-    return parseExecutionHostId(selected)?.kind === 'runtime'
-  }
-  if (selected !== null) {
-    return selected !== wanted
-  }
-  // An unstamped selection still names the wanted host when only that host has this workspace.
-  const owner = runtimeEnvironmentIdOrLocalUnlessTwin(useAppStore.getState(), workspace)
-  return !owner || toRuntimeExecutionHostId(owner) !== wanted
 }
 
 function presentDesktopStructuredSession(
   result: StructuredSessionOpenResult,
   source: StructuredSessionOpenSource,
-  deps: StructuredSessionOpenFeedback,
-  pairedHostId: ExecutionHostId | null,
-  opening: { owner: RuntimeClientTarget; retry?: () => Promise<unknown> }
+  deps: StructuredSessionOpenFeedback
 ): void {
   if (result.kind === 'opened') {
     const workspace = result.target.worktreeId
-    const { activeWorktreeId, activeView, activeWorkspaceExecutionHostId } = useAppStore.getState()
+    const { activeWorktreeId, activeView } = useAppStore.getState()
     // Settings or another page may cover the chat's own workspace; its tab is selected but not shown.
-    // A same-id twin on another host can be selected while the chat lives on this one.
-    const otherHostSelected = selectsOtherHost(
-      activeWorkspaceExecutionHostId,
-      pairedHostId,
-      workspace
-    )
-    const onPairedHost = pairedHostId !== null && pairedHostId !== LOCAL_EXECUTION_HOST_ID
     if (
-      (activeWorktreeId !== workspace || activeView !== 'terminal' || otherHostSelected) &&
-      // A moved WSL workspace is this machine's; it never stands in for a paired host's copy.
-      (onPairedHost || !activateWslMovedWorkspace(workspace))
+      (activeWorktreeId !== workspace || activeView !== 'terminal') &&
+      !activateWslMovedWorkspace(workspace)
     ) {
-      // A local open names its host only to move off a paired twin, as every other local open does.
-      if (pairedHostId && (onPairedHost || otherHostSelected)) {
-        activateAndRevealWorktree(workspace, { executionHostId: pairedHostId })
-      } else {
-        activateAndRevealWorktree(workspace)
-      }
+      activateAndRevealWorktree(workspace)
     }
   } else if (result.kind === 'failed') {
     const agent = source.kind === 'sender' ? (source.displayName ?? '') : (source.agent ?? '')
@@ -228,15 +133,10 @@ function presentDesktopStructuredSession(
               'auto.lib.activateAiVaultStructuredSession.folderWorkspaceRemoved',
               'The folder workspace was removed.'
             )
-          : result.failure.workspaceKind === 'project'
-            ? translate(
-                'auto.lib.activateAiVaultStructuredSession.projectRemoved',
-                'The project was removed from Orca.'
-              )
-            : translate(
-                'auto.lib.activateAiVaultStructuredSession.worktreeDeleted',
-                'The worktree was deleted.'
-              )
+          : translate(
+              'auto.lib.activateAiVaultStructuredSession.worktreeDeleted',
+              'The worktree was deleted.'
+            )
       )
     } else if (result.failure.reason === 'gone') {
       if (result.failure.surface === 'terminal') {
@@ -255,19 +155,7 @@ function presentDesktopStructuredSession(
         toast.error(structuredSessionOpenFeedbackText.notLocated(agent))
       }
     } else {
-      const sessionId = openingSessionId(source)
-      const { code, detail } = result.failure
-      const { retry } = opening
-      deps.unavailable(agent, {
-        starting: !!sessionId && nativeChatRestartStillStarting(opening.owner, sessionId),
-        detail: detail ?? code,
-        retry:
-          retry &&
-          (() =>
-            void Promise.resolve()
-              .then(retry)
-              .catch(() => {}))
-      })
+      deps.unavailable(agent)
     }
   }
 }

@@ -1,5 +1,5 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect } from 'react'
 import { checksPanelAsyncResultKey } from '../refresh/checks-panel-async-result-key'
 import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
 import { checksPanelLoadErrorMessage } from './checks-panel-forge-owner'
@@ -95,7 +95,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
           return
         }
         console.warn('Failed to fetch PR comments:', err)
-        setComments(null)
+        setComments([])
         setCommentsError(checksPanelLoadErrorMessage(err, getRepoExecutionHostId(repo)))
       } finally {
         if (
@@ -151,23 +151,6 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
     [fetchPRCheckDetails, pr?.prRepo, repo, activeWorktree, gitLabProjectRefRef]
   )
 
-  // GitHub comments reset only when the read below would read something else; each such change
-  // reruns that read, so a reset never outlives it. GitLab comments belong to the checks timer.
-  const commentsReadIdentity = activeGitLabReview
-    ? 'gitlab'
-    : JSON.stringify([
-        repo ? getRepoExecutionHostId(repo) : null,
-        checksPanelAsyncResultKey(prCacheKey, branch, prNumber, pr?.prRepo, pr?.headSha)
-      ])
-  const [readCommentsIdentity, setReadCommentsIdentity] = useState(commentsReadIdentity)
-  if (readCommentsIdentity !== commentsReadIdentity) {
-    setReadCommentsIdentity(commentsReadIdentity)
-    if (!activeGitLabReview) {
-      setComments(undefined)
-      setCommentsLoading(false)
-    }
-  }
-
   // Read the ref at call time because async MR fetches can fill it after render.
   const getGitLabProjectRef = useCallback(() => gitLabProjectRefRef.current, [gitLabProjectRefRef])
 
@@ -175,12 +158,8 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
     if (activeGitLabReview) {
       return
     }
-    if (!repo || !prNumber) {
-      setComments(undefined)
-      return
-    }
-    if (!isPanelVisible) {
-      setCommentsLoading(false)
+    if (!repo || !prNumber || !isPanelVisible) {
+      setComments([])
       return
     }
     let cancelled = false
@@ -205,7 +184,7 @@ export function useChecksPanelReviewData(model: ChecksPanelReviewDataInput) {
       },
       () => {
         if (!cancelled && isCurrentAsyncResult(requestKey)) {
-          setComments(null)
+          setComments([])
           setCommentsLoading(false)
         }
       }

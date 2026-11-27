@@ -196,8 +196,7 @@ export class RuntimeProjectGroupController {
     if (pathRefusal) {
       throw new FolderWorkspaceCreateRefusedError(pathRefusal)
     }
-    const { terminalImageViewerSupported: _viewer, ...createInput } = input
-    const workspace = await createFolderWorkspaceWithPluginHooks(createInput, (request) =>
+    const workspace = await createFolderWorkspaceWithPluginHooks(input, (request) =>
       createFolder({
         ...request,
         creatorProvenance: request.creatorProvenance ?? { kind: 'host' }

@@ -1,5 +1,4 @@
-import { credentialFileExists } from '../../credentials/credential-file-io'
-import { mkdir } from 'node:fs/promises'
+import { existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -37,16 +36,16 @@ export function getWorkspaceLoginPath(workspaceId: string): string {
   return join(getWorkspaceTokenDir(), `${Buffer.from(workspaceId).toString('base64url')}.login.enc`)
 }
 
-export async function ensureOrcaDir(): Promise<void> {
+export function ensureOrcaDir(): void {
   const dir = getOrcaDir()
-  if (!(await credentialFileExists(dir))) {
-    await mkdir(dir, { recursive: true })
+  if (!existsSync(dir)) {
+    mkdirSync(dir, { recursive: true })
   }
 }
 
-export async function ensureWorkspaceTokenDir(): Promise<void> {
+export function ensureWorkspaceTokenDir(): void {
   const dir = getWorkspaceTokenDir()
-  if (!(await credentialFileExists(dir))) {
-    await mkdir(dir, { recursive: true })
+  if (!existsSync(dir)) {
+    mkdirSync(dir, { recursive: true })
   }
 }

@@ -1,18 +1,17 @@
 import { useMemo } from 'react'
-import { shallow } from 'zustand/shallow'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useShallow } from 'zustand/react/shallow'
+import { useAppStore } from '@/store/index'
 import { buildNotificationSourceOptions } from '@/attention/notification-sources'
 
 export function useNotificationSourceOptions() {
-  const state = useAppStoreWithHostStatuses(
-    (s, statuses) => ({
+  const state = useAppStore(
+    useShallow((s) => ({
       sshTargetLabels: s.sshTargetLabels,
       sshConnectionStates: s.sshConnectionStates,
       settings: s.settings,
       runtimeEnvironments: s.runtimeEnvironments,
-      runtimeStatusByEnvironmentId: statuses
-    }),
-    shallow
+      runtimeStatusByEnvironmentId: s.runtimeStatusByEnvironmentId
+    }))
   )
   return useMemo(() => buildNotificationSourceOptions(state), [state])
 }

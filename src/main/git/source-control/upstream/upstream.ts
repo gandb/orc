@@ -1,9 +1,6 @@
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
-import {
-  type DivergedUpstreamProbe,
-  parseDivergedUpstreamProbe
-} from '../../../../shared/git/remotes/git-upstream-status'
+import { upstreamOnlyCommitsArePatchEquivalent } from '../../../../shared/git/remotes/git-upstream-status'
 import {
   isNoUpstreamError,
   normalizeGitErrorMessage
@@ -35,20 +32,18 @@ function gitExecOptions(
   }
 }
 
-async function probeDivergedUpstream(
+async function getBehindCommitsArePatchEquivalent(
   worktreePath: string,
   upstreamName: string,
   options: GitExecOptions = {}
-): Promise<DivergedUpstreamProbe> {
+): Promise<boolean> {
   try {
     const { stdout } = await gitExecFileAsync(
       [
         'log',
         '--no-show-signature',
         '--no-color',
-        // Topo order lists the upstream tip first, giving its OID without another process.
-        '--format=%m %H',
-        '--topo-order',
+        '--format=%m',
         '--cherry-mark',
         '--right-only',
         `HEAD...${upstreamName}`,
@@ -56,10 +51,10 @@ async function probeDivergedUpstream(
       ],
       gitExecOptions(worktreePath, options)
     )
-    return parseDivergedUpstreamProbe(stdout)
+    return upstreamOnlyCommitsArePatchEquivalent(stdout)
   } catch {
     // Failed patch-equivalence probes retain the conservative pull-first behavior.
-    return { behindCommitsArePatchEquivalent: false }
+    return false
   }
 }
 
@@ -74,12 +69,12 @@ async function readUpstreamStatus(
       return await getPublishTargetStatus(
         (args) => gitExecFileAsync(args, gitExecOptions(worktreePath, options)),
         target,
-        (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options)
+        (upstreamName) => getBehindCommitsArePatchEquivalent(worktreePath, upstreamName, options)
       )
     }
     return await getEffectiveGitUpstreamStatus(
       (args) => gitExecFileAsync(args, gitExecOptions(worktreePath, options)),
-      (upstreamName) => probeDivergedUpstream(worktreePath, upstreamName, options)
+      (upstreamName) => getBehindCommitsArePatchEquivalent(worktreePath, upstreamName, options)
     )
   } catch (error) {
     // Suppress only proven no-upstream errors; auth, corruption and unavailable repos must surface.

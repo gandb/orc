@@ -64,8 +64,7 @@ export function createRepoAddActions(
                   target,
                   'repo.add',
                   { path, kind, ...(displayName ? { displayName } : {}) },
-                  // Adding a repo is the user's act: it may wake an idle-stopped WSL host (#46567).
-                  { timeoutMs: 15_000, wake: true }
+                  { timeoutMs: 15_000 }
                 )
               ).repo
               clearPendingRuntimeRepoRemoval(environmentId, added.id)

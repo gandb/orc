@@ -22,9 +22,7 @@ export const LOGO_TILES: {
     sentry: '#362d59',
     context7: '#007a55',
     neon: '#000000',
-    supabase: '#1c1c1c',
-    granola: '#b2c248',
-    intercom: DARK_TILE
+    supabase: '#1c1c1c'
   },
   composio: {
     composio: '#000000',
@@ -50,6 +48,3 @@ export const LOGO_TILES: {
     zoom: zoomLogo
   }
 }
-
-/** Composio logos that are one near-black mark on nothing: bare in a connector row, a dark theme draws them white. */
-export const COMPOSIO_DARK_MARKS: ReadonlySet<string> = new Set(['github', 'intercom'])

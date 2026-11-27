@@ -30,13 +30,16 @@ export type PtyProcessInspectionOptions = {
   includeUnattached?: boolean
 }
 
-/** Steady polls may skip the Windows escaped-child table read only when the foreground names an agent.
- *  A shell-only job is no proof for a Store shell, and the read that finds a shell alone ends the pane's re-checks. */
+/** Steady polls may skip the Windows escaped-child table read when the caller asked, or when the
+ *  foreground already names an agent: the completion poll then never reads child evidence. */
 export function steadyPollJudgesByJobMembership(
-  options: Pick<PtyProcessInspectionOptions, 'steadyState'> | undefined,
+  options: Pick<PtyProcessInspectionOptions, 'steadyState' | 'jobMembershipOnly'> | undefined,
   foregroundProcess: string | null
 ): boolean {
-  return options?.steadyState === true && recognizeAgentProcess(foregroundProcess) !== null
+  return (
+    options?.steadyState === true &&
+    (options.jobMembershipOnly === true || recognizeAgentProcess(foregroundProcess) !== null)
+  )
 }
 
 export async function inspectPtyProviderProcess(

@@ -111,8 +111,7 @@ export function useCreateRepo(
                 name,
                 kind: createKind
               },
-              // Creating a repo is the user's act: it may wake an idle-stopped WSL host (#46567).
-              { timeoutMs: 60_000, wake: true }
+              { timeoutMs: 60_000 }
             )
           : await window.api.repos.create({
               parentPath,

@@ -188,10 +188,7 @@ export async function loadGitHistoryFromExecutor(
     options.branchOnly &&
     rawBaseRef?.revision &&
     !(await isBaseOfItself(git, cwd, rawBaseRef, currentRef))
-      ? options.branchListOnly
-        ? // The list needs only the base to cut at; its counts cost several Git commands per read.
-          { range: { baseRef: rawBaseRef }, unpushedIds: null }
-        : await resolveBranchRange(git, cwd, headOid, rawBaseRef)
+      ? await resolveBranchRange(git, cwd, headOid, rawBaseRef)
       : undefined
 
   // Keep upstream/base as comparison metadata so old workspaces do not gain fetched commits outside their HEAD history.
@@ -248,7 +245,7 @@ export async function loadGitHistoryFromExecutor(
         '-z',
         '--topo-order',
         '--decorate=full',
-        ...(branchBase && !options.branchListOnly ? ['--shortstat'] : []),
+        ...(branchBase ? ['--shortstat'] : []),
         ...(skip > 0 ? [`--skip=${skip}`] : []),
         `-n${limit + 1}`,
         ...(refs === 'head' && !pinned ? historyRevisions : ['--stdin'])
@@ -265,7 +262,7 @@ export async function loadGitHistoryFromExecutor(
   }
   const parsed = parseGitHistoryLog(stdout)
   const items = parsed.slice(0, limit)
-  if (branchBase && !options.branchListOnly) {
+  if (branchBase) {
     for (const item of items) {
       item.pushed = branchBase.unpushedIds ? !branchBase.unpushedIds.has(item.id) : false
     }

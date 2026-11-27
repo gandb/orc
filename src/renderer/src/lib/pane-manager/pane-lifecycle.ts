@@ -89,7 +89,7 @@ export function openTerminal(
     () => pane.webglAddon != null
   )
 
-  pane.imeCandidateAnchorCleanup = installTerminalImeCandidateAnchor(terminal)
+  pane.compositionHandler = installTerminalImeCandidateAnchor(terminal)
 
   pane.focusClassSyncCleanup = attachDomRendererFocusClassSync(terminal.element)
   pane.domBlockFillCleanup = attachDomBlockFill(terminal)
@@ -196,8 +196,11 @@ export function disposePane(
     pane.arabicShapingJoinerCleanup?.()
   } catch {}
   pane.arabicShapingJoinerCleanup = null
-  pane.imeCandidateAnchorCleanup?.()
-  pane.imeCandidateAnchorCleanup = null
+  if (pane.compositionHandler) {
+    pane.terminal.element?.removeEventListener('compositionstart', pane.compositionHandler)
+    pane.terminal.element?.removeEventListener('compositionupdate', pane.compositionHandler)
+    pane.compositionHandler = null
+  }
   try {
     clearPendingSplitScrollRestore(pane)
   } catch {}

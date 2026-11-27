@@ -24,7 +24,6 @@ import {
 } from './folder-workspace-catalog'
 import { reuseEqualRecordMap } from '../../lib/catalog-reconciliation/catalog-record-reconciliation'
 import { getFolderWorkspaceUpdateCoordinator } from './folder-workspace-mutations'
-import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
 
 export function createFolderWorkspaceCatalogActions(
   set: Parameters<StateCreator<AppState>>[0],
@@ -57,23 +56,13 @@ export function createFolderWorkspaceCatalogActions(
         current.folderWorkspaces,
         current.projectGroups
       )
-      const { target, identity, sshStateGeneration } = fence
-      const catalogIdentity = { target, identity, sshStateGeneration }
-      const catalogPatch = structuralValuesEqualIgnoringUndefined(
-        current.folderWorkspaceCatalogByHost[catalog.hostId],
-        catalogIdentity
-      )
-        ? null
-        : {
-            folderWorkspaceCatalogByHost: {
-              ...current.folderWorkspaceCatalogByHost,
-              [catalog.hostId]: catalogIdentity
-            }
-          }
-      const workspacePatch = arrayElementsUnchanged(folderWorkspaces, current.folderWorkspaces)
-        ? null
-        : { folderWorkspaces, folderWorkspacePathStatuses: {} }
-      return catalogPatch || workspacePatch ? { ...catalogPatch, ...workspacePatch } : current
+      if (arrayElementsUnchanged(folderWorkspaces, current.folderWorkspaces)) {
+        return current
+      }
+      return {
+        folderWorkspaces,
+        folderWorkspacePathStatuses: {}
+      }
     })
     return applied
   }

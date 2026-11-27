@@ -92,9 +92,9 @@ function PullRequestPageItem({
     tab,
     setTab,
     details,
+    loading,
     error,
     detailsLoaded,
-    detailsPending,
     detailsCacheKey,
     appendOptimisticComment,
     canUseDetailsRepoContext,
@@ -327,8 +327,7 @@ function PullRequestPageItem({
             files={files}
             filesUnavailable={filesUnavailable}
             checks={checks}
-            // Why: includes the first commit before the read is marked pending, so tabs never paint empty copy early.
-            loading={detailsPending}
+            loading={loading}
             detailsLoaded={detailsLoaded}
             details={details}
             localState={localState}

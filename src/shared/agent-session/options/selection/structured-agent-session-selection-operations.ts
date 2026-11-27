@@ -181,11 +181,7 @@ export function createStructuredSessionSelectionController(
           settle(previous, { kind: 'superseded' })
         }
       }
-      // Not Promise.withResolvers: the phone's WebKit before iOS 17.4 lacks it.
-      let resolve: (outcome: SelectionOutcome) => void = () => {}
-      const result = new Promise<SelectionOutcome>((resolveResult) => {
-        resolve = resolveResult
-      })
+      const reply = Promise.withResolvers<SelectionOutcome>()
       const operation: SelectionOperation = {
         identity: ++sequence,
         key,
@@ -193,8 +189,8 @@ export function createStructuredSessionSelectionController(
         model: key === 'model' ? value : model,
         ...(adoptsModel === false && key !== 'model' ? { adoptsModel } : {}),
         transmitted: false,
-        result,
-        resolve
+        result: reply.promise,
+        resolve: reply.resolve
       }
       operation.previousPending = pendingTail
       if (pendingTail) {

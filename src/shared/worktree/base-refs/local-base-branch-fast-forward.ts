@@ -4,13 +4,13 @@ import { parseGitRevListAheadBehindCounts } from '../../git/refs/git-rev-list-ou
 import { isShowRefNoMatchError } from '../../git/refs/git-show-ref-no-match'
 import type { LocalBaseRefRefreshResult } from './base-ref-drift-types'
 
-type BranchUse = { reserved: boolean; ownerPath?: string; sharedCheckout?: true }
-
 /** Share one policy across local/WSL main and SSH relay. exec rejects nonzero exits with Git output attached. */
 export type LocalBaseBranchGit = {
   exec: (args: string[], cwd: string) => Promise<{ stdout: string }>
-  /** Whether a rebase or bisect reserves the branch (its worktree shows a detached HEAD), else the path of the worktree that has it checked out, as this host reports it; `sharedCheckout` when no one checkout of the branch itself can be fast-forwarded (several share it, or one has the branch it aliases). `occupancyOnly` callers only need to know it is checked out. */
-  readBranchUse: (repo: string, ref: string, occupancyOnly?: boolean) => Promise<BranchUse>
+  /** Each worktree's path and checked-out branch as a full ref, as this host reports them. */
+  listWorktrees: (repoPath: string) => Promise<readonly { path: string; branch?: string | null }[]>
+  /** Full refs a rebase or bisect in any worktree has reserved; their worktrees list a detached HEAD. */
+  listReservedBranches: (repoPath: string) => Promise<ReadonlySet<string>>
   /** Runs `update-ref args` unless the branch is in use, rechecked once admitted, just before Git starts; false when skipped. */
   updateRefUnlessInUse: (repoPath: string, fullRef: string, args: string[]) => Promise<boolean>
 }
@@ -71,13 +71,11 @@ function ownerFastForwardArgs(branch: string, targetOid: string): string[] {
   ]
 }
 
-type InspectOptions = { skipCheckedOut?: boolean; skipShared?: boolean; occupancyOnly?: boolean }
-
-/** Read-only inspection of local drift. A checked-out branch is reported only when strictly behind, so its checkout stays silent otherwise; `skipCheckedOut` (or `skipShared`, for a branch several checkouts share) stops before walking its history; `occupancyOnly` skips locating the owner. */
+/** Read-only inspection of local drift. A checked-out branch is reported only when strictly behind, so its checkout stays silent otherwise; `skipCheckedOut` stops before walking its history. */
 export async function inspectLocalBaseBranch(
   git: LocalBaseBranchGit,
   refs: LocalBaseBranchRefs,
-  { skipCheckedOut = false, skipShared = false, occupancyOnly = false }: InspectOptions = {}
+  { skipCheckedOut = false }: { skipCheckedOut?: boolean } = {}
 ): Promise<LocalBaseBranchInspection> {
   const { repoPath, fullRef, remoteTrackingRef } = refs
   let localOid: string
@@ -95,18 +93,20 @@ export async function inspectLocalBaseBranch(
       : { status: 'skipped_not_fast_forward' }
   }
 
-  let use: BranchUse
+  let owner: { path: string } | undefined
   try {
     // Git's in-use rule also counts a branch a rebase or bisect has reserved.
-    use = await git.readBranchUse(repoPath, fullRef, skipCheckedOut || occupancyOnly)
+    if ((await git.listReservedBranches(repoPath)).has(fullRef)) {
+      return { status: 'nothing_to_do' }
+    }
+    owner = (await git.listWorktrees(repoPath)).find((wt) => wt.branch === fullRef)
   } catch {
     return { status: 'skipped_error' }
   }
-  const owner = use.ownerPath
-  if (use.reserved || (owner && (skipCheckedOut || (skipShared && use.sharedCheckout)))) {
+  if (owner && skipCheckedOut) {
     return { status: 'nothing_to_do' }
   }
-  const ownerPath = owner ? { ownerWorktreePath: owner } : {}
+  const ownerPath = owner ? { ownerWorktreePath: owner.path } : {}
 
   let counts: ReturnType<typeof parseGitRevListAheadBehindCounts>
   try {
@@ -175,7 +175,7 @@ export async function fastForwardCheckedOutLocalBaseBranch(
   git: LocalBaseBranchGit,
   refs: LocalBaseBranchRefs
 ): Promise<void> {
-  const inspection = await inspectLocalBaseBranch(git, refs, { skipShared: true })
+  const inspection = await inspectLocalBaseBranch(git, refs)
   if (inspection.status !== 'behind' || !inspection.ownerWorktreePath) {
     return
   }

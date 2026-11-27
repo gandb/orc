@@ -31,7 +31,6 @@ import { getAgentPaneExecutionHost } from '../agent-status/pane-authority/agent-
 import { isExecutionHostForWorktree } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
 import { isTabOnScreen } from '@/attention/agent-auto-ack-targets'
 import { isWorkspaceNotificationMutedBySidebarFilters } from '@/attention/hidden-workspace-notification-mute'
-import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { getTerminalTabOwnerWorktreeId } from '../../terminals/ownership/terminal-tab-owner-index'
 import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
 import { hasUnreadAgentSessionTab } from '@/components/terminal-pane/notifications/unread-agent-session-membership'
@@ -43,7 +42,7 @@ export const createWorkspaceAttentionSlice: StateCreator<
   [],
   [],
   WorkspaceAttentionSlice
-> = (set, get, api) => {
+> = (set, get) => {
   const markTabUnread = (tabId: string, reason: AgentAttentionUnreadReason): void => {
     const state = get()
     if (state.unreadTerminalTabs[tabId]) {
@@ -131,13 +130,7 @@ export const createWorkspaceAttentionSlice: StateCreator<
         return
       }
       // Why here too: the bell's marker is written before its delayed banner reaches the attention policy.
-      if (
-        isWorkspaceNotificationMutedBySidebarFilters(
-          get(),
-          runtimeStatusSubscriptionsFor(api).readStatuses(),
-          worktreeId
-        )
-      ) {
+      if (isWorkspaceNotificationMutedBySidebarFilters(get(), worktreeId)) {
         return
       }
       markWorkspaceUnreadFlag(set, get, worktreeId)

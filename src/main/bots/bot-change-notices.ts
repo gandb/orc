@@ -2,7 +2,6 @@ import { structuredAgentSessionIdOfTab } from '../../shared/agent-session/view/s
 import {
   addBotChange,
   botChangeNotice,
-  pendingBotChanges,
   type BotChangeKind,
   type PendingBotChanges,
   type BotChangeScope,
@@ -41,7 +40,7 @@ export class BotChangeNotices {
     if (!this.deps.hasBots()) {
       return
     }
-    this.pending ??= pendingBotChanges()
+    this.pending ??= new Map()
     addBotChange(this.pending, scope)
     if (!this.timer) {
       // The next tick, so one call's several writes go out as one notice.
@@ -100,8 +99,8 @@ export type BotPaneFacts = {
   botOfWorkspace: (worktreeId: string) => string | null
   /** The bot whose chat, worker or run a pane is. */
   botOfPane: (paneKey: string) => string | null
-  /** The bot group room whose member the pane is, by group id; null when it is none's. */
-  groupRoomOf: (sessionId: string) => string | null
+  /** Whether the pane is a member's in a bot group room. */
+  inGroupRoom: (sessionId: string) => boolean
   /** A Dispatch's worker pane. */
   workerPane: (paneKey: string) => boolean
   /** Reads the chats of bots never read yet; false when one can't be read, so a worker pane may be an
@@ -137,9 +136,8 @@ export function botPhaseChangeScopes(
   }
   const tabId = parsePaneKey(change.paneKey)?.tabId
   const sessionId = tabId ? structuredAgentSessionIdOfTab(tabId) : null
-  const groupId = sessionId ? facts.groupRoomOf(sessionId) : null
-  if (groupId) {
-    scopes.push({ kinds: ['groups'], groupIds: [groupId] })
+  if (sessionId && facts.inGroupRoom(sessionId)) {
+    scopes.push({ kinds: ['groups'] })
   }
   return scopes
 }

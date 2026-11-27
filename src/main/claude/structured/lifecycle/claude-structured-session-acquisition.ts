@@ -2,7 +2,7 @@ import type { AgentSessionAcquisition } from '../../../native-chat/agent-session
 import { openClaudeStreamJsonConnection } from '../../claude-stream-json-connection'
 import { claudeLaunchPermissions } from '../permissions/claude-structured-inbound-control'
 import * as replay from '../turns/claude-replay-turn-resolution'
-import { claudeFrameSendFacts } from '../turns/claude-command-lifecycle'
+import { claudeStartedUnechoedSend } from '../turns/claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from '../turns/claude-session-state-turn-over'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import * as proof from '../startup/claude-structured-init-proof'
@@ -10,7 +10,7 @@ import { claudeConfigDirEnvPatch } from '../launch/claude-config-dir-pin'
 import { claudeProcessIdentity } from './claude-structured-owner-identity'
 import { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
 import { adoptClaudeStructuredSpawnOptions } from '../launch/claude-structured-spawn-options'
-import { observeClaudeFrameModels } from '../turns/claude-structured-execution-observations'
+import { observeClaudeExecutionModel } from '../turns/claude-structured-execution-observations'
 import { observeClaudeFastModeFacts } from '../launch/claude-structured-session-options'
 import {
   createClaudeSessionPublication,
@@ -29,7 +29,6 @@ import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
 import * as ui from './claude-structured-plugin-ui-recovery'
-import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
 
 export async function acquireClaudeSession({
   input,
@@ -50,7 +49,7 @@ export async function acquireClaudeSession({
   let liveSession: sessionState.ClaudeSession | null = null
   let firstRootInit: sessionState.ClaudeSession['firstRootInit']
   let observedLeafUuid: string | null = null,
-    launched: { providerSessionId: string; resumesTranscript: boolean } | null = null
+    expectedProviderSessionId: string | null = null
   // Preserve the CLI diagnostic when SDK cleanup reports a generic error.
   let childEnded: Error | null = null
   const initProof = proof.createClaudeInitProof()
@@ -85,8 +84,9 @@ export async function acquireClaudeSession({
       return
     }
     const init = proof.readClaudeInit(message)
-    if (proof.readClaudeFrameString(message, 'session_id') !== launched?.providerSessionId) {
-      if (launched && proof.claudeForeignFrameRefusesStartup(message, launched)) {
+    if (proof.readClaudeFrameString(message, 'session_id') !== expectedProviderSessionId) {
+      // Foreign init frames refuse startup; ordinary foreign frames are ignored.
+      if (init || (message.type === 'system' && message.subtype === 'init')) {
         initProof.refuse()
       }
       return
@@ -98,10 +98,12 @@ export async function acquireClaudeSession({
       firstRootInit ??= {
         permissionMode: proof.readClaudeFrameString(message, 'permissionMode')
       }
-      observeClaudeRootInit(liveSession, firstRootInit)
+      if (liveSession) {
+        liveSession.firstRootInit = firstRootInit
+      }
     }
     const permissionChanged = proof.observeClaudeReportedPermissionMode(observedOptions, message)
-    const modelReport = observeClaudeFrameModels(liveSession, message, init?.model)
+    const modelReport = observeClaudeExecutionModel(liveSession, init?.model)
     if (init) {
       initProof.resolve(init)
       if (liveSession) {
@@ -135,7 +137,7 @@ export async function acquireClaudeSession({
     const observedAt =
       startsTurn || message.type === 'result' ? { observedAt: deps.now?.() ?? Date.now() } : {}
     const requestedAt = turnOrigin?.requestedAt
-    const sendFacts = claudeFrameSendFacts(liveSession, message, startsTurn)
+    const startedSend = !startsTurn && liveSession ? claudeStartedUnechoedSend(liveSession) : null
     replay.withClaudeReplaySettlements(
       liveSession,
       settlements,
@@ -160,7 +162,7 @@ export async function acquireClaudeSession({
             ...(startsTurn ? { startsTurn: true } : {}),
             ...(requestedAt === null || requestedAt === undefined ? {} : { requestedAt }),
             ...(turnOrigin?.clientMessageId ? { clientMessageId: turnOrigin.clientMessageId } : {}),
-            ...sendFacts,
+            ...(startedSend ? { startedSend } : {}),
             ...observedAt
           })
           // Final snapshots and the turn settlement must reach the journal before its leaf can move.
@@ -183,11 +185,11 @@ export async function acquireClaudeSession({
       previous,
       attempt
     })
-    launched = launch
+    expectedProviderSessionId = launch.providerSessionId
     // Granted from this final launch before the connection can deliver a request.
     const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch)
     naming?.launch(launch)
-    attempt.launch = launch
+    attempt.account = launch.account
     observedLeafUuid = launch.resumeLeafUuid
     const connection = await withAgentSessionCreatePhase('spawn', input.recordPhase, () =>
       (deps.openConnection ?? openClaudeStreamJsonConnection)(
@@ -213,7 +215,7 @@ export async function acquireClaudeSession({
               callbacks.finishClose(sessionId, attempt)
               return
             }
-            childFailed(...startupExit.claudeStartupExit(error, attempt, input.events))
+            childFailed(...startupExit.claudeStartupExit(error, attempt.connection, input.events))
             if (exits.get(sessionId)?.connection === attempt.connection) {
               callbacks.finishClose(sessionId, attempt)
             } else {
@@ -295,7 +297,7 @@ export async function acquireClaudeSession({
     attempt.delivery.dispose()
     unbindReadingControl?.()
     throw await resolveClaudeAcquisitionError({
-      error: await startupExit.claudeStartupError(error, attempt),
+      error: await startupExit.claudeStartupError(error, attempt.connection),
       sessionId,
       sessions,
       attempt,

@@ -16,9 +16,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsScreen, SettingsSection } from './settings-screen-frame'
 import { UiLanguageSettingsSection } from './ui-language-settings-section'
 
-export function appearanceOptions(
-  t: Translate
-): { value: MobileAppearancePreference; label: string }[] {
+function appearanceOptions(t: Translate): { value: MobileAppearancePreference; label: string }[] {
   return [
     { value: 'system', label: t('settings.appearance.theme.system', 'System') },
     { value: 'light', label: t('settings.appearance.theme.light', 'Light') },
@@ -48,7 +46,7 @@ export default function AppearanceSettingsScreen() {
       <SettingsSection
         first
         radioGroup
-        title={t('settings.appearance.theme.heading', 'Theme')}
+        title={t('settings.appearance.theme.heading', 'THEME')}
         footer={t(
           'settings.appearance.theme.description',
           'System follows this device’s light or dark setting.'
@@ -68,7 +66,7 @@ export default function AppearanceSettingsScreen() {
 
       <SettingsSection
         radioGroup
-        title={t('settings.appearance.usage.heading', 'Usage percentages')}
+        title={t('settings.appearance.usage.heading', 'USAGE PERCENTAGES')}
         footer={t(
           'settings.appearance.usage.description',
           'Usage bars on Home and Accounts show how much of each limit is used or left. Saved on this phone.'

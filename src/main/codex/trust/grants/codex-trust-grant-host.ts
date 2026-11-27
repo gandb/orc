@@ -1,5 +1,4 @@
 import { runProcess } from '@orca/process-host'
-import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import {
   buildWslCodexAppServerArgs,
   buildWslCodexIdentityProbe,
@@ -38,7 +37,7 @@ export async function resolveCodexTrustGrantHost(
     binaryStamp: await buildWslCodexBinaryStamp(host.distro),
     buildRequest: (input) => ({
       invocation: {
-        command: windowsSystem32Binary('wsl.exe'),
+        command: 'wsl.exe',
         // The guest resolves codex; a host CLI path cannot identify it.
         cliPath: null,
         args: buildWslCodexAppServerArgs(host.distro, host.linuxRuntimeHome),
@@ -58,7 +57,7 @@ async function buildWslCodexBinaryStamp(
     // Resolve the guest CLI path and version without requiring UNC access.
     const probe = buildWslCodexIdentityProbe(distro)
     const result = await runProcess({
-      program: windowsSystem32Binary('wsl.exe'),
+      program: 'wsl.exe',
       args: probe.args,
       cwd: resolveWslInteropSpawnCwd(),
       timeoutMs: WSL_CODEX_AVAILABILITY_TIMEOUT_MS

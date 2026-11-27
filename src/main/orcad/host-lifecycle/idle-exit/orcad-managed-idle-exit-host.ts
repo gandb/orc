@@ -33,7 +33,7 @@ export function bindOrcadIdleShutdown(request: OrcadShutdownTrigger): void {
 }
 
 type OrcadIdleExitRuntimePorts = {
-  rpc: { readClientActivity(): RuntimeRpcClientActivity; fenceForIdleStop(): void }
+  rpc: { readClientActivity(): RuntimeRpcClientActivity }
   agentStates: () => readonly { state: string }[]
   hasStagedMigration: () => boolean
   automationsBusy: () => boolean
@@ -77,7 +77,7 @@ async function startOrcadManagedIdleExit(
     await import('../../daemon/orcad-daemon-retirement')
   const idleRecord = createIdleStopRecordOwnership(input.userDataPath)
   const hasChatProviders = (): boolean =>
-    (getStructuredAgentSessionHost()?.chatSessionCount() ?? 0) > 0
+    getStructuredAgentSessionHost()?.hasLoadedProviders() ?? false
   const ports: OrcadManagedIdleExitPorts = {
     readClientActivity: () => input.rpc.readClientActivity(),
     listTerminals: () => getLocalPtyProvider().listProcesses(),
@@ -137,7 +137,7 @@ async function startOrcadManagedIdleExit(
         if (daemon === 'serving' || (await hasNonTerminalWork())) {
           return false
         }
-        commitIdleStop(input.rpc, idleRecord)
+        idleRecord.requestShutdown(requestIdleShutdown)
         return true
       }
       if (idleStopMayReleaseWslHolder(process.env, outcome)) {
@@ -147,8 +147,7 @@ async function startOrcadManagedIdleExit(
           console.error('[orcad] could not release the WSL distro holder:', error)
         }
       }
-      // Same turn as the check above: no request can slip in between and be lost to the exit.
-      commitIdleStop(input.rpc, idleRecord)
+      idleRecord.requestShutdown(requestIdleShutdown)
       return true
     }
   })
@@ -158,20 +157,9 @@ async function startOrcadManagedIdleExit(
   })
 }
 
-/** Stop, then fence admission in the same turn (cleanup starts a microtask later), only when
- *  this idle stop owns the stop: a SIGTERM stop already under way is no idle stop. */
-function commitIdleStop(
-  rpc: OrcadIdleExitRuntimePorts['rpc'],
-  idleRecord: ReturnType<typeof createIdleStopRecordOwnership>
-): void {
-  if (idleRecord.requestShutdown(requestIdleShutdown)) {
-    rpc.fenceForIdleStop()
-  }
-}
-
 /** Discard failed, overdue and externally superseded idle stops, including cleanup before request completion. */
 export function createIdleStopRecordOwnership(userDataPath: string): {
-  requestShutdown(request: OrcadShutdownTrigger | null): boolean
+  requestShutdown(request: OrcadShutdownTrigger | null): void
   onShutdown(): void
 } {
   let idleOwnsStop = false
@@ -188,7 +176,6 @@ export function createIdleStopRecordOwnership(userDataPath: string): {
         idleOwnsStop = false
         discard()
       }
-      return idleOwnsStop
     },
     onShutdown: () => {
       if (!idleOwnsStop) {

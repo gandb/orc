@@ -86,8 +86,7 @@ export class RuntimeRepositoryRegistrationController {
     const gitInfo = kind === 'git' ? await inspectGitRepoForRegistrationAsync(path) : null
     if (gitInfo && !gitInfo.isRepo) {
       throw new Error(
-        gitInfo.ownershipError ??
-          (await describeWslUncAccessDenied(path, store.getSettings())) ??
+        (await describeWslUncAccessDenied(path, store.getSettings())) ??
           `Not a valid git repository: ${path}`
       )
     }

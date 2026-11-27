@@ -141,11 +141,8 @@ export class RuntimeMobileSpeechCatalog {
   }
 
   /** Set cloud dictation keys over RPC for headless hosts without Settings; seal with the transcribing host's secret store. */
-  async openAiKeyStatus(): Promise<OpenAiSpeechKeyStatus> {
-    return {
-      configured: await hasOpenAiSpeechApiKey(),
-      protection: await getOpenAiSpeechApiKeyProtection()
-    }
+  openAiKeyStatus(): OpenAiSpeechKeyStatus {
+    return { configured: hasOpenAiSpeechApiKey(), protection: getOpenAiSpeechApiKeyProtection() }
   }
 
   async setOpenAiKey(apiKey: string): Promise<OpenAiSpeechKeyStatus> {
@@ -153,8 +150,8 @@ export class RuntimeMobileSpeechCatalog {
     return this.openAiKeyStatus()
   }
 
-  async clearOpenAiKey(): Promise<OpenAiSpeechKeyStatus> {
-    await clearOpenAiSpeechApiKey()
+  clearOpenAiKey(): OpenAiSpeechKeyStatus {
+    clearOpenAiSpeechApiKey()
     return this.openAiKeyStatus()
   }
 

@@ -1,5 +1,5 @@
 type ParsedVersion = {
-  core: [string, string, string]
+  core: [number, number, number]
   prerelease: string[]
 }
 
@@ -13,7 +13,7 @@ function parseVersion(value: string): ParsedVersion | null {
   }
 
   return {
-    core: [match[1], match[2], match[3]],
+    core: [Number(match[1]), Number(match[2]), Number(match[3])],
     prerelease: match[4]?.split('.') ?? []
   }
 }
@@ -46,9 +46,7 @@ function compareIdentifiers(left: string, right: string): number {
   const rightNumeric = /^\d+$/.test(right)
 
   if (leftNumeric && rightNumeric) {
-    const leftDigits = left.replace(/^0+(?=\d)/, '')
-    const rightDigits = right.replace(/^0+(?=\d)/, '')
-    return leftDigits.length - rightDigits.length || compareAscii(leftDigits, rightDigits)
+    return Number(left) - Number(right)
   }
   if (leftNumeric) {
     return -1
@@ -56,11 +54,7 @@ function compareIdentifiers(left: string, right: string): number {
   if (rightNumeric) {
     return 1
   }
-  return compareAscii(left, right)
-}
-
-function compareAscii(left: string, right: string): number {
-  return left === right ? 0 : left < right ? -1 : 1
+  return left.localeCompare(right, 'en')
 }
 
 /** Returns negative if left < right, 0 if equal, positive if left > right. */
@@ -74,9 +68,8 @@ export function compareAppVersions(left: string, right: string): number {
   for (let index = 0; index < leftVersion.core.length; index += 1) {
     const leftPart = leftVersion.core[index]
     const rightPart = rightVersion.core[index]
-    const comparison = compareIdentifiers(leftPart, rightPart)
-    if (comparison !== 0) {
-      return comparison
+    if (leftPart !== rightPart) {
+      return leftPart - rightPart
     }
   }
 

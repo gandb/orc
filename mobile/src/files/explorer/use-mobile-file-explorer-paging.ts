@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { FILE_READ_DIR_MAX_PAGE_ENTRIES } from '../../../../src/shared/file-listing/file-dir-page'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import { hostReadClient } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -10,11 +11,11 @@ import {
   type DirectoryRead
 } from './mobile-file-explorer-operations'
 
-export type FolderPagingStatus = 'loading' | 'failed'
+export type FolderPagingStatus = 'loading' | 'searching' | 'failed'
 
 const NO_STATUS: ReadonlyMap<string, FolderPagingStatus> = new Map()
 
-/** "Show more" for folders the host sent in pages; each appends to the folder's cached listing. */
+/** "Show more" and "Search all" for folders the host sent in pages; each appends to the folder's cached listing. */
 export function useMobileFileExplorerPaging({
   scope,
   hostId,
@@ -30,7 +31,7 @@ export function useMobileFileExplorerPaging({
   // Held with the scope it was set in, so another worktree starts with no folder busy.
   const [scoped, setScoped] = useState({ scope, statuses: NO_STATUS })
   const statuses = scoped.scope === scope ? scoped.statuses : NO_STATUS
-  // The scope on screen, or null once unmounted: a late page stops reading a folder nobody is looking at.
+  // The scope on screen, or null once unmounted: a Search all stops reading a folder nobody is looking at.
   const liveScope = useRef<string | null>(scope)
   useEffect(() => {
     liveScope.current = scope
@@ -93,15 +94,20 @@ export function useMobileFileExplorerPaging({
     [client, hostId, queryClient, target]
   )
 
-  // Show more reads one page into the cache, again from the new listing when a refresh replaced it.
-  const showMore = useCallback(
-    async (relativePath: string) => {
+  // Show more reads one page; Search all reads until the folder ends. Each page lands in the cache,
+  // so the filter shows its matches as they arrive.
+  const readPages = useCallback(
+    async (relativePath: string, status: 'loading' | 'searching') => {
+      const limit = status === 'searching' ? FILE_READ_DIR_MAX_PAGE_ENTRIES : DIRECTORY_PAGE_SIZE
       const read = { cancelledRefresh: false }
-      setStatus(relativePath, 'loading')
+      setStatus(relativePath, status)
       try {
-        let result = await appendPage(relativePath, DIRECTORY_PAGE_SIZE, read)
-        while (liveScope.current === scope && result === 'stale') {
-          result = await appendPage(relativePath, DIRECTORY_PAGE_SIZE, read)
+        let result = await appendPage(relativePath, limit, read)
+        while (
+          liveScope.current === scope &&
+          (status === 'searching' ? result !== 'done' : result === 'stale')
+        ) {
+          result = await appendPage(relativePath, limit, read)
         }
         setStatus(relativePath, null)
       } catch {
@@ -118,5 +124,16 @@ export function useMobileFileExplorerPaging({
     },
     [appendPage, hostId, queryClient, scope, setStatus, target]
   )
-  return { folderPaging: statuses, showMore }
+  const showMore = useCallback(
+    (relativePath: string) => readPages(relativePath, 'loading'),
+    [readPages]
+  )
+  const searchAll = useCallback(
+    (relativePath: string) => readPages(relativePath, 'searching'),
+    [readPages]
+  )
+
+  const searching = useMemo(() => [...statuses.values()].includes('searching'), [statuses])
+
+  return { folderPaging: statuses, searching, showMore, searchAll }
 }

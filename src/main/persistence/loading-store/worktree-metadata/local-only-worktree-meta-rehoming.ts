@@ -9,8 +9,10 @@ import {
   getWorktreeIdFromHostIdentity
 } from '../../../../shared/worktree/host-qualified-identity'
 import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
-import { pruneUnreferencedWorktreeIdentityMeta } from './worktree-identity-metadata'
-import { resolveAliasIdentityKey } from './worktree-identity-alias'
+import {
+  pruneUnreferencedWorktreeIdentityMeta,
+  resolveAliasIdentityKey
+} from './worktree-identity-metadata'
 
 /** Rehome floating/setup metadata locally; prefer local/unstamped rows, then the newest remote copy. */
 export function rehomeLocalOnlyWorktreeMetadata(state: PersistedState): boolean {

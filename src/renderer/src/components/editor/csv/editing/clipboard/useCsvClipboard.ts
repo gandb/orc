@@ -67,8 +67,7 @@ export function useCsvClipboard({
         return
       }
       if (initialRevision !== revision.current) {
-        fail(new CsvPreviewError('paste-conflict'))
-        return
+        throw new CsvPreviewError('paste-conflict')
       }
       pasteText(text)
     } catch (reason) {

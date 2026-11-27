@@ -1,8 +1,8 @@
-import { credentialFileExists } from '../credentials/credential-file-io'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { recognizeAgentProcessFromCommandLine } from '../../shared/agent-status/process/agent-process-recognition'
-import { isAntigravityFileStorageHostAsync } from './native-file-credentials'
+import { isAntigravityFileStorageHost } from './native-credential-backend'
 import { createEncryptedAntigravityAccountStore } from './native-account-store'
 import { getAntigravityAccountService, getAntigravityAccountVaultPath } from './native-account-host'
 
@@ -27,10 +27,10 @@ export async function prepareAntigravityAccountForLaunch(args: {
     return
   }
   const path = getAntigravityAccountVaultPath()
-  if (!(await credentialFileExists(path))) {
+  if (!existsSync(path)) {
     return
   }
-  if (!(await createEncryptedAntigravityAccountStore(path).read()).selectedAccountId) {
+  if (!createEncryptedAntigravityAccountStore(path).read().selectedAccountId) {
     return
   }
   const env = args.envIsComplete ? { ...args.env } : { ...process.env, ...args.env }
@@ -41,24 +41,11 @@ export async function prepareAntigravityAccountForLaunch(args: {
   if (
     args.envToDelete?.some((key) => ['HOME', 'USERPROFILE'].includes(key)) ||
     (home && resolve(home) !== resolve(getAppEnvironment().getPath('home'))) ||
-    (await isAntigravityFileStorageHostAsync(env)) !==
-      (await isAntigravityFileStorageHostAsync(process.env))
+    isAntigravityFileStorageHost(env) !== isAntigravityFileStorageHost(process.env)
   ) {
     throw new Error(
       'This agy launch uses a different credential authority from the selected Antigravity account.'
     )
   }
   await (await getAntigravityAccountService({ runtime: 'host' })).prepareForLaunch()
-}
-
-/** Chats never had the launch gate: put the selected account back when that's safe, else start on
- *  agy's current login as before. */
-export async function restoreAntigravityAccountForChat(
-  env: Readonly<Record<string, string>>
-): Promise<void> {
-  try {
-    await prepareAntigravityAccountForLaunch({ launchAgent: 'antigravity', env: { ...env } })
-  } catch (error) {
-    console.warn("[antigravity] chat starts on agy's current login:", error)
-  }
 }

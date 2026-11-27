@@ -1,4 +1,3 @@
-import { resolveCallerPassthroughPaths } from '../../../browser/agent-browser/protocol/agent-browser-passthrough-paths'
 import { agentBrowserCookieSetArguments } from '../../../browser/agent-browser/protocol/agent-browser-cookie-set-arguments'
 import { agentBrowserSetMediaArguments } from '../../../browser/agent-browser/protocol/agent-browser-set-media-arguments'
 import { agentBrowserWaitArguments } from '../../../browser/agent-browser/protocol/agent-browser-wait-arguments'
@@ -124,12 +123,9 @@ export function externalChromiumCommandArguments(
     case 'browserCaptureStop':
       return ['network', 'har', 'stop']
     case 'browserExec': {
-      const args = splitAgentBrowserCommandLine(text('command'), { keepEmptyWords: true })
+      const args = splitAgentBrowserCommandLine(text('command'))
       assertAgentBrowserPassthroughStaysOnPage(args)
-      return resolveCallerPassthroughPaths(args, {
-        cwd: typeof params.cwd === 'string' ? params.cwd : undefined,
-        wslDistro: typeof params.wslDistro === 'string' ? params.wslDistro : undefined
-      })
+      return args
     }
     case 'browserSetViewport':
       if (

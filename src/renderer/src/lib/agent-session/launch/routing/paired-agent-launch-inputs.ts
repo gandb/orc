@@ -1,4 +1,4 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useAppStore } from '@/store/index'
 import {
   readHostAgentLaunchSettings,
   hostAgentLaunchSettingsSource
@@ -82,7 +82,10 @@ export async function pairedAgentLaunchInputs(args: {
   ) {
     return { preparedAgentCommand: true }
   }
-  const status = lastVerifiedRuntimeStatus(readRuntimeStatuses().get(args.environmentId))
+  const state = useAppStore.getState()
+  const status = lastVerifiedRuntimeStatus(
+    state.runtimeStatusByEnvironmentId.get(args.environmentId)
+  )
   const owner = {
     environmentId: args.environmentId,
     pairingRevision: getRuntimeEnvironmentRevision(args.environmentId),
@@ -92,8 +95,9 @@ export async function pairedAgentLaunchInputs(args: {
   if (
     !snapshot ||
     getRuntimeEnvironmentRevision(args.environmentId) !== owner.pairingRevision ||
-    lastVerifiedRuntimeStatus(readRuntimeStatuses().get(args.environmentId))?.runtimeId !==
-      owner.runtimeId
+    lastVerifiedRuntimeStatus(
+      useAppStore.getState().runtimeStatusByEnvironmentId.get(args.environmentId)
+    )?.runtimeId !== owner.runtimeId
   ) {
     return { preparedAgentCommand: true }
   }

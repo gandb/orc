@@ -1,9 +1,4 @@
 import { stringifyRouteHref } from '../../navigation/route-href'
-import {
-  parseMobileSessionAccessTarget,
-  parseMobileSessionItemTarget
-} from '../../session/mobile-session-item-target'
-import { nextPaneIntent, SESSION_PANE_INTENT_PARAM } from '../../session/session-pane-intent'
 
 export type NativeStackState = Readonly<{
   key?: string
@@ -148,12 +143,7 @@ export function nativeStackReturn(
     : null
 }
 
-/** The entry to return to, and the pane request it takes: the pane, and the bot item or none. */
-export type NativeSessionReturn = NativeStackReturn &
-  Readonly<{
-    routeKey: string
-    params: { paneKey: string; botItem: string | undefined; paneIntent: string }
-  }>
+export type NativeSessionReturn = NativeStackReturn & Readonly<{ routeKey: string }>
 
 const SESSION_HREF = /^\/h\/[^/?#]+\/session\/[^/?#]+(?:[?#]|$)/
 
@@ -162,14 +152,9 @@ export function nativeSessionReturn(
   state: NativeStackState,
   href: string
 ): NativeSessionReturn | null {
-  const paneKey = hrefQuery(href).get('paneKey')
-  if (!paneKey || !SESSION_HREF.test(href)) {
+  if (!SESSION_HREF.test(href)) {
     return null
   }
-  // A newer request without a valid item clears any earlier one the entry still holds.
-  const botItem = hrefQuery(href).get('botItem') ?? undefined
-  // A page's own pane href is a new request even when it names no intent.
-  const paneIntent = hrefQuery(href).get(SESSION_PANE_INTENT_PARAM) ?? nextPaneIntent()
   const wanted = sessionKey(hrefParts(href))
   const match = matchWithin(
     state,
@@ -183,14 +168,6 @@ export function nativeSessionReturn(
     target: match.target,
     source: match.source,
     count: match.count,
-    routeKey: match.routeKey,
-    params: {
-      paneKey,
-      botItem:
-        parseMobileSessionItemTarget(botItem) || parseMobileSessionAccessTarget(botItem)
-          ? botItem
-          : undefined,
-      paneIntent
-    }
+    routeKey: match.routeKey
   }
 }

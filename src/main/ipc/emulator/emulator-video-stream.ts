@@ -1,5 +1,4 @@
 import { BrowserWindow, ipcMain, type WebContents } from 'electron'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
 import { AvccFrameStream } from '../../emulator/avcc-frame-stream'
 import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
@@ -8,8 +7,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
 
 export function registerEmulatorVideoStreamHandlers(
-  resolveIosVideoStreamUrl: (deviceId: string) => string | null | undefined,
-  ipc: IpcHandleRegistrar = ipcMain
+  resolveIosVideoStreamUrl: (deviceId: string) => string | null | undefined
 ): void {
   type Subscription = {
     owner: WebContents
@@ -32,7 +30,7 @@ export function registerEmulatorVideoStreamHandlers(
     subscription.unsubscribe()
   }
 
-  ipc.handle(
+  ipcMain.handle(
     'emulator:videoStreamStart',
     (event, args: { deviceId: string; streamId?: string }) => {
       const owner = event.sender
@@ -126,7 +124,7 @@ export function registerEmulatorVideoStreamHandlers(
     }
   )
 
-  ipc.handle('emulator:videoStreamStop', (event, args: { streamId: string }) => {
+  ipcMain.handle('emulator:videoStreamStop', (event, args: { streamId: string }) => {
     stopSubscription(args.streamId, event.sender)
   })
 }

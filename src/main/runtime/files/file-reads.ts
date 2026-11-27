@@ -145,8 +145,7 @@ export class RuntimeFileReads {
     implicitRootRelativePath: string | null,
     authorizedRootRelativePaths: string[],
     offset: number,
-    length: number,
-    media = false
+    length: number
   ): Promise<DocPreviewFileChunk> {
     const { target, provider } = await this.resolveDocPreviewTarget(
       worktreeSelector,
@@ -155,7 +154,7 @@ export class RuntimeFileReads {
       implicitRootRelativePath,
       authorizedRootRelativePaths
     )
-    return provider.readDocPreviewFileChunk({ ...target, media }, offset, length)
+    return provider.readDocPreviewFileChunk(target, offset, length)
   }
 
   private async resolveDocPreviewTarget(
@@ -200,17 +199,6 @@ export class RuntimeFileReads {
     const target = await resolveFileExplorerPath(this.host, worktreeSelector, relativePath)
     requireLocalRuntimeFileRoute(target)
     const filePath = await resolveRuntimeAuthorizedPath(target.path, this.host.requireStore())
-    return readLocalFileRange(filePath, offset, length)
-  }
-
-  /** A file an agent on this host named by absolute path, read where that agent runs. */
-  async readHostFileChunk(
-    worktreeSelector: string,
-    filePath: string,
-    offset: number,
-    length: number
-  ): Promise<RuntimeFileReadChunkResult> {
-    requireLocalRuntimeFileRoute(await this.host.resolveRuntimeFileTarget(worktreeSelector))
     return readLocalFileRange(filePath, offset, length)
   }
 

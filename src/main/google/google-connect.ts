@@ -3,11 +3,8 @@
 import { googleClientView, type GoogleClientView } from '../../shared/google/google-client-config'
 import { googleClientFile, parseGoogleClientFile } from './google-client-file'
 import {
-  GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY,
   GOOGLE_CONNECT_RUNTIME_CAPABILITY,
   GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
-  GOOGLE_SETUP_NEW_APP_RUNTIME_CAPABILITY,
-  GOOGLE_CONNECTED_ANSWER_RUNTIME_CAPABILITY,
   type GoogleAccountView,
   type GoogleClientKeyState,
   type GoogleSignInPrompt,
@@ -20,27 +17,20 @@ import {
   type GoogleServiceChoice
 } from '../../shared/google/google-scopes'
 import { CallerOwnedSignInFlows } from '../runtime/caller-owned-sign-in-flows'
-import {
-  googleAccessToken,
-  GoogleAccountUnavailableError,
-  googleRefusalText
-} from './google-account-tokens'
+import { googleAccessToken, GoogleAccountUnavailableError } from './google-account-tokens'
 import {
   hasGoogleAccount,
   listGoogleAccounts,
   readGoogleAccount,
   removeGoogleAccount,
   resolveGoogleClient,
-  resolveGoogleDefaultAccount,
   saveGoogleAccount,
-  saveGoogleDefaultAccount,
   saveImportedGoogleClient,
   type GoogleAccountRecord
 } from './google-credential-store'
 import { checkGoogleServices } from './google-readiness'
 import { googleCallbackQuery, googlePromptExpectation } from './google-sign-in-return'
 import {
-  GOOGLE_SIGN_IN_TTL_MS,
   runGoogleSignIn,
   type GoogleSignInDeps,
   type GoogleSignInOptions
@@ -58,14 +48,9 @@ export function googleAccountView(record: GoogleAccountRecord): GoogleAccountVie
     email: record.email,
     status: record.status,
     ...(record.reason ? { reason: record.reason } : {}),
-    ...(record.googleError ? { googleError: googleRefusalText(record.googleError) } : {}),
     services: record.services,
     ...(record.checkedAt ? { checkedAt: record.checkedAt } : {}),
-    connectedAt: record.connectedAt,
-    app: {
-      clientId: record.client.clientId,
-      ...(record.projectId ? { projectId: record.projectId } : {})
-    }
+    connectedAt: record.connectedAt
   }
 }
 
@@ -92,10 +77,7 @@ export class GoogleConnect {
         if (!options) {
           throw new Error('The Google sign-in did not start.')
         }
-        // Kept before a reconnect saves a newer connectedAt, and after a first account is saved.
-        await resolveGoogleDefaultAccount()
         const record = await runGoogleSignIn(this.deps, options, channel)
-        await resolveGoogleDefaultAccount()
         return { account: googleAccountView(record) }
       },
       {
@@ -110,17 +92,14 @@ export class GoogleConnect {
         },
         describeFailure: (message) => ({ error: message.slice(0, 600) }),
         busyMessage:
-          'A Google sign-in is already running on this computer. Finish or cancel it first.',
-        // Google's page is often finished at this computer while the phone that started it sleeps; its
-        // link still ends the flow. The extra minute covers picking the app and the exchange after Allow.
-        ownerSilenceMs: GOOGLE_SIGN_IN_TTL_MS + 60_000
+          'A Google sign-in is already running on this computer. Finish or cancel it first.'
       }
     )
   }
 
   /** Asks Google whether the saved key still works; a clear answer is kept for this key. */
   async checkClient(): Promise<GoogleClientKeyState | null> {
-    const client = await this.deps.client()
+    const client = this.deps.client()
     if (!client) {
       return null
     }
@@ -132,17 +111,17 @@ export class GoogleConnect {
   }
 
   /** The last clear check of the saved key, if it was this key. */
-  async clientCheck(): Promise<GoogleClientKeyState | null> {
-    const client = await this.deps.client()
+  clientCheck(): GoogleClientKeyState | null {
+    const client = this.deps.client()
     return client && this.keyCheck?.key === keyOf(client) ? this.keyCheck.state : null
   }
 
-  async client(): Promise<GoogleClientView | null> {
-    const client = await this.deps.client()
+  client(): GoogleClientView | null {
+    const client = this.deps.client()
     return client ? googleClientView(client) : null
   }
 
-  async importClient(fileText: string): Promise<GoogleClientView> {
+  importClient(fileText: string): GoogleClientView {
     const parsed = parseGoogleClientFile(fileText)
     if (!parsed.ok) {
       throw new Error(parsed.message)
@@ -155,21 +134,21 @@ export class GoogleConnect {
       source: 'imported' as const,
       savedAt: this.deps.now()
     }
-    await saveImportedGoogleClient(config)
+    saveImportedGoogleClient(config)
     return googleClientView(config)
   }
 
   /** The client as a Desktop app file, for an admin to hand to teammates. */
-  async exportClient(): Promise<string> {
-    const client = await this.deps.client()
+  exportClient(): string {
+    const client = this.deps.client()
     if (!client) {
       throw new Error('There is no Google client on this computer to export.')
     }
     return googleClientFile(client)
   }
 
-  async accounts(): Promise<GoogleAccountView[]> {
-    return (await listGoogleAccounts()).map((entry) =>
+  accounts(): GoogleAccountView[] {
+    return listGoogleAccounts().map((entry) =>
       'record' in entry
         ? googleAccountView(entry.record)
         : {
@@ -182,27 +161,16 @@ export class GoogleConnect {
     )
   }
 
-  /** The account calls and triggers without `--account` use. */
-  defaultAccount(): Promise<string | null> {
-    return resolveGoogleDefaultAccount()
-  }
-
-  setDefaultAccount(email: string): Promise<string> {
-    return saveGoogleDefaultAccount(email)
-  }
-
   /** Re-reads every connected account's services; a grant Google ended shows as Reconnect. */
-  async checkAccounts(only?: (email: string) => boolean): Promise<GoogleAccountView[]> {
+  async checkAccounts(): Promise<GoogleAccountView[]> {
     const deps = { http: this.deps.http, now: this.deps.now }
-    // `only`: the accounts worth checking (a bot's own); the rest keep their last check.
-    const listed = (await listGoogleAccounts()).filter(({ email }) => !only || only(email))
     await Promise.all(
-      listed.map(async ({ email }) => {
+      listGoogleAccounts().map(async ({ email }) => {
         // An unreadable account is listed as Reconnect; googleAccessToken says it isn't connected.
         try {
           const accessToken = await googleAccessToken(email, deps)
-          const record = await readGoogleAccount(email)
-          if (!record?.refreshToken) {
+          const record = readGoogleAccount(email)
+          if (!record) {
             return
           }
           const services = await checkGoogleServices({
@@ -212,11 +180,7 @@ export class GoogleConnect {
             choices: record.choices ?? grantedGoogleChoices(record.grantedScopes),
             ...(record.projectId ? { projectId: record.projectId } : {})
           })
-          // A refresh that ended the grant during the probes wins.
-          await saveGoogleAccount(
-            { ...record, services, checkedAt: this.deps.now() },
-            record.refreshToken
-          )
+          saveGoogleAccount({ ...record, services, checkedAt: this.deps.now() })
         } catch (error) {
           if (!(error instanceof GoogleAccountUnavailableError)) {
             throw error
@@ -231,12 +195,12 @@ export class GoogleConnect {
    * `services` defaults to what the named account already has, else everything; a named account
    * keeps what it has, so adding a service asks Google for the union.
    */
-  async startSignIn(
+  startSignIn(
     owner: string,
     request: Omit<GoogleSignInOptions, 'choices'> & { services?: readonly GoogleServiceChoice[] }
-  ): Promise<GoogleSignInStatus> {
+  ): GoogleSignInStatus {
     const { services, ...rest } = request
-    const existing = rest.loginHint ? await readGoogleAccount(rest.loginHint) : null
+    const existing = rest.loginHint ? readGoogleAccount(rest.loginHint) : null
     const had = existing ? (existing.choices ?? grantedGoogleChoices(existing.grantedScopes)) : []
     const choices = googleChoices([
       ...(services ?? (had.length > 0 ? had : GOOGLE_SERVICE_CHOICES)),
@@ -245,9 +209,7 @@ export class GoogleConnect {
     const options: GoogleSignInOptions = { ...rest, choices }
     const back =
       options.callerLoopbackPort === undefined ? 'host' : `caller-${options.callerLoopbackPort}`
-    // The account and app pick the client, so a start for another one isn't this flow.
-    const account = options.loginHint?.toLowerCase() ?? 'new'
-    const route: Route = `${back}:${account}:${options.currentApp ? 'current' : 'own'}:${choices.join(',')}`
+    const route: Route = `${back}:${choices.join(',')}`
     return toWire(this.flows.start(owner, route, options))
   }
 
@@ -272,19 +234,16 @@ export class GoogleConnect {
     return toWire(await this.flows.cancel(owner, flowId))
   }
 
-  /**
-   * Removes the account from this host; `revoke` also cancels the grant at Google first. Removing the
-   * default promotes the oldest account left.
-   */
+  /** Removes the account from this host; `revoke` also cancels the grant at Google first. */
   async disconnect(
     email: string,
     revoke: boolean
-  ): Promise<{ removed: string; revoked: boolean | null; defaultAccount: string | null }> {
-    if (!(await hasGoogleAccount(email))) {
+  ): Promise<{ removed: string; revoked: boolean | null }> {
+    if (!hasGoogleAccount(email)) {
       throw new Error(`${email} isn't connected on this computer.`)
     }
     // An account this host can't read is still removed; there is no token here to revoke.
-    const record = await readGoogleAccount(email)
+    const record = readGoogleAccount(email)
     let revoked: boolean | null = null
     if (revoke) {
       const token = record?.refreshToken ?? record?.accessToken
@@ -292,8 +251,8 @@ export class GoogleConnect {
         ? await revokeGoogleToken(this.deps.http, token).catch(() => false)
         : record !== null
     }
-    await removeGoogleAccount(email)
-    return { removed: email.toLowerCase(), revoked, defaultAccount: await this.defaultAccount() }
+    removeGoogleAccount(email)
+    return { removed: email.toLowerCase(), revoked }
   }
 }
 
@@ -331,13 +290,5 @@ export function getGoogleConnect(): GoogleConnect | null {
 }
 
 export function googleRuntimeCapabilities(): string[] {
-  return installed
-    ? [
-        GOOGLE_CONNECT_RUNTIME_CAPABILITY,
-        GOOGLE_TRIGGERS_RUNTIME_CAPABILITY,
-        GOOGLE_CONNECTED_ANSWER_RUNTIME_CAPABILITY,
-        GOOGLE_SETUP_NEW_APP_RUNTIME_CAPABILITY,
-        GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY
-      ]
-    : []
+  return installed ? [GOOGLE_CONNECT_RUNTIME_CAPABILITY, GOOGLE_TRIGGERS_RUNTIME_CAPABILITY] : []
 }

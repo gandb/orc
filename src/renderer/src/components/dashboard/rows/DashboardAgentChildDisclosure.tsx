@@ -1,7 +1,6 @@
 import React, { useCallback } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -31,8 +30,7 @@ export function DashboardAgentChildDisclosure({
     },
     [onToggleChildAgents]
   )
-  const handleMouseDown = useCallback((e: React.MouseEvent) => {
-    keepPaneFocusPressProps.onMouseDown(e)
+  const stopMouseDown = useCallback((e: React.MouseEvent) => {
     e.stopPropagation()
   }, [])
   const stopKeyDown = useCallback((e: React.KeyboardEvent) => {
@@ -61,9 +59,8 @@ export function DashboardAgentChildDisclosure({
         variant="ghost"
         size="icon-xs"
         type="button"
-        {...keepPaneFocusPressProps}
         onClick={handleToggleChildren}
-        onMouseDown={handleMouseDown}
+        onMouseDown={stopMouseDown}
         onPointerDown={(event) => event.stopPropagation()}
         onKeyDown={stopKeyDown}
         data-agent-child-disclosure-button=""

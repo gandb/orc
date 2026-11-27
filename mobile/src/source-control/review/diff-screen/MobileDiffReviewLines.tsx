@@ -28,8 +28,8 @@ import {
 import { colors } from '../../../theme/mobile-theme'
 import { mobileDiffReviewStyles as styles } from './mobile-diff-review-screen-styles'
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
-import { MobileDiffReviewThreadRow } from './MobileDiffReviewThreadRow'
-import type { PrThreadActions } from '../pull-request/comments/PrThreadRow'
+import type { PRCommentCardActions } from '../pull-request/comments/PRCommentCard'
+import { CommentGroupView } from '../pull-request/comments/PRCommentsSection'
 import { useNow } from '../../../hooks/use-now'
 import { triggerSelection } from '../../../platform/haptics/haptics'
 
@@ -65,8 +65,7 @@ export function MobileDiffReviewLines({
   selectedRange,
   scrollToLine,
   onScrolledToLine,
-  onSelectLines,
-  onOpenThread,
+  onPickLines,
   onEditNote
 }: {
   lines: ReviewDiffLine[]
@@ -74,14 +73,13 @@ export function MobileDiffReviewLines({
   commentsByLine: ReadonlyMap<number, DiffComment[]>
   staleCommentIds: ReadonlySet<string>
   threadsByLine: ReadonlyMap<number, readonly MobileDiffReviewThread[]>
-  threadActions: PrThreadActions | undefined
-  /** The picked lines, or those the open comment sheet is about. */
+  threadActions: PRCommentCardActions | undefined
+  /** The lines the open note sheet is about, kept highlighted under it. */
   selectedRange: LineRange | null
   scrollToLine: number | null
   onScrolledToLine: () => void
-  /** Absent where lines take no notes, e.g. a past commit's files. Null clears the pick. */
-  onSelectLines?: (range: LineRange | null) => void
-  onOpenThread: (threadId: string, focusReply: boolean) => void
+  /** Absent where lines take no notes, e.g. a past commit's files. */
+  onPickLines?: (range: LineRange) => void
   onEditNote: (comment: DiffComment) => void
 }) {
   useMobileColorScheme()
@@ -214,7 +212,7 @@ export function MobileDiffReviewLines({
     return Number.isInteger(line) ? line : null
   }
   const pick = Gesture.Pan()
-    .enabled(onSelectLines !== undefined)
+    .enabled(onPickLines !== undefined)
     .activateAfterLongPress(RANGE_PICK_LONG_PRESS_MS)
     .shouldCancelWhenOutside(false)
     .runOnJS(true)
@@ -244,33 +242,22 @@ export function MobileDiffReviewLines({
       }
       // A cancelled drag (the browser took the touch, say) picks nothing.
       if (picked && success) {
-        onSelectLines?.({
+        onPickLines?.({
           startLine: Math.min(picked.anchor, picked.line),
           line: Math.max(picked.anchor, picked.line)
         })
       }
     })
-  // A tap picks one line, and a tap inside the pick clears it. Through a ref, so a drag step
-  // re-renders only the rows whose highlight changed.
-  const selectedRef = useRef(selectedRange)
-  useEffect(() => {
-    selectedRef.current = selectedRange
-  }, [selectedRange])
+  // Stable, so a drag step re-renders only the rows whose highlight changed.
   const pickOneLine = useCallback(
     (line: number) => {
       if (pickConsumedTapRef.current) {
         pickConsumedTapRef.current = false
         return
       }
-      const current = selectedRef.current
-      if (current && line >= current.startLine && line <= current.line) {
-        onSelectLines?.(null)
-        return
-      }
-      triggerSelection()
-      onSelectLines?.({ startLine: line, line })
+      onPickLines?.({ startLine: line, line })
     },
-    [onSelectLines]
+    [onPickLines]
   )
   const highlighted: LineRange | null = dragRange
     ? {
@@ -345,13 +332,8 @@ export function MobileDiffReviewLines({
                   </View>
                 </Pressable>
               ) : row.kind === 'thread' ? (
-                <View style={viewportRow}>
-                  <MobileDiffReviewThreadRow
-                    thread={row.thread}
-                    actions={threadActions}
-                    now={now}
-                    onOpenThread={(focusReply) => onOpenThread(row.thread.threadId, focusReply)}
-                  />
+                <View style={[styles.threadRow, viewportRow]}>
+                  <CommentGroupView group={row.thread} actions={threadActions} now={now} />
                 </View>
               ) : (
                 <MobileDiffReviewLine
@@ -366,7 +348,7 @@ export function MobileDiffReviewLines({
                     row.line.newLineNumber >= highlighted.startLine &&
                     row.line.newLineNumber <= highlighted.line
                   }
-                  {...(onSelectLines ? { onSelectLine: pickOneLine } : {})}
+                  {...(onPickLines ? { onAddNote: pickOneLine } : {})}
                   onEditNote={onEditNote}
                 />
               )}

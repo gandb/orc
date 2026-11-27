@@ -25,9 +25,7 @@ let nameMaps = new Map<ExecutionHostId, unknown>()
 let stopObserving: (() => void) | undefined
 export function getStructuredChatTabNames(): StructuredChatTabNames {
   const state = useAppStore.getState()
-  // The chat list keeps its identity across terminal title and focus writes, so those skip the rescan.
-  const chats = getStructuredAgentSessionTabs(state.unifiedTabsByWorktree)
-  const nextInputs = [chats, ...structuredAgentSessionOwnerInputs(state)]
+  const nextInputs = [state.unifiedTabsByWorktree, ...structuredAgentSessionOwnerInputs(state)]
   const nextMaps = new Map<ExecutionHostId, unknown>()
   for (const owner of nameMaps.keys()) {
     const target = structuredAgentSessionTargetForHost(owner)
@@ -39,7 +37,7 @@ export function getStructuredChatTabNames(): StructuredChatTabNames {
     return snapshot
   }
   const next = new Map(
-    chats.map((tab) => {
+    getStructuredAgentSessionTabs(state.unifiedTabsByWorktree).map((tab) => {
       const value = resolveStructuredChatTabName(tab, state)
       const target = structuredAgentSessionTargetForHost(value.owner)
       if (value.owner && target) {

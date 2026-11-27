@@ -3,10 +3,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import {
-  WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY,
-  WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
-} from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { WORKTREE_CREATE_AGENT_OPTIONS_RUNTIME_CAPABILITY } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { CreateWorktreeResult } from '../../../../../../shared/worktree/create-types'
 import type { ClientWorktreeCreateSettings } from './client-worktree-create-settings'
 import {
@@ -24,28 +21,20 @@ export async function createWorktreeOnRuntimeHost(
   attempt: WorktreeCreateAttempt,
   clientCreateSettings: ClientWorktreeCreateSettings
 ): Promise<CreatedWorktreeResult> {
-  // A host that owns these settings is edited from Settings; sending ours would override what the user set there.
-  const hostOwnsCreateSettings = await hostSupportsCapability(
-    environmentId,
-    WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
-  )
-  const call = async (
+  const call = (
     launch?: HostAgentLaunch,
     creationLaunch?: NonNullable<WorktreeCreateRequest['options']>['creationAgentLaunch']
-  ): Promise<CreatedWorktreeResult> => ({
-    ...(await callRuntimeRpc<CreateWorktreeResult>(
+  ): Promise<CreateWorktreeResult> =>
+    callRuntimeRpc<CreateWorktreeResult>(
       { kind: 'environment', environmentId },
       'worktree.create',
       {
         ...buildRuntimeWorktreeCreateParams(request, attempt, launch, creationLaunch),
-        // Why: an older host's own store defaults would otherwise override the user's choices.
-        ...(hostOwnsCreateSettings ? {} : clientCreateSettings)
+        // Why: the host's own store defaults would otherwise override the user's choices.
+        ...clientCreateSettings
       },
-      // Creating a workspace is the user's act: it may wake an idle-stopped WSL host (#46567).
-      { timeoutMs: 10 * 60_000, wake: true }
-    )),
-    ...(hostOwnsCreateSettings ? { hostOwnsCreateSettings: true as const } : {})
-  })
+      { timeoutMs: 10 * 60_000 }
+    )
   const creationLaunch = request.options?.creationAgentLaunch
   if (
     creationLaunch &&

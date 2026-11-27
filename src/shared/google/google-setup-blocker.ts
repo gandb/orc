@@ -93,7 +93,7 @@ function choicesIn(
 }
 
 function keyBlocker(run: GoogleSetupRun, google: SetupGoogle): GoogleSetupBlocker | null {
-  if (!google.client || (run.newApp && google.client.savedAt < run.startedAt)) {
+  if (!google.client) {
     return { kind: 'no-key', actions: [{ id: 'make-new-key' }, { id: 'import-key' }] }
   }
   if (google.clientKey === 'gone') {

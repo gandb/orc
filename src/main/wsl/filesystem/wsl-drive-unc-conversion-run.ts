@@ -26,10 +26,8 @@ import {
 import { WslDriveUncKeyCollisionError } from './wsl-drive-unc-identity-rewrite'
 import {
   collectWslDriveUncScope,
-  isLocalFolderWorkspace,
-  isLocalRepo,
   withNestedWslDriveUncProjects,
-  wslDriveUncRefusedSplitBy
+  wslDriveUncDuplicatesSplitBy
 } from './wsl-drive-unc-project-scope'
 import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
 import { rewriteWslDriveUncState, wslDriveUncRewriteRoots } from './wsl-drive-unc-state-rewrite'
@@ -78,7 +76,7 @@ export async function startWslDriveUncConversion(
   } catch (error) {
     return refused([stateConflict(error)])
   }
-  const repos = state.repos.filter((repo) => repoIds.includes(repo.id) && isLocalRepo(repo))
+  const repos = state.repos.filter((repo) => repoIds.includes(repo.id))
   const gitBlockers = await windowsGitBlockers(deps, repos, request.distro)
   if (gitBlockers.length > 0) {
     return refused(gitBlockers)
@@ -108,10 +106,7 @@ export async function startWslDriveUncConversion(
     rootPaths: [
       ...repos.flatMap(wslMoveRepoPaths),
       ...state.folderWorkspaces
-        .filter(
-          (folder) =>
-            folderWorkspaceIds.includes(folder.id) && isLocalFolderWorkspace(state, folder)
-        )
+        .filter((folder) => folderWorkspaceIds.includes(folder.id))
         .map((folder) => folder.folderPath)
     ],
     phase: 'prepared',
@@ -160,7 +155,7 @@ function checkScope(
     { repoIds, folderWorkspaceIds },
     rewriteRoots
   )
-  const split = wslDriveUncRefusedSplitBy(state, scope, request.distro, converting, () =>
+  const split = wslDriveUncDuplicatesSplitBy(state, scope, request.distro, converting, () =>
     rewriteRoots(converting)
   )
   return split.length > 0

@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { readGitCommandFailureMessage } from './git-command-failure-message'
+import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useAppStore } from '@/store/index'
 import { isSourceControlScopeMounted } from '../panel/worktree-scope'
 
@@ -96,7 +96,7 @@ export function showSourceControlEntryFailureToast({
         ),
     {
       id: ENTRY_FAILURE_TOAST_ID,
-      description: readGitCommandFailureMessage(error),
+      description: readIpcErrorMessage(error),
       // Allow time to read the path and reach Retry before Sonner dismisses the toast.
       duration: offerRetry ? 10000 : undefined,
       action:

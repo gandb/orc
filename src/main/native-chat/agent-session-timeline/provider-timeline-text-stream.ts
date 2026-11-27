@@ -7,7 +7,6 @@ import type { AgentJournalTurnScope } from '../../../shared/agent-session/journa
 import type { ProviderTimelineTextChannel } from './provider-timeline-event'
 import type { ProviderTimelineRowId } from './provider-timeline-rows'
 import { JOURNAL_TEXT_TAIL_WRITES } from '../agent-session-journal/journal-text-tail-writes'
-import { noteReplyTextGrowth } from '../../../shared/agent-session/view/live-read/agent-session-text-append'
 
 export type ProviderTimelineStream = {
   id: string
@@ -30,66 +29,25 @@ export type ProviderTimelineStream = {
   stoppedIn: string | null
 }
 
-/** Whether a stream's text is live (unsaved) in `epoch`, given whether it has buffered text. */
-export function providerTimelineTextIsLive(
-  stream: ProviderTimelineStream,
-  epoch: string,
-  buffered: boolean
-): boolean {
-  return (
-    stream.committed?.epoch === epoch && buffered && !stream.closing && stream.stoppedIn === null
-  )
-}
-
-/** Whether any of `streams` has live text, without joining any stream's buffered text. */
-export function providerTimelineHasLiveText(
-  streams: Iterable<ProviderTimelineStream>,
-  epoch: string,
-  buffered: (id: string) => boolean
-): boolean {
-  for (const stream of streams) {
-    if (providerTimelineTextIsLive(stream, epoch, buffered(stream.id))) {
-      return true
-    }
-  }
-  return false
-}
-
 export function providerTimelineLiveText(
   stream: ProviderTimelineStream,
   epoch: string,
-  readSnapshot: () => { text: string } | null,
-  /** A row no reader takes is not read. */
-  takes?: (itemId: string) => boolean
+  snapshot: { text: string } | null
 ): AgentJournalRenderItem[] {
   const committed = stream.committed
-  if (!committed || takes?.(committed.placement.itemId) === false) {
-    return []
-  }
-  if (committed.epoch !== epoch || stream.closing || stream.stoppedIn !== null) {
-    return []
-  }
-  const snapshot = readSnapshot()
-  if (!snapshot) {
-    return []
-  }
-  const last = lastLiveRow.get(stream)
-  const same = last?.placement === committed.placement
-  if (same && last.length === snapshot.text.length) {
-    return [last.item]
-  }
-  const item = { ...committed.placement, body: providerTimelineTextBody(stream, snapshot.text) }
-  // Compared once here, so each reader's check that it extends what it holds is a reference compare.
-  noteReplyTextGrowth(item, same ? last.item : undefined)
-  lastLiveRow.set(stream, { placement: committed.placement, length: snapshot.text.length, item })
-  return [item]
+  return !committed ||
+    committed.epoch !== epoch ||
+    !snapshot ||
+    stream.closing ||
+    stream.stoppedIn !== null
+    ? []
+    : [
+        {
+          ...committed.placement,
+          body: providerTimelineTextBody(stream, snapshot.text)
+        }
+      ]
 }
-
-/** Each stream's last live row, reused while its text is unchanged. */
-const lastLiveRow = new WeakMap<
-  ProviderTimelineStream,
-  { placement: object; length: number; item: AgentJournalRenderItem }
->()
 
 export function providerTimelineTextBody(
   stream: ProviderTimelineStream,

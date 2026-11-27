@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { isAbsolute } from 'node:path'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
-import { getNextProjectGroupOrder } from '../../../shared/project/groups/project-groups'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import type {
   NestedRepoScanResult,
@@ -17,7 +16,7 @@ import {
 } from '../../../shared/execution-host/execution-host'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../../git/repositories/repository-name'
-import { inspectGitRepoAccessAsync } from '../../git/repositories/discovery/repo-detection'
+import { isGitRepoAsync } from '../../git/repositories/discovery/repo-detection'
 import { scanNestedRepos } from '../../project-groups/nested-repo-discovery'
 import {
   createNestedProjectGroupResolver,
@@ -74,11 +73,7 @@ export class RuntimeNestedRepoImport {
       mode: args.mode,
       connectionId: null,
       repoPaths: selection.selectedPaths,
-      existingGroups: store.getProjectGroups?.() ?? [],
-      existingRepos: store.getRepos(),
-      createGroup: (input) => store.createProjectGroup!(input),
-      renameGroup: (groupId, name) => store.updateProjectGroup?.(groupId, { name }),
-      reparentGroups: (moves) => store.setProjectGroupParents?.(moves)
+      createGroup: (input) => store.createProjectGroup!(input)
     })
     const results: ProjectGroupImportResult['projects'] = selection.rejectedPaths.map(
       (repoPath) => ({
@@ -90,15 +85,10 @@ export class RuntimeNestedRepoImport {
     )
     const importedProjectIdsByRepoPath = new Map<string, string>()
     const importTargetResolver = createNestedRepoImportTargetResolver()
-    for (const repoPath of selection.selectedPaths) {
+    for (const [projectGroupOrder, repoPath] of selection.selectedPaths.entries()) {
       try {
         await awaitWindowsHostGitEnvironmentReady({ cwd: repoPath })
-        const gitAccess = await inspectGitRepoAccessAsync(repoPath)
-        if (gitAccess.ownershipError) {
-          results.push({ path: repoPath, status: 'failed', error: gitAccess.ownershipError })
-          continue
-        }
-        if (!gitAccess.isRepo) {
+        if (!(await isGitRepoAsync(repoPath))) {
           results.push({
             path: repoPath,
             status: 'failed',
@@ -135,9 +125,8 @@ export class RuntimeNestedRepoImport {
         )
         const group = groupResolver.getGroupForRepo(repoPath)
         if (existing) {
-          // A rescan can reuse the group, so keep its members' order and append the rest.
-          if (group && existing.projectGroupId !== group.id) {
-            store.moveProjectToGroup(existing, group.id)
+          if (group) {
+            store.moveProjectToGroup(existing, group.id, projectGroupOrder)
           }
           importedProjectIdsByRepoPath.set(normalizedImportRepoPath, existing.id)
           results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })
@@ -151,12 +140,7 @@ export class RuntimeNestedRepoImport {
           addedAt: Date.now(),
           kind: 'git',
           externalWorktreeVisibilityLegacy: false,
-          ...(group
-            ? {
-                projectGroupId: group.id,
-                projectGroupOrder: getNextProjectGroupOrder(store.getRepos(), group.id)
-              }
-            : {})
+          ...(group ? { projectGroupId: group.id, projectGroupOrder } : {})
         }
         store.addRepo(repo)
         importedProjectIdsByRepoPath.set(normalizedImportRepoPath, repo.id)
@@ -177,8 +161,6 @@ export class RuntimeNestedRepoImport {
       for (const group of groupResolver.getCreatedGroups().toReversed()) {
         store.deleteProjectGroup?.(group.id)
       }
-    } else {
-      groupResolver.applyReusedGroupChanges()
     }
     this.deps.invalidateResolvedWorktrees()
     for (const project of results) {

@@ -7,30 +7,35 @@ import { ipcMain } from 'electron'
 import {
   addEnvironmentFromPairingCode,
   listEnvironments,
+  removeEnvironment,
   resolveEnvironment
 } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import {
   redactRuntimeEnvironment,
-  type PublicKnownRuntimeEnvironment
+  type PublicKnownRuntimeEnvironment,
+  type RuntimeEnvironmentRemoval
 } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { connectThroughOwningService } from './runtime-environment-host-service-ops'
+import {
+  connectThroughOwningService,
+  removeThroughOwningService
+} from './runtime-environment-host-service-ops'
 import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { Store } from '../../../persistence/loading-store/store'
+import { retireRemovedRuntimeEnvironment } from '../catalog/runtime-environment-removal-cleanup'
+import { removeRedundantManagedPairing } from '../catalog/runtime-environment-redundant-managed-removal'
 import { readSettingsWithRuntimeEnvironmentPreference } from '../catalog/runtime-environment-preference'
 import { verifyAndAddRuntimeEnvironmentFromPairingCode } from '../pairing/runtime-environment-pairing-verification'
 import { publishVerifiedPairing } from '../pairing/runtime-environment-verified-pairing-publish'
-import { getRuntimeEnvironmentStatusSnapshots } from '../connections/runtime-environment-request-connections'
+import {
+  closeRemoteRuntimeRequestConnection,
+  getRuntimeEnvironmentStatusSnapshots
+} from '../connections/runtime-environment-request-connections'
 import {
   clearRuntimeEnvironmentManualDisconnect,
   isRuntimeEnvironmentManuallyDisconnected
 } from './runtime-environment-manual-disconnect'
-import {
-  closeLegacySelectorTransport,
-  registerRuntimeEnvironmentRemoveHandler,
-  type ConnectivityHandlerOptions
-} from './runtime-environment-remove-handler'
 import { callRuntimeEnvironment } from '../requests/runtime-environment-transport-routing'
-import { rendererOrchestrationEnvelope } from '../connections/runtime-environment-shared-control-envelope'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
 import { noteRuntimeEnvironmentConnectRequested } from '../pairing/runtime-environment-pairing-refusal-registry'
 import { publicRuntimeEnvironmentWithHostKey } from '../catalog/runtime-environment-host-key'
@@ -53,6 +58,12 @@ import {
   isHostSpawnFencedForWslMoveUndo,
   wslMoveUndoSpawnFencedResponse
 } from '../../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-spawn-fence'
+
+type ConnectivityHandlerOptions = {
+  store: Store
+  getUserDataPath: () => string
+  invalidateTransport: (environmentId: string) => Promise<void> | void
+}
 
 export function registerRuntimeEnvironmentConnectivityHandlers({
   store,
@@ -101,7 +112,47 @@ export function registerRuntimeEnvironmentConnectivityHandlers({
   ipcMain.handle('runtimeEnvironments:resolve', async (_event, args: { selector: string }) =>
     redactRuntimeEnvironment(await resolveEnvironment(getUserDataPath(), args.selector))
   )
-  registerRuntimeEnvironmentRemoveHandler({ store, getUserDataPath, invalidateTransport })
+  ipcMain.handle(
+    'runtimeEnvironments:remove',
+    async (
+      _event,
+      args: { selector: string }
+    ): Promise<RuntimeEnvironmentRemoval | Promise<RuntimeEnvironmentRemoval>> => {
+      const environment = await resolveEnvironment(getUserDataPath(), args.selector)
+      if (store.getSettings().activeRuntimeEnvironmentId === environment.id) {
+        throw new Error(
+          'This server is the default host for new projects. Choose another one under New projects open on before removing it.'
+        )
+      }
+      // A closed gate leaves persisted WSL hosts untouched on disk.
+      assertWslHostReachable(environment)
+      const ownedRemoval = removeThroughOwningService(environment)
+      if (ownedRemoval) {
+        // A WSL host whose server Remove couldn't prove stopped stays listed; say so (E11).
+        return ownedRemoval.then((serverStop) => ({
+          removed: redactRuntimeEnvironment(environment),
+          serverStop
+        }))
+      }
+      const redundantManagedRemoval = await removeRedundantManagedPairing(
+        getUserDataPath(),
+        environment
+      )
+      if (redundantManagedRemoval) {
+        closeLegacySelectorTransport(args.selector, environment.id)
+        return redundantManagedRemoval
+      }
+      const removed = await removeEnvironment(getUserDataPath(), args.selector)
+      void retireRemovedRuntimeEnvironment(
+        removed.id,
+        invalidateTransport,
+        store,
+        getUserDataPath()
+      )
+      closeLegacySelectorTransport(args.selector, removed.id)
+      return { removed: redactRuntimeEnvironment(removed) }
+    }
+  )
   ipcMain.handle(
     'runtimeEnvironments:disconnect',
     async (
@@ -145,12 +196,19 @@ export function registerRuntimeEnvironmentPassiveHandlers(
   registerPassiveCallHandler(getUserDataPath, recordAnswer)
 }
 
+function closeLegacySelectorTransport(selector: string, environmentId: string): void {
+  if (selector === environmentId) {
+    return
+  }
+  closeRemoteRuntimeRequestConnection(selector)
+}
+
 function registerPassiveStatusHandler(getUserDataPath: () => string): void {
   ipcMain.handle(
     'runtimeEnvironments:getStatus',
     async (
       _event,
-      args: { selector: string; timeoutMs?: number; observeOnly?: true; force?: true }
+      args: { selector: string; timeoutMs?: number; observeOnly?: true }
     ): Promise<RuntimeRpcResponse<RuntimeStatus>> => {
       const environment = await resolveEnvironment(getUserDataPath(), args.selector)
       if (isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
@@ -160,7 +218,7 @@ function registerPassiveStatusHandler(getUserDataPath: () => string): void {
         getUserDataPath(),
         environment.id,
         args.timeoutMs,
-        { observeOnly: args.observeOnly, force: args.force }
+        args.observeOnly ? { observeOnly: true } : undefined
       )
       observeWslOrcadHostResponse(environment.id, 'status.get', response)
       return isRuntimeEnvironmentManuallyDisconnected(environment.id)
@@ -191,8 +249,6 @@ function registerPassiveCallHandler(
         timeoutMs?: number
         expectedEnvironmentPairingRevision?: number
         expectedEnvironmentRuntimeId?: string
-        background?: boolean
-        wake?: boolean
       }
     ): Promise<RuntimeRpcResponse<unknown>> => {
       const environment = await resolveEnvironment(getUserDataPath(), args.selector)
@@ -214,16 +270,7 @@ function registerPassiveCallHandler(
         params: args.params,
         hostSupports: (capability) =>
           wslOrcadHostSupports(environment.id, capability, () =>
-            callRuntimeEnvironment(
-              getUserDataPath(),
-              environment.id,
-              'status.get',
-              undefined,
-              undefined,
-              undefined,
-              undefined,
-              { wake: args.wake === true }
-            )
+            callRuntimeEnvironment(getUserDataPath(), environment.id, 'status.get', undefined)
           )
       })
       if (!accounts.ok) {
@@ -243,12 +290,8 @@ function registerPassiveCallHandler(
           accounts.params,
           args.timeoutMs,
           args.expectedEnvironmentPairingRevision,
-          rendererOrchestrationEnvelope(args.method, accounts.params),
-          {
-            expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId,
-            background: args.background === true,
-            wake: args.wake === true
-          }
+          undefined,
+          { expectedEnvironmentRuntimeId: args.expectedEnvironmentRuntimeId }
         )
       } catch (error) {
         const failure = runtimeEnvironmentCallFailure(environment, args.method, error)

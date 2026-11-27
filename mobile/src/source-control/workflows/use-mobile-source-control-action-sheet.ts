@@ -77,10 +77,7 @@ export function useMobileSourceControlActionSheet(
           }
         },
         t
-      )
-        // The menu lists only what can run now, as iOS pull-down menus do.
-        .filter((action) => !action.inapplicable)
-        .map((action) => ({ ...action, icon: SOURCE_CONTROL_ACTION_ICONS[action.iconKey] })),
+      ).map((action) => ({ ...action, icon: SOURCE_CONTROL_ACTION_ICONS[action.iconKey] })),
     [
       busyAction,
       createPr,

@@ -6,8 +6,8 @@ import { browserPageZoomLevelToPercent } from '../../../../../../shared/browser/
 import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { getBrowserViewportPreset } from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
 import { publishBrowserPageSiteDisplay } from '../../host-guest/viewport/browser-page-zoom'
+import { applyBrowserViewportPreset } from '../viewport/browser-viewport-preset-apply'
 import { useBrowserPageSiteDisplay } from '../toolbar/use-browser-page-site-display'
-import type { BrowserPageSiteDisplaySource } from '../toolbar/browser-page-site-display-source'
 
 function AddressChip({
   label,
@@ -44,22 +44,17 @@ function AddressChip({
 /** Zoom and viewport show only when they differ from the default; a click puts them back. */
 export function BrowserPageStateChips({
   browserPageId,
-  siteDisplaySource,
   url,
   viewportPresetId,
-  onApplyViewportPreset,
   isActive
 }: {
   browserPageId: string
-  /** Null where the page's host can't report its site zoom. */
-  siteDisplaySource: BrowserPageSiteDisplaySource | null
   url: string
   viewportPresetId: BrowserViewportPresetId | null
-  onApplyViewportPreset: (nextId: BrowserViewportPresetId | null) => void
   isActive: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const display = useBrowserPageSiteDisplay(browserPageId, siteDisplaySource, url, isActive)
+  const display = useBrowserPageSiteDisplay(browserPageId, url, isActive)
   const preset = getBrowserViewportPreset(viewportPresetId)
   const showZoom = Boolean(display?.site && display.siteHasZoom)
   if (!showZoom && !preset) {
@@ -67,15 +62,14 @@ export function BrowserPageStateChips({
   }
   return (
     <>
-      {showZoom && display && siteDisplaySource ? (
+      {showZoom && display ? (
         <AddressChip
           label={`${browserPageZoomLevelToPercent(display.zoomLevel)}%`}
           tooltip={t('browser.toolbar.resetZoom', 'Reset zoom')}
           onClick={() =>
-            void siteDisplaySource
-              .zoom('reset')
+            void window.api.browser
+              .zoomPage({ browserPageId, direction: 'reset' })
               .then((next) => publishBrowserPageSiteDisplay({ browserPageId, display: next }))
-              .catch(() => undefined)
           }
         >
           <ZoomIn className="size-3.5" />
@@ -85,7 +79,7 @@ export function BrowserPageStateChips({
         <AddressChip
           label={`${preset.width} × ${preset.height}`}
           tooltip={t('browser.toolbar.resetViewport', 'Reset viewport size')}
-          onClick={() => onApplyViewportPreset(null)}
+          onClick={() => applyBrowserViewportPreset(browserPageId, null)}
         >
           <Monitor className="size-3.5" />
         </AddressChip>

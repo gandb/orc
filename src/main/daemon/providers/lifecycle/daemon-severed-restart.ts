@@ -19,8 +19,7 @@ import { getDaemonPidPath } from '../../launch/daemon-spawner'
 type Dependencies = {
   inspect: () => ReturnType<typeof inspectDaemonHostImage>
   restart: (expectedDaemonPid: number) => Promise<{ killedCount: number }>
-  /** Chat relays the daemon owns end with it too, so they count beside its sessions. */
-  listSessions: () => Promise<{ sessions: { isAlive: boolean }[]; liveRelays: number }>
+  listSessions: () => Promise<{ isAlive: boolean }[]>
   /** Include local quarantine fallbacks in the restart impact count. */
   countFallbackSessions: () => number
 }
@@ -31,9 +30,7 @@ const defaultDependencies: Dependencies = {
   restart: (expectedDaemonPid) => restartDaemon({ expectedDaemonPid }),
   listSessions: async () => {
     const provider = getDaemonProvider()
-    return provider
-      ? getCurrentDaemonAdapter(provider).listSessionsAndRelays()
-      : { sessions: [], liveRelays: 0 }
+    return provider ? getCurrentDaemonAdapter(provider).listSessions() : []
   },
   countFallbackSessions: () => {
     const provider = getDaemonProvider()
@@ -49,9 +46,10 @@ export function createSeveredDaemonController(
   return {
     countLiveSessions: async () => {
       try {
-        const { sessions, liveRelays } = await dependencies.listSessions()
-        const daemonSessions = sessions.filter((session) => session.isAlive).length
-        return daemonSessions + liveRelays + dependencies.countFallbackSessions()
+        const daemonSessions = (await dependencies.listSessions()).filter(
+          (session) => session.isAlive
+        ).length
+        return daemonSessions + dependencies.countFallbackSessions()
       } catch {
         return null
       }

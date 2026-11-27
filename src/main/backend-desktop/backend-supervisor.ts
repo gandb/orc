@@ -3,6 +3,7 @@ import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/dur
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
   BACKEND_CONNECTION_CHANGED,
+  BACKEND_PORT_DELIVERY,
   BACKEND_PORT_REQUEST,
   BACKEND_UTILITY_PROCESS_NAME,
   type AutomationUsageClient
@@ -16,8 +17,7 @@ import { ManagedOrcadEventWindow } from '../managed-server/lifecycle/orcad-manag
 import { ORCAD_SHUTDOWN_DEADLINE_MS } from '../orcad/host-lifecycle/managed-stop/orcad-stop-deadlines'
 import {
   createBackendDesktopCapabilities,
-  admitBackendPortRequest,
-  deliverBackendDocumentPort,
+  trustsBackendRenderer,
   trackBackendDocument,
   type BackendDocument
 } from './backend-desktop-capabilities'
@@ -35,7 +35,6 @@ export class BackendSupervisor {
   private exited: Promise<void> = Promise.resolve()
   private restartTimer: ReturnType<typeof setTimeout> | undefined
   private readonly failures = new ManagedOrcadEventWindow(10 * 60_000, Date.now)
-  private incarnation: string | undefined
   private readonly documents = new Map<number, BackendDocument>()
   private stopping?: Promise<void>
 
@@ -50,42 +49,50 @@ export class BackendSupervisor {
     ipcMain.handle(
       BACKEND_PORT_REQUEST,
       async (event, token: unknown, purpose: unknown = 'demand') => {
-        const admitted = admitBackendPortRequest(event, token, purpose)
-        const { sender, senderFrame, role } = admitted
+        if (
+          typeof token !== 'string' ||
+          !/^[0-9a-f-]{36}$/i.test(token) ||
+          (purpose !== 'demand' && purpose !== 'recovery')
+        ) {
+          throw new Error('Invalid backend connection request.')
+        }
+        const { sender, senderFrame } = event
+        if (!senderFrame || senderFrame !== sender.mainFrame || !trustsBackendRenderer(sender)) {
+          throw new Error('This document cannot connect to Orca.')
+        }
         const document = trackBackendDocument(
           this.documents,
           sender,
           senderFrame,
-          { token: admitted.token, role },
-          (id) => this.child?.postMessage({ type: 'retire', document: id })
+          token,
+          (retiredToken) => this.child?.postMessage({ type: 'retire', token: retiredToken })
         )
         if (!this.desiredRunning) {
           throw new Error('Orca is shutting down.')
         }
-        const ready = admitted.purpose === 'recovery' ? this.ready : this.ensureReady(true)
+        const ready = purpose === 'recovery' ? this.ready : this.ensureReady(true)
         const child = this.child
         if (!ready) {
           throw new Error('Usage is unavailable. Try refreshing the usage view.')
         }
         await ready
-        const incarnation = this.incarnation
         if (
           this.documents.get(sender.id) !== document ||
           !this.desiredRunning ||
           !child ||
           this.child !== child ||
-          !incarnation ||
           sender.isDestroyed() ||
           sender.mainFrame !== senderFrame
         ) {
           throw new Error('The document was replaced before Orca connected.')
         }
-        deliverBackendDocumentPort(child, document, incarnation)
+        const { port1, port2 } = new MessageChannelMain()
+        child.postMessage({ type: 'client', token: document.token }, [port1])
+        senderFrame.postMessage(BACKEND_PORT_DELIVERY, { token: document.token }, [port2])
         return document.token
       }
     )
-    // Start the usage utility process on first demand (BACKEND_PORT_REQUEST or callControl)
-    // rather than eagerly at launch, saving ~28 MiB physical footprint when Usage is unused.
+    void this.ensureReady(false).catch(() => {})
   }
 
   automationClient(provider: 'claudeUsage' | 'codexUsage'): AutomationUsageClient {
@@ -203,7 +210,6 @@ export class BackendSupervisor {
             const control = this.control
             this.child = null
             this.control = null
-            this.incarnation = undefined
             this.ready = null
             this.disposeFailedStartup = undefined
             clearTimeout(startupDeadline)
@@ -229,11 +235,9 @@ export class BackendSupervisor {
           if (
             message.type === 'ready' &&
             message.protocol === 1 &&
-            message.capabilities?.includes('usage') &&
-            typeof message.incarnation === 'string'
+            message.capabilities?.includes('usage')
           ) {
             incarnation = message.incarnation
-            this.incarnation = incarnation
             settled = true
             clearTimeout(startupDeadline)
             resolve()
@@ -272,14 +276,13 @@ export class BackendSupervisor {
         this.control?.close()
         this.control = null
         this.child = null
-        this.incarnation = undefined
         this.ready = null
         this.disposeFailedStartup = undefined
         if (this.desiredRunning) {
           this.failures.record('backend')
         }
         this.notify(false, this.desiredRunning && this.failures.recent('backend').length >= 3)
-        if (this.desiredRunning && this.documents.size > 0) {
+        if (this.desiredRunning) {
           if (this.failures.recent('backend').length < 3) {
             const restartTimer = setTimeout(
               () => {

@@ -13,7 +13,6 @@ import {
 import { claimOrcadManagedStopDecision } from './orcad-managed-stop-decision'
 import { withdrawOrcadManagedStopRequest } from './orcad-managed-stop-cancellation'
 import { hasErrorCode } from '../../../daemon/endpoint/identity/daemon-process-inspection'
-import { watchedDirectoryDeletionCheck } from '../../../../shared/file-watch/windows-deleted-directory-watch'
 
 export type OrcadStopRequestListener = { close(): void }
 
@@ -51,15 +50,9 @@ function listenForRequest<T>(
     stop()
     onRequest(request)
   }
-  const isDirectoryDeleted = watchedDirectoryDeletionCheck(dirname(requestPath))
   let watcher: FSWatcher | null = null
   try {
-    watcher = watch(dirname(requestPath), (event, changed) => {
-      if (isDirectoryDeleted(event, changed)) {
-        // Closing ends libuv's re-arm loop; polling still delivers requests.
-        watcher?.close()
-        return
-      }
+    watcher = watch(dirname(requestPath), (_event, changed) => {
       if (!changed || basename(String(changed)) === basename(requestPath)) {
         check()
       }

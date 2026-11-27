@@ -6,14 +6,14 @@ import type { StructuredAgentSessionHostWork } from '../../session/structured/us
 
 type NativeChatTranscriptRowContextInput = Omit<
   NativeChatTranscriptRowContext,
-  'agentName' | 'actionablePromptIds' | 'timedRows' | 'heldTextSession' | 'savesAsRepliesGrow'
+  'agentName' | 'actionablePromptIds' | 'timedRows'
 > & {
-  session: Pick<NativeChatLiveSession, 'agent' | 'sessionId'>
+  agent: NativeChatLiveSession['agent']
   hostWork: StructuredAgentSessionHostWork | undefined
 }
 
 export function useNativeChatTranscriptRowContext({
-  session: { agent, sessionId },
+  agent,
   turnBot,
   hostWork,
   expandSignal,
@@ -34,8 +34,6 @@ export function useNativeChatTranscriptRowContext({
     () => ({
       turnBot,
       agentName: structuredAgentLabel(agent),
-      heldTextSession: sessionId ?? undefined,
-      savesAsRepliesGrow: agent === 'claude' || agent === 'codex',
       actionablePromptIds: hostWork?.actionablePromptIds,
       expandSignal,
       revealedDiff,
@@ -53,7 +51,6 @@ export function useNativeChatTranscriptRowContext({
     }),
     [
       agent,
-      sessionId,
       turnBot,
       hostWork,
       expandSignal,

@@ -204,12 +204,7 @@ export type EditorFilesSlice = {
     alternate?: CombinedDiffAlternate,
     areaFilter?: string,
     entriesSnapshot?: GitStatusEntry[],
-    options?: EditorOpenTargetOptions & {
-      /** Only uncommitted changes, in their own tab ("Uncommitted Changes"). */
-      uncommittedOnly?: boolean
-      /** Uncommitted + branch; falls back to uncommittedOnly when branch compare is not ready. */
-      wholeScope?: boolean
-    }
+    options?: EditorOpenTargetOptions
   ) => void
   openConflictFile: (
     worktreeId: string,

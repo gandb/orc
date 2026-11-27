@@ -1,4 +1,3 @@
-import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '../../subagents/native-chat-open-subagent'
 import {
   useCallback,
   useEffect,
@@ -117,8 +116,7 @@ export function useNativeChatFind(
       }
       e.preventDefault()
       e.stopPropagation()
-      // A subagent sheet covers the conversation this would search.
-      if (!e.repeat && !root.querySelector(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`)) {
+      if (!e.repeat) {
         open()
       }
     }
@@ -131,8 +129,6 @@ export function useNativeChatFind(
     (event: ReactKeyboardEvent) => {
       if (
         !isOpen ||
-        // Under a subagent sheet the bar is out of reach; Esc belongs to the sheet.
-        rootRef.current?.querySelector(`[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`) ||
         event.key !== 'Escape' ||
         event.defaultPrevented ||
         event.nativeEvent.isComposing ||
@@ -145,7 +141,7 @@ export function useNativeChatFind(
       event.stopPropagation()
       close()
     },
-    [close, isOpen, rootRef]
+    [close, isOpen]
   )
 
   const revealMatch = useCallback(

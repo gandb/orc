@@ -1,9 +1,8 @@
 import type { ProviderCheckSummary } from '../../../../../shared/github/pull-requests/pull-request-types'
 import { PRCheckEmptyDetails } from '@/components/github/pr-check-empty-details'
-import { PRChecksTabLoading } from '@/components/github/pr-check-tab-loading'
 import React from 'react'
+import { LoaderCircle } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
 import { CHECK_COLOR } from '@/components/right-sidebar/checks-panel/presentation/check-presentation'
 import { getCheckCountChips, type getCheckCounts } from '@/components/github/pr-check-counts'
 import { getCheckDetailsKey } from '@/components/github/pr-check-presentation'
@@ -43,7 +42,14 @@ export function ChecksTabLayouts({
 }): React.JSX.Element {
   const t = useTranslate()
   if (loading && listLength === 0) {
-    return <PRChecksTabLoading variant={variant} compactHeader={compactHeader} actions={actions} />
+    return (
+      <>
+        {variant === 'compact' ? compactHeader : null}
+        <div className="flex items-center justify-center py-10">
+          <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
+        </div>
+      </>
+    )
   }
   if (listLength === 0) {
     return (
@@ -64,13 +70,9 @@ export function ChecksTabLayouts({
       <>
         <div className="flex flex-col gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
-            {summaryPending ? (
-              <SpinnerFrame>
-                <SummaryIcon className={cn('block size-4', summaryColor)} />
-              </SpinnerFrame>
-            ) : (
-              <SummaryIcon className={cn('size-4 shrink-0', summaryColor)} />
-            )}
+            <SummaryIcon
+              className={cn('size-4 shrink-0', summaryColor, summaryPending && 'animate-spin')}
+            />
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <span className="truncate text-[13px] font-medium text-foreground">
                 {summaryLabel}

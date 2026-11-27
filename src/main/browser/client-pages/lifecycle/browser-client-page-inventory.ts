@@ -11,7 +11,6 @@ import { BrowserClientPageMetadataParams } from '../../../../shared/browser/clie
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
 import type { BrowserRouteGuestLifecycleClaim } from '../../routing/guest-authority/browser-route-page-authority'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
 
 export function createBrowserClientPageInventory(
   event: BrowserClientHostCommandEvent,
@@ -20,11 +19,6 @@ export function createBrowserClientPageInventory(
   if (event.command.type !== 'createPage') {
     throw new BrowserClientPageCommandError('browser_client_page_command_invalid')
   }
-  // Redaction re-serializes the URL and can lengthen it, so the limit applies to what is stored.
-  const initialUrl =
-    event.command.initialUrl === undefined
-      ? undefined
-      : redactKagiSessionToken(event.command.initialUrl)
   return Object.freeze({
     authorityRuntimeId: event.authorityRuntimeId,
     authorityEpoch: event.authorityEpoch,
@@ -35,10 +29,10 @@ export function createBrowserClientPageInventory(
     browserProfileId: event.command.browserProfileId,
     executionHostKey: event.command.executionHostKey,
     state,
-    ...(initialUrl === undefined ||
-    initialUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
+    ...(event.command.initialUrl === undefined ||
+    event.command.initialUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH
       ? {}
-      : { currentUrl: initialUrl }),
+      : { currentUrl: event.command.initialUrl }),
     ...(event.command.workspaceId ? { workspaceId: event.command.workspaceId } : {})
   })
 }
@@ -110,11 +104,7 @@ export function prepareBrowserClientPageInventoryForAttach(
     if (!parsed.success) {
       return undefined
     }
-    inventory.push(
-      parsed.data.currentUrl === undefined
-        ? parsed.data
-        : updateBrowserClientPageInventoryCurrentUrl(parsed.data, parsed.data.currentUrl)
-    )
+    inventory.push(parsed.data)
   }
   let inventoryBytes = browserClientHostedPageInventoryByteLength(inventory)
   if (inventoryBytes <= BROWSER_CLIENT_HOST_PAGE_INVENTORY_MAX_BYTES) {
@@ -174,7 +164,6 @@ export function updateBrowserClientPageInventoryCurrentUrl(
   inventory: BrowserClientHostedPageInventory,
   currentUrl: string
 ): BrowserClientHostedPageInventory {
-  currentUrl = redactKagiSessionToken(currentUrl)
   if (currentUrl.length > BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH) {
     return Object.freeze(omitBrowserClientPageInventoryUrl(inventory))
   }

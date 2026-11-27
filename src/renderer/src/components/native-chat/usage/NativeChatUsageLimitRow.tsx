@@ -1,7 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { NativeChatNoticeAuthRecovery } from '../antigravity-auth/NativeChatAntigravityAuthRecovery'
-import { Check, Clock, Loader2, MessageSquarePlus } from 'lucide-react'
-import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
+import { Check, Clock, Gauge, Loader2, MessageSquarePlus } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -129,7 +127,7 @@ function AutoContinueTool({
       <UsageLimitToolButton
         label={t(
           'components.native-chat.usageLimitActions.turnOnAutoContinue',
-          'Auto-continue on reset'
+          'Continue automatically when limits reset'
         )}
         pressed={false}
         onClick={turnOnUsageLimitAutoContinue}
@@ -159,7 +157,13 @@ function AutoContinueTool({
 }
 
 /** A usage-limit notice as one row: what limit, when the chat can go on, and icon tools. */
-type UsageLimitRowProps = {
+export function NativeChatUsageLimitRow({
+  block,
+  failure,
+  agentName,
+  detail,
+  active
+}: {
   block: NativeChatTextBlock
   failure: AgentSessionFailureFact
   agentName?: string
@@ -167,25 +171,7 @@ type UsageLimitRowProps = {
   detail?: string
   /** This row is the chat's current usage-limit stop, so its recovery actions apply. */
   active: boolean
-}
-
-/** The usage-limit card, and under it Antigravity's offer of another detected sign-in. */
-export function NativeChatUsageLimitRow(props: UsageLimitRowProps): React.JSX.Element {
-  return (
-    <div className="space-y-2">
-      <UsageLimitCard {...props} />
-      <NativeChatNoticeAuthRecovery block={props.block} agentName={props.agentName} />
-    </div>
-  )
-}
-
-function UsageLimitCard({
-  block,
-  failure,
-  agentName,
-  detail,
-  active
-}: UsageLimitRowProps): React.JSX.Element {
+}): React.JSX.Element {
   const t = useTranslate()
   const view = useNativeChatOrcaStopView()
   const actions = useNativeChatUsageLimitActions()
@@ -315,7 +301,10 @@ function UsageLimitCard({
               className="mt-px size-4 shrink-0 text-status-success @max-[260px]:hidden"
             />
           ) : (
-            <GaugeMaxIcon className="mt-px size-4 shrink-0 text-status-warning-text @max-[260px]:hidden" />
+            <Gauge
+              aria-hidden="true"
+              className="mt-px size-4 shrink-0 text-chat-warning @max-[260px]:hidden"
+            />
           )}
           <div
             aria-hidden="true"
@@ -342,7 +331,7 @@ function UsageLimitCard({
                     <UsageLimitToolButton
                       label={t(
                         'components.native-chat.usageLimitActions.handOff',
-                        'Hand off to agent'
+                        'Hand off to another agent'
                       )}
                       disabled={actions.disabled}
                       busy={actions.preparing}

@@ -17,8 +17,7 @@ import { catalogUpdateCandidate } from './plugin-cli-catalog-candidates'
 import {
   gitInstallCandidate,
   localInstallCandidate,
-  type PluginCliInstallCandidate,
-  type PluginCliSettledCandidate
+  type PluginCliInstallCandidate
 } from './plugin-cli-install-candidates'
 import {
   candidateHost,
@@ -40,18 +39,19 @@ export type PluginCliUpdateOutcome =
       approval?: string
     }
 
+type Settled = { status: 'up-to-date' | 'pinned'; reason: string }
+
 async function updateCandidate(
   deps: PluginCliInstallDeps,
-  entry: PluginLockEntry,
-  settleDroppedCatalog: boolean
-): Promise<PluginCliInstallCandidate | PluginCliSettledCandidate> {
+  entry: PluginLockEntry
+): Promise<PluginCliInstallCandidate | Settled> {
   const host = candidateHost(deps)
   const { source } = entry
   switch (source.kind) {
     case 'bundled':
       return { status: 'pinned', reason: 'It is bundled with Orca and updates with Orca.' }
     case 'marketplace':
-      return catalogUpdateCandidate(host, deps.catalogs, entry, settleDroppedCatalog)
+      return catalogUpdateCandidate(host, deps.catalogs, entry)
     case 'local-path':
       return localInstallCandidate(host, source.path)
     case 'git': {
@@ -63,7 +63,7 @@ async function updateCandidate(
       }
       // Why: an install from a version tag follows the newest version tag, like a fresh install.
       const followsTags = isValidAppVersion(source.ref)
-      const stopped: { settled: PluginCliSettledCandidate | null } = { settled: null }
+      const stopped: { settled: Settled | null } = { settled: null }
       const candidate = await gitInstallCandidate(
         host,
         { url: source.url, ref: followsTags ? '' : source.ref },
@@ -85,7 +85,7 @@ async function updateCandidate(
 }
 
 function isCandidate(
-  value: PluginCliInstallCandidate | PluginCliSettledCandidate
+  value: PluginCliInstallCandidate | Settled
 ): value is PluginCliInstallCandidate {
   return 'install' in value
 }
@@ -93,8 +93,7 @@ function isCandidate(
 export async function updatePluginFromCli(
   deps: PluginCliInstallDeps,
   pluginKey: string,
-  approvalFingerprint: string | undefined,
-  options: { settleDroppedCatalog?: boolean } = {}
+  approvalFingerprint: string | undefined
 ): Promise<PluginCliUpdateOutcome> {
   assertPluginSystemEnabled(deps.service)
   const entry = (await deps.catalogs.installer.readInstallLockfile()).plugins[pluginKey]
@@ -110,7 +109,7 @@ export async function updatePluginFromCli(
       }
     )
   }
-  const next = await updateCandidate(deps, entry, options.settleDroppedCatalog === true)
+  const next = await updateCandidate(deps, entry)
   if (isCandidate(next) && next.contentHash !== entry.contentHash) {
     try {
       return {
@@ -160,9 +159,7 @@ export async function updateAllPluginsFromCli(
       continue
     }
     try {
-      result.updates.push(
-        await updatePluginFromCli(deps, entry.pluginKey, undefined, { settleDroppedCatalog: true })
-      )
+      result.updates.push(await updatePluginFromCli(deps, entry.pluginKey, undefined))
     } catch (error) {
       if (error instanceof PluginApprovalRequiredError) {
         result.approvals.push(error.data)

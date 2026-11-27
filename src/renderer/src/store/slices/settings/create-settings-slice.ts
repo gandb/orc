@@ -1,10 +1,6 @@
 import { normalizeNativeChatAppearanceSettings } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import {
-  runtimeStatusSubscriptionsFor,
-  type RuntimeStatuses
-} from '../runtime-status/views/runtime-status-subscriptions'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import { toast } from 'sonner'
 import {
@@ -156,11 +152,11 @@ async function persistSettingsUpdates(
 /** Every known host has a recorded status entry, and no entry survives for a host that is gone. */
 function hasCompleteRuntimeStatusCoverage(
   runtimeEnvironments: AppState['runtimeEnvironments'],
-  statuses: RuntimeStatuses
+  runtimeStatusByEnvironmentId: AppState['runtimeStatusByEnvironmentId']
 ): boolean {
   return (
-    new Set(runtimeEnvironments.map(({ id }) => id)).size === statuses.size &&
-    runtimeEnvironments.every(({ id }) => statuses.has(id))
+    new Set(runtimeEnvironments.map(({ id }) => id)).size === runtimeStatusByEnvironmentId.size &&
+    runtimeEnvironments.every(({ id }) => runtimeStatusByEnvironmentId.has(id))
   )
 }
 
@@ -170,8 +166,7 @@ async function verifyRuntimeEnvironmentReachable(environmentId: string | null): 
   }
   const response = await window.api.runtimeEnvironments.getStatus({
     selector: environmentId,
-    timeoutMs: 15_000,
-    force: true
+    timeoutMs: 15_000
   })
   const status = unwrapRuntimeRpcResult<RuntimeStatus>(response)
   assertRuntimeStatusCompatible(status)
@@ -179,11 +174,7 @@ async function verifyRuntimeEnvironmentReachable(environmentId: string | null): 
   markRuntimeEnvironmentCompatible(environmentId, status)
 }
 
-export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> = (
-  set,
-  get,
-  store
-) => ({
+export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> = (set, get) => ({
   settings: null,
   worktreeVisibilityDefaultsByHost: {},
   worktreeVisibilityDefaultsSupportedRuntimeEnvironmentId: null,
@@ -192,14 +183,12 @@ export const createSettingsSlice: StateCreator<AppState, [], [], SettingsSlice> 
 
   fetchSettings: async (options) => {
     await ownerHydration.fetchSettingsWithOwnerHydration({ options, set, get })
-    const { runtimeEnvironmentCatalogHydrated, runtimeEnvironments } = get()
+    const { runtimeEnvironmentCatalogHydrated, runtimeEnvironments, runtimeStatusByEnvironmentId } =
+      get()
     // Probe all hosts only for incomplete/stale coverage; a recorded null still counts as checked.
     if (
       !runtimeEnvironmentCatalogHydrated ||
-      !hasCompleteRuntimeStatusCoverage(
-        runtimeEnvironments,
-        runtimeStatusSubscriptionsFor(store).readStatuses()
-      ) ||
+      !hasCompleteRuntimeStatusCoverage(runtimeEnvironments, runtimeStatusByEnvironmentId) ||
       // Why: coverage is blind to catalog edits from another client or the orca CLI.
       isRuntimeCatalogListingStale()
     ) {

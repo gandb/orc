@@ -15,7 +15,7 @@ import { createStructuredAgentSessionTabSurface as createTabs } from './structur
 import { flushStructuredAgentSessionHost } from '../termination/structured-agent-session-host-teardown'
 import type * as HostTypes from './structured-agent-session-host-types'
 import { StructuredAgentSessionEventRecovery as EventRecovery } from '../termination/structured-agent-session-event-recovery'
-import { StructuredAgentSessionBackgroundTaskChannel as Background } from '../publication/subscribers/structured-agent-session-background-task-channel'
+import { StructuredAgentSessionBackgroundTaskChannel as BackgroundTasks } from '../publication/subscribers/structured-agent-session-background-task-channel'
 import { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import { createStructuredAgentSessionPublicationWiring } from './structured-agent-session-publication-wiring'
 import * as resume from '../recovery/structured-agent-session-restart-resume-host'
@@ -45,12 +45,12 @@ export class StructuredAgentSessionHost {
     () => this.deps,
     this.queued,
     (sessionId) => this.restartResume.onAgentStarted(sessionId),
-    (sessionId) => this.background.publish(sessionId),
-    (sessionId) => this.background.read(sessionId),
+    (sessionId) => this.backgroundTasks.publish(sessionId),
+    (sessionId) => this.backgroundTasks.read(sessionId),
     (sessionId) => this.runtimeState?.startFlights.projectsStarting(sessionId) ?? false,
     this.sessions,
     (sessionId, cut) => this.usageLimitContinue?.readState(sessionId, cut),
-    (sessionId, readers) => this.runtimeState?.currentEventSink(sessionId)?.liveText(readers) ?? []
+    (sessionId) => this.runtimeState?.currentEventSink(sessionId)?.liveText() ?? []
   )
   private readonly tasks = new StructuredAgentSessionTaskQueue()
   private readonly runtimeState: StructuredAgentSessionHostRuntimeState
@@ -59,7 +59,7 @@ export class StructuredAgentSessionHost {
   private readonly lifetime: HostTypes.StructuredAgentSessionConversationLifetime
   private readonly conversationDelivery: conversation.StructuredAgentSessionConversationDelivery
   private readonly eventRecovery: EventRecovery
-  private readonly background: Background
+  private readonly backgroundTasks: BackgroundTasks
   readonly restartResume: StructuredAgentSessionRestartResume
 
   readonly usageLimitContinue: ReturnType<typeof usageLimit.start>
@@ -68,7 +68,7 @@ export class StructuredAgentSessionHost {
     // Collaborators share a logger wrapper that cannot fail the operation it reports.
     this.deps = deps = sessionLogger.withNeverThrowingLogger(deps)
     this.clientDelivery.watchAtRestCommands(deps.adapter)
-    this.background = new Background(
+    this.backgroundTasks = new BackgroundTasks(
       deps,
       this.sessions,
       this.clientDelivery.subscribers,
@@ -96,7 +96,9 @@ export class StructuredAgentSessionHost {
       deliveryOrder: this.runtimeState.deliveryOrder,
       startFlights: this.runtimeState.startFlights,
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
-      stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
+      // Retire at rest; the next start refreshes login and permission mode.
+      stopOutgrownAgent: (id) => this.lifetime.stopAgent(id, { cause: 'evict', resting: true }),
+      stopPermissionTransitionChild: (id) => this.lifetime.stopAgent(id, { cause: 'evict' }),
       clientDelivery: this.clientDelivery
     })
     this.startup = createStartupRecovery(deps, this.runtimeState.reconcileLeases, this.runtimeState)
@@ -141,7 +143,7 @@ export class StructuredAgentSessionHost {
 
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
   loadedSessionIds = this.sessions.loadedSessionIds
-  chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
+  hasLoadedProviders = (): boolean => this.loadedSessionIds().length > 0
   readonly reads = createStructuredAgentSessionConversationReads(() => ({
     ...this.lifetimeContext(),
     serialize: this.serialize,
@@ -153,7 +155,7 @@ export class StructuredAgentSessionHost {
   attentionReads = this.reads.attentionReads
   readModelCatalog = this.reads.readModelCatalog
   childAccountHome = this.reads.childAccountHome
-  releaseOffAccount = (...a: [string, () => boolean]) => this.conversationDelivery.offAccount(...a)
+  prospectiveAccountHome = this.reads.prospectiveAccountHome
 
   handleAdapterEvent = (e: Parameters<EventRecovery['handle']>[0]) => this.eventRecovery.handle(e)
 
@@ -182,9 +184,8 @@ export class StructuredAgentSessionHost {
   /** Release resources; user-close cancels cut turns, while eviction leaves their failure reportable. */
   close: typeof this.lifetime.close = (...args) => this.lifetime.close(...args)
 
-  /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
-   *  so does a viewer unless `anyway`. */
-  releaseIdleSession = (id: string, anyway?: boolean) => this.lifetime.idleSweep.release(id, anyway)
+  /** Stop a finished background run's agent now, as the idle sweep would; viewed or owed work keeps it. */
+  releaseIdleSession = (sessionId: string) => this.lifetime.idleSweep.release(sessionId)
 
   /** Stop hidden children too, using one bounded host snapshot. */
   sleepWorkspace = createStructuredAgentSessionWorkspaceSleeper(() => this.collaborators())
@@ -222,8 +223,8 @@ export class StructuredAgentSessionHost {
   attach = this.entry.attach
   create = this.entry.create
 
-  /** Barrier for streamed event writes; `landed` waits for admitted writes only (relay acks). */
-  flushStreamedEvents = (id: string, landed?: true) => this.runtimeState.flushEventSink(id, landed)
+  /** Test-only barrier for streamed event writes. */
+  flushStreamedEvents = (id: string) => this.runtimeState.flushEventSink(id)
 
   /** Quit stops delivery and queued-card handover. */
   stopDelivery = () => {
@@ -270,7 +271,7 @@ export class StructuredAgentSessionHost {
 
   waitForSendSettlement = this.clientDelivery.waitForSendSettlement
 
-  readonly mutations = mutationWiring.structuredAgentSessionMutationDelegates(
+  private mutations = mutationWiring.structuredAgentSessionMutationDelegates(
     () => this.mutationContext(),
     () => this.attachContext()
   )
@@ -286,21 +287,21 @@ export class StructuredAgentSessionHost {
   conversationCommand = this.conversationCommands.run
   readCommands = this.reads.readCommands
 
-  handoffStatus = (sessionId: string) => this.background.handoffStatus(sessionId)
+  handoffStatus = (sessionId: string) => this.backgroundTasks.handoffStatus(sessionId)
 
-  history: Background['history'] = (...args) => this.background.history(...args)
+  history: BackgroundTasks['history'] = (...args) => this.backgroundTasks.history(...args)
 
   readonly continuationContext: ReturnType<typeof contextReader>
 
   /** Opens the conversation at rest, starting no agent; Orca's own notes write through it. */
   conversation = (sessionId: string) => this.lifetime.conversation(sessionId)
   observeConversationPublications = this.sessions.observeConversationPublications
-  forkBoundary: Background['forkBoundary'] = (...a) => this.background.forkBoundary(...a)
-  savedContent = (sessionId: string) => this.background.savedContent(sessionId)
+  forkBoundary: BackgroundTasks['forkBoundary'] = (...a) => this.backgroundTasks.forkBoundary(...a)
+  savedContent = (sessionId: string) => this.backgroundTasks.savedContent(sessionId)
   /** A conversation's bounded journal reads, opened at rest. */
   journalReads = async (id: string) => (await this.conversation(id)).journal.reads
-  historyItem = (id: string, itemId: string) => this.background.historyItem(id, itemId)
-  conversationOutline = (sessionId: string) => this.background.conversationOutline(sessionId)
+  historyItem = (id: string, itemId: string) => this.backgroundTasks.historyItem(id, itemId)
+  conversationOutline = (sessionId: string) => this.backgroundTasks.conversationOutline(sessionId)
   namingPrompt = this.reads.namingPrompt
   approvalPrompt = this.reads.approvalPrompt
   automationRun = this.reads.automationRun
@@ -316,15 +317,15 @@ export class StructuredAgentSessionHost {
 
   currentWork = this.clientDelivery.readCurrentWork
   currentWorkAtRest = this.reads.currentWorkAtRest
-  readCurrentRequests: Background['currentRequests'] = (req) => this.background.currentRequests(req)
+  readCurrentRequests: BackgroundTasks['currentRequests'] = (...a) =>
+    this.backgroundTasks.currentRequests(...a)
 
   observeJournalPublications = this.clientDelivery.observeJournalPublications
 
-  subscribe: Background['subscribe'] = (input) => this.background.subscribe(input)
+  subscribe: BackgroundTasks['subscribe'] = (input) => this.backgroundTasks.subscribe(input)
 
   settleLateDispatch = this.mutations.settleLateDispatch
   publishWorkChanged: (sessionId: string) => void = this.clientDelivery.publishGenerationEnded
-  publishBackgroundTasks = (sessionId: string): void => this.background.publish(sessionId)
 
   publishChildWorkEvidence = this.clientDelivery.publishChildWork
   unsubscribe = (id: string, key: string): void => this.clientDelivery.subscribers.close(id, key)

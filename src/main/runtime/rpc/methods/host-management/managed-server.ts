@@ -29,8 +29,7 @@ export const MANAGED_SERVER_METHODS = [
     name: 'managedServer.update',
     permission: 'host-admin',
     params: ManagedServerUpdate,
-    handler: ({ selector, force, endInProcessTerminals }) =>
-      actions().update(selector, force === true, undefined, endInProcessTerminals === true)
+    handler: ({ selector, force }) => actions().update(selector, force === true)
   }),
   defineMethod({
     name: 'managedServer.rollback',

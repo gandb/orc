@@ -1,4 +1,3 @@
-import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { HostUsageLimitCut } from '../../recovery/structured-agent-session-usage-limit-chain'
 import { readForkMarker } from '../history/agent-session-fork-marker'
 import { StructuredAgentSessionJournalObservers } from '../../observations/structured-agent-session-journal-observers'
@@ -80,7 +79,7 @@ export class StructuredAgentSessionClientDelivery {
       id: string,
       cut: HostUsageLimitCut | null
     ) => AgentSessionStatusSummary['usageLimitContinue'],
-    readLiveText?: (id: string, readers?: LiveTextReaders) => readonly AgentJournalRenderItem[]
+    readLiveText?: (id: string) => readonly AgentJournalRenderItem[]
   ) {
     this.requestFailures = createStructuredAgentSessionHostRequestFailures(sessions, deps)
     this.savedStatus = new StructuredAgentSessionSavedStatus(deps)
@@ -111,7 +110,6 @@ export class StructuredAgentSessionClientDelivery {
     this.subscribers = new AgentSessionSubscribers({
       ...(readLiveText ? { readLiveText } : {}),
       readForkJournal: (id) => this.sessions.get(id)?.journal,
-      readSessionJournal: (id) => this.sessions.get(id)?.journal,
       readForkMarker: (sessionId) => readForkMarker(this.deps().store, sessionId),
       readCommands: (sessionId, commandsOnRequest) =>
         this.readCommands(sessionId, commandsOnRequest),

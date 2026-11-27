@@ -63,8 +63,7 @@ export function applyAntigravityChatAuthConfig(
         }
         throw error
       }
-      // agy's login and any sign-in under way are agy's, not the method's; surfaces just re-read.
-      antigravityChatSignIn.set({ ...antigravityChatSignIn.get().value })
+      antigravityChatSignIn.set({ auth: 'unknown', flow: null })
       agentModelCatalogStore.expireAgent('antigravity')
       return next
     })

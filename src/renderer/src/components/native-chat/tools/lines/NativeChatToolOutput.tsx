@@ -66,8 +66,7 @@ export function NativeChatToolOutput({
       const item = await readStructuredAgentSessionItem(owner.target, owner.sessionId, itemId)
       const payload = item?.itemId === itemId ? nativeChatToolFullPayload(item.body) : null
       if (!payload) {
-        finish({ failed: true })
-        return
+        throw new Error('Output is unavailable')
       }
       finish({ full: payload })
     } catch {

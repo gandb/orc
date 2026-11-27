@@ -1,8 +1,7 @@
 import { useEffect } from 'react'
 import type { editor } from 'monaco-editor'
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStore } from '@/store/index'
 import {
   resolveNewModelLineEnding,
   type EditorLineEnding
@@ -17,7 +16,6 @@ import {
 
 export function resolveOpenFileNewModelLineEnding(
   state: AppState,
-  statuses: RuntimeStatuses,
   fileId: string,
   language: string
 ): EditorLineEnding | null {
@@ -30,9 +28,7 @@ export function resolveOpenFileNewModelLineEnding(
     setting,
     // Explicit LF/CRLF needs no host lookup.
     hostPlatform:
-      setting === 'lf' || setting === 'crlf'
-        ? null
-        : resolveEditorFileHostPlatform(state, statuses, file),
+      setting === 'lf' || setting === 'crlf' ? null : resolveEditorFileHostPlatform(state, file),
     language
   })
 }
@@ -107,8 +103,8 @@ export function useNewModelLineEnding(
   fileId: string,
   language: string
 ): void {
-  const lineEnding = useAppStoreWithHostStatuses((state, statuses) =>
-    resolveOpenFileNewModelLineEnding(state, statuses, fileId, language)
+  const lineEnding = useAppStore((state) =>
+    resolveOpenFileNewModelLineEnding(state, fileId, language)
   )
   useEffect(() => {
     const model = mountedEditor?.getModel()

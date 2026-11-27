@@ -64,7 +64,7 @@ export abstract class RateLimitServiceFetchControl extends RateLimitServiceState
   }
 
   protected clearQueuedFetches(): void {
-    this.fullFetchQueued = null
+    this.fullFetchQueued = false
     this.codexOnlyFetchQueued = false
     this.claudeOnlyFetchQueued = false
     this.grokOnlyFetchQueued = false

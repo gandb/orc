@@ -31,10 +31,7 @@ export type TerminalPaneMountContext = {
   getHttpLinkSourceOwnerForPane: (
     paneId: number
   ) => ReturnType<typeof resolveTerminalHttpLinkSourceOwner>
-  getHttpLinkActionDestinations: (
-    paneId: number,
-    url?: string
-  ) => TerminalHttpLinkActionDestinations
+  getHttpLinkActionDestinations: (paneId: number) => TerminalHttpLinkActionDestinations
   getLinkActionContext: (paneId: number) => TerminalLinkActionContext | null
   canOpenOwnedBrowserForPane: (paneId: number) => boolean
   requestOpenLinksInAppPreference: TerminalLinkRoutingPreferenceRequester

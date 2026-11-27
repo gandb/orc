@@ -2,8 +2,10 @@ import type { ExecutionHostId } from '../../../../shared/execution-host/executio
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { retireTerminalSurfaceFromPersistence } from '../../terminal/surface/mobile-session-terminal-persistence-retirement'
 import type { OrchestrationDb } from '../db/orchestration-db'
-import type { WorkerTurnStopReportDeps } from '../workers/turn-stops/worker-turn-stop-report'
-import { observeWorker } from '../workers/turn-stops/worker-presence-report'
+import {
+  reportWorkerTurnStop,
+  type WorkerTurnStopReportDeps
+} from '../workers/turn-stops/worker-turn-stop-report'
 import {
   planLegacyWorkerTerminalRecovery,
   type LegacyWorkerTerminalRecoveryPlan
@@ -118,7 +120,7 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
   }
 
   reconcileMissing(
-    candidate: Pick<LegacyWorkerRecoveryCandidate, 'dispatchId' | 'terminalHandle' | 'ptyId'>,
+    candidate: LegacyWorkerRecoveryCandidate,
     lostWorkers: LostWorkerReport | null = null
   ): boolean {
     try {
@@ -145,20 +147,15 @@ export class RuntimeLegacyWorkerTerminalRecoveryPersistence {
           .lastOutput(candidate.ptyId)
           .catch(() => undefined)
           .then((lastOutput) =>
-            observeWorker(
+            reportWorkerTurnStop(
               db,
               { kind: 'local', dispatch: before },
               {
-                presence: 'gone',
-                fence: candidate.terminalHandle,
-                legacyStopKey: 'gone',
-                gone: {
-                  from: candidate.terminalHandle,
-                  reason: 'lost',
-                  cause: 'its terminal was gone when Orca restarted',
-                  lastOutput
-                },
-                settle: () => settled
+                from: candidate.terminalHandle,
+                reason: 'lost',
+                cause: 'its terminal was gone when Orca restarted',
+                lastOutput,
+                settled
               },
               lostWorkers.reportDeps
             )

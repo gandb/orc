@@ -1,6 +1,5 @@
-import { Suspense, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import {
   closePluginUpdateReviewDialog,
   usePluginUpdateReviewDialogStore
@@ -10,30 +9,10 @@ import {
   resolvePluginUpdateReviews,
   usePluginUpdateReviewNoticesStore
 } from '@/store/plugins/updates/plugin-update-review-toast'
-import type { PluginListEntry } from '../list/plugin-list-entries'
+import { pluginListEntryFromInstalled, type PluginListEntry } from '../list/plugin-list-entries'
+import { PluginUpdateReviewToast } from '../review/PluginUpdateReviewToast'
 import { useOrcaVersion } from '../state/use-plugin-page-navigation'
-
-const PluginUpdateReviewToast = lazy(() =>
-  import('../review/PluginUpdateReviewToast').then((module) => ({
-    default: module.PluginUpdateReviewToast
-  }))
-)
-const PluginUpdateAllDialog = lazy(() =>
-  import('./PluginUpdateAllDialog').then((module) => ({
-    default: module.PluginUpdateAllDialog
-  }))
-)
-
-async function loadPluginUpdateEntries(pluginKeys: readonly string[]): Promise<PluginListEntry[]> {
-  const [{ pluginListEntryFromInstalled }, plugins] = await Promise.all([
-    import('../list/plugin-list-entries'),
-    window.api.plugins.list()
-  ])
-  const wanted = new Set(pluginKeys)
-  return plugins
-    .filter((plugin) => wanted.has(plugin.pluginKey))
-    .map((plugin) => pluginListEntryFromInstalled(plugin))
-}
+import { PluginUpdateAllDialog } from './PluginUpdateAllDialog'
 
 const TOAST_ID = 'plugin-update-review'
 
@@ -55,14 +34,12 @@ function useHeldUpdateToast(): void {
       }
       toast.custom(
         () => (
-          <Suspense fallback={null}>
-            <PluginUpdateReviewToast
-              key={pluginUpdateReviewNoticesKey(notices)}
-              notices={notices}
-              onResolved={resolvePluginUpdateReviews}
-              onResize={show}
-            />
-          </Suspense>
+          <PluginUpdateReviewToast
+            key={pluginUpdateReviewNoticesKey(notices)}
+            notices={notices}
+            onResolved={resolvePluginUpdateReviews}
+            onResize={show}
+          />
         ),
         {
           id: TOAST_ID,
@@ -97,11 +74,16 @@ export function PluginUpdateReviewHost(): React.JSX.Element | null {
       return
     }
     let stale = false
-    void loadPluginUpdateEntries(request.pluginKeys)
-      .then((entries) => {
+    void window.api.plugins
+      .list()
+      .then((plugins) => {
         if (stale) {
           return
         }
+        const wanted = new Set(request.pluginKeys)
+        const entries = plugins
+          .filter((plugin) => wanted.has(plugin.pluginKey))
+          .map((plugin) => pluginListEntryFromInstalled(plugin))
         // Why close when empty: the plugins were removed since the toast, so nothing is left to review.
         if (entries.length === 0) {
           closePluginUpdateReviewDialog()
@@ -123,16 +105,14 @@ export function PluginUpdateReviewHost(): React.JSX.Element | null {
     return null
   }
   return (
-    <Suspense fallback={null}>
-      <PluginUpdateAllDialog
-        key={request.id}
-        open
-        entries={loaded.entries}
-        orcaVersion={orcaVersion}
-        onClose={closePluginUpdateReviewDialog}
-        // Why nothing to reload: main's install events refresh what the rest of Orca shows.
-        onUpdated={async () => undefined}
-      />
-    </Suspense>
+    <PluginUpdateAllDialog
+      key={request.id}
+      open
+      entries={loaded.entries}
+      orcaVersion={orcaVersion}
+      onClose={closePluginUpdateReviewDialog}
+      // Why nothing to reload: main's install events refresh what the rest of Orca shows.
+      onUpdated={async () => undefined}
+    />
   )
 }

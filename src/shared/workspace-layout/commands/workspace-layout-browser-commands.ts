@@ -27,21 +27,20 @@ export function closeBrowserPage(
   return withPageIds(model, command, (pageIds) => pageIds.filter((id) => id !== command.pageId))
 }
 
-export function replaceTabContent(
+export function replaceBrowserPage(
   model: WorkspaceLayoutModel,
-  command: CommandOf<'replaceTabContent'>
+  command: CommandOf<'replaceBrowserPage'>
 ): Applied {
-  const { browserTabId, pageId, newPageId } = command.replacement
-  return withPageIds(model, { workspace: command.workspace, browserTabId }, (pageIds) => {
-    if (pageIds.includes(newPageId)) {
+  return withPageIds(model, command, (pageIds) => {
+    if (pageIds.includes(command.newPageId)) {
       return pageIds
     }
-    if (holdsBrowserPage(model, newPageId)) {
+    if (holdsBrowserPage(model, command.newPageId)) {
       return 'page_exists'
     }
-    return pageIds.includes(pageId)
-      ? pageIds.map((id) => (id === pageId ? newPageId : id))
-      : [...pageIds, newPageId]
+    return pageIds.includes(command.pageId)
+      ? pageIds.map((id) => (id === command.pageId ? command.newPageId : id))
+      : [...pageIds, command.newPageId]
   })
 }
 

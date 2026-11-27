@@ -26,7 +26,7 @@ type TerminalWebLinkClickDeps = Pick<
   sourceOwner?: HttpLinkSourceOwner
   requestOpenLinksInAppPreference?: TerminalLinkRoutingPreferenceRequester
   linkActionContext?: TerminalLinkActionContext | null
-  getActionDestinations?: (url: string) => TerminalHttpLinkActionDestinations
+  actionDestinations?: TerminalHttpLinkActionDestinations
 }
 
 export function handleTerminalWebLinkClick(
@@ -51,15 +51,12 @@ export function handleTerminalWebLinkClick(
           : { kind: 'local' }),
       requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
       linkActionContext: deps.linkActionContext,
-      actionDestinations: deps.getActionDestinations?.(completeUrl)
+      actionDestinations: deps.actionDestinations
     })
     // Use logical hit testing because WebLinksAddon knows only a physical row of wrapped URLs.
     event.preventDefault()
   } else {
-    handled = handleOscLink(url, event, {
-      ...deps,
-      actionDestinations: deps.getActionDestinations?.(url)
-    })
+    handled = handleOscLink(url, event, deps)
   }
 
   if (handled) {

@@ -18,8 +18,6 @@ export type TreeNode = {
   isSymlink?: boolean
   /** A folder too big for one page shows how many entries it has. */
   entryCount?: number
-  /** A search result names the folder it is in; tree rows show that by indent. */
-  folder?: string
 }
 
 export type DirectoryState = {
@@ -42,12 +40,12 @@ export type InlineStatusNode = {
   message?: string
 }
 
-/** Ends a part-loaded folder with "Show more". */
+/** Ends a part-loaded folder: "Show more" in the tree, "Searched N of M" in filter results. */
 export type FolderPagingNode = {
   id: string
   relativePath: string
   depth: number
-  kind: 'more'
+  kind: 'more' | 'searched'
   loaded: number
   total: number
 }
@@ -123,13 +121,14 @@ function visitDirectory(
       }
     }
   }
-  const paging = folderPagingNode(relativePath, depth, state)
+  const paging = folderPagingNode('more', relativePath, depth, state)
   if (paging) {
     rows.push(paging)
   }
 }
 
 function folderPagingNode(
+  kind: FolderPagingNode['kind'],
   relativePath: string,
   depth: number,
   state: DirectoryState | undefined
@@ -139,10 +138,10 @@ function folderPagingNode(
   }
   const loaded = state.entries.length
   return {
-    id: `more:${relativePath}`,
+    id: `${kind}:${relativePath}`,
     relativePath,
     depth,
-    kind: 'more',
+    kind,
     loaded,
     // A folder that changed between pages can report a total at or below what is shown.
     total: Math.max(state.total ?? 0, loaded + 1)
@@ -150,61 +149,46 @@ function folderPagingNode(
 }
 
 /**
- * Paths in folders already listed whose name contains `query`, as the search reports them (folders as `dir/`).
- * The host's search sees no SSH workspace and none offline; what was opened still answers.
+ * Rows whose name contains the query, across every folder loaded so far, with their parent folders.
+ * A part-loaded folder always shows, ending in a row that says how much of it was searched.
  */
-export function listedPathMatches(
-  cache: DirectoryCache,
-  query: string,
-  limit: number,
-  /** Paths already shown, which take none of the limit. */
-  skip: ReadonlySet<string>
-): string[] {
+export function filterDirectoryCache(cache: DirectoryCache, query: string): FileExplorerRow[] {
   const needle = query.trim().toLowerCase()
-  const found: string[] = []
-  const visit = (relativePath: string): void => {
-    const entries = getDirectoryCacheState(cache, relativePath)?.entries ?? []
-    for (const entry of [...entries].sort(compareDirectoryEntries)) {
-      if (found.length >= limit || !shouldIncludeMobileFileExplorerEntry(entry)) {
-        continue
-      }
-      const childPath = joinRelativePath(relativePath, entry.name)
-      const path = entry.isDirectory ? `${childPath}/` : childPath
-      if (entry.name.toLowerCase().includes(needle) && !skip.has(path)) {
-        found.push(path)
-      }
-      if (entry.isDirectory) {
-        visit(childPath)
-      }
-    }
-  }
+  const rows: FileExplorerRow[] = []
   if (needle !== '') {
-    visit('')
+    collectMatches('', 0, cache, needle, rows)
   }
-  return found
+  return rows
 }
 
-/** A workspace search's paths as rows, each naming its folder; `dir/` paths are folders. */
-export function searchResultRows(paths: readonly string[]): TreeNode[] {
-  return paths.flatMap((path) => {
-    const isDirectory = path.endsWith('/')
-    const relativePath = isDirectory ? path.slice(0, -1) : path
-    const slash = relativePath.lastIndexOf('/')
-    const name = relativePath.slice(slash + 1)
-    if (!shouldIncludeMobileFileExplorerEntry({ name, isDirectory })) {
-      return []
+function collectMatches(
+  relativePath: string,
+  depth: number,
+  cache: DirectoryCache,
+  needle: string,
+  rows: FileExplorerRow[]
+): boolean {
+  const state = getDirectoryCacheState(cache, relativePath)
+  const entries = (state?.entries ?? [])
+    .filter(shouldIncludeMobileFileExplorerEntry)
+    .sort(compareDirectoryEntries)
+  let matched = false
+  for (const entry of entries) {
+    const childPath = joinRelativePath(relativePath, entry.name)
+    const nameMatches = entry.name.toLowerCase().includes(needle)
+    const childRows: FileExplorerRow[] = []
+    const childMatches =
+      entry.isDirectory && collectMatches(childPath, depth + 1, cache, needle, childRows)
+    if (nameMatches || childMatches) {
+      rows.push(toTreeNode(entry, childPath, depth, cache), ...childRows)
+      matched = true
     }
-    return [
-      {
-        id: `${isDirectory ? 'dir' : 'file'}:${relativePath}`,
-        name,
-        relativePath,
-        depth: 0,
-        kind: isDirectory ? 'directory' : getMobileFileKind(relativePath),
-        folder: slash === -1 ? '' : relativePath.slice(0, slash)
-      }
-    ]
-  })
+  }
+  const searched = folderPagingNode('searched', relativePath, depth, state)
+  if (searched) {
+    rows.push(searched)
+  }
+  return matched || searched !== null
 }
 
 function toTreeNode(

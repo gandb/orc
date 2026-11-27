@@ -10,14 +10,19 @@ import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
 } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  makePaneKey,
+  parseLegacyNumericPaneKey,
+  parsePaneKey
+} from '../../../../../../shared/workspace-layout/stable-pane-id'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
 } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { resolveRuntimePaneTitleLeafId } from '../../../../../../shared/workspace-layout/terminal-topology/runtime-pane-title-leaf-id'
 import { resolveAgentRowState } from '../../../../../../shared/agent-status/presentation/agent-row-decay-state'
 import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 import { buildTitleDerivedAgentRows } from './worktree-title-derived-agent-rows'
-import { legacyStatusTitleRowKey } from './legacy-status-title-row-key'
 import type { TitleDerivedPaneForeground } from './title-derived-pane-agent-identity'
 import { buildSubagentChildRows } from './worktree-subagent-child-rows'
 import { compareWorktreeAgentRows } from './worktree-agent-row-order'
@@ -26,25 +31,61 @@ import { agentEntrySessionStartedAt as effectiveWorktreeAgentRowStartedAt } from
 import { resolveRowAgentType } from './worktree-agent-row-type'
 import { entryWithRuntimeOrchestration } from './worktree-agent-row-orchestration'
 
-function collectCompletedWorkerParentPaneKeys(args: {
+function markSeenPaneKeyForCurrentTab(args: {
+  paneKey: string | undefined
+  currentTabsById: ReadonlyMap<string, TerminalTab>
+  terminalLayoutsByTabId?: Record<string, TerminalLayoutSnapshot | undefined>
+  seenPaneKeys: Set<string>
+}): void {
+  if (!args.paneKey) {
+    return
+  }
+  const parsed = parsePaneKey(args.paneKey)
+  if (parsed) {
+    if (args.currentTabsById.has(parsed.tabId)) {
+      args.seenPaneKeys.add(args.paneKey)
+    }
+    return
+  }
+
+  const legacy = parseLegacyNumericPaneKey(args.paneKey)
+  if (!legacy || !args.currentTabsById.has(legacy.tabId)) {
+    return
+  }
+  args.seenPaneKeys.add(args.paneKey)
+  const leafId = resolveRuntimePaneTitleLeafId(
+    args.terminalLayoutsByTabId?.[legacy.tabId],
+    legacy.numericPaneId
+  )
+  if (leafId) {
+    args.seenPaneKeys.add(makePaneKey(legacy.tabId, leafId))
+  }
+}
+
+function markCompletedWorkerParentPaneKeysSeen(args: {
   entries: AgentStatusEntry[]
   runtimeAgentOrchestrationByPaneKey?: Record<string, AgentStatusOrchestrationContext>
+  terminalLayoutsByTabId?: Record<string, TerminalLayoutSnapshot | undefined>
   currentTabsById: ReadonlyMap<string, TerminalTab>
-}): Set<string> {
-  const parentPaneKeys = new Set<string>()
-  for (const entry of args.entries) {
+  seenPaneKeys: Set<string>
+}): void {
+  const markEntry = (entry: AgentStatusEntry): void => {
     const rowEntry = entryWithRuntimeOrchestration(entry, args.runtimeAgentOrchestrationByPaneKey)
     if (rowEntry.state !== 'done') {
-      continue
+      return
     }
     // Completed workers may own a visible parent pane’s stale spinner title.
-    const parentPaneKey = rowEntry.orchestration?.parentPaneKey
-    const parent = parseAgentStatusPaneIdentity(parentPaneKey)
-    if (parentPaneKey && parent && args.currentTabsById.has(parent.tabId)) {
-      parentPaneKeys.add(parentPaneKey)
-    }
+    markSeenPaneKeyForCurrentTab({
+      paneKey: rowEntry.orchestration?.parentPaneKey,
+      currentTabsById: args.currentTabsById,
+      terminalLayoutsByTabId: args.terminalLayoutsByTabId,
+      seenPaneKeys: args.seenPaneKeys
+    })
   }
-  return parentPaneKeys
+
+  for (const entry of args.entries) {
+    markEntry(entry)
+  }
 }
 
 export function buildExplicitWorktreeAgentRows(
@@ -128,25 +169,15 @@ export function buildWorktreeAgentRows(args: {
     }
   }
 
-  const doneParentPaneKeys = collectCompletedWorkerParentPaneKeys({
+  markCompletedWorkerParentPaneKeysSeen({
     entries: args.entries,
     runtimeAgentOrchestrationByPaneKey: args.runtimeAgentOrchestrationByPaneKey,
-    currentTabsById
+    terminalLayoutsByTabId: args.terminalLayoutsByTabId,
+    currentTabsById,
+    seenPaneKeys
   })
-  for (const paneKey of doneParentPaneKeys) {
-    seenPaneKeys.add(paneKey)
-  }
 
-  const titleRows = buildTitleDerivedAgentRows({ ...args, seenPaneKeys })
-  // Why: only done-worker parents hide a title row here; explicit legacy entries keep theirs as cleanup evidence.
-  const hiddenTitleRowKeys = new Set(
-    Array.from(doneParentPaneKeys, (paneKey) =>
-      legacyStatusTitleRowKey(paneKey, args.terminalLayoutsByTabId, (tabId) =>
-        titleRows.filter((row) => row.tab.id === tabId)
-      )
-    )
-  )
-  rows.push(...titleRows.filter((row) => !hiddenTitleRowKeys.has(row.paneKey)))
+  rows.push(...buildTitleDerivedAgentRows({ ...args, seenPaneKeys }))
 
   // Main can attribute workers before tabs hydrate; keep them visible without waiting for local membership.
   for (const entry of args.entries) {

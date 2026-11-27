@@ -8,18 +8,15 @@ import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
   getProviderRuntimeContextKey,
-  hasRemoteProviderRuntime,
-  useProviderRuntimeSessionGeneration
+  hasRemoteProviderRuntime
 } from '@/runtime/hosts/observations/provider-runtime-context'
-import { recomputeOn } from '@/lib/recompute-on'
-import { defaultScopeHost } from '@/runtime/hosts/selection/default-creation-host'
 import { useAppStore } from '@/store/index'
 import {
   IntegrationCardDetails,
   IntegrationCardShell
 } from '../presentation/integration-card-shell'
 import { useIntegrationSubordinateRowClass } from '../presentation/integration-card-presentation'
-import { useProviderAccountScope } from '../../provider-accounts/use-provider-host-scope'
+import { getProviderAccountScope } from '../../provider-accounts/provider-account-scope'
 import { ProviderHostScopeControl } from '../../provider-accounts/ProviderHostScopeControl'
 import { JIRA_INTEGRATION_SECTION_ID } from './task-provider-integration-section-ids'
 import { useTranslate } from '@/i18n/use-translate'
@@ -41,16 +38,12 @@ export function JiraIntegrationCard(): React.JSX.Element {
   const [testingSiteId, setTestingSiteId] = useState<string | null>(null)
   const [testResultBySite, setTestResultBySite] = useState<Record<string, VerificationResult>>({})
 
-  const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
-  )
-  const contextMatches = jiraStatusContextKey === providerRuntimeContextKey
+  const contextMatches = jiraStatusContextKey === getProviderRuntimeContextKey(settings)
   const checking = !contextMatches || !jiraStatusChecked
   const connected = contextMatches && jiraStatus.connected
   const sites = jiraStatus.sites ?? []
   const siteCount = sites.length || (connected ? 1 : 0)
-  const accountScope = useProviderAccountScope(defaultScopeHost(settings))
+  const accountScope = getProviderAccountScope(settings, t)
   const credentialCopy = hasRemoteProviderRuntime(settings)
     ? t(
         'auto.components.settings.task.tracker.integration.cards.2d60ec7921',

@@ -1,8 +1,8 @@
 import { webContents } from 'electron'
-import { BrowserManagerRemoteDownloads } from '../downloads/browser-manager-remote-downloads'
+import { BrowserManagerDownloadLifecycle } from '../downloads/browser-manager-download-lifecycle'
 import type { BrowserDevToolsDockBounds } from '../../../../../shared/browser/devtools/browser-devtools-dock'
 
-export abstract class BrowserManagerDevTools extends BrowserManagerRemoteDownloads {
+export abstract class BrowserManagerDevTools extends BrowserManagerDownloadLifecycle {
   async openDevTools(
     browserTabId: string,
     inspectAt?: { x: number; y: number },

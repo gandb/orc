@@ -37,23 +37,7 @@ export async function checkBoundMailbox(
   if (!response.ok) {
     throw new Error(response.error.message)
   }
-  if (!isMailboxCheckResult(response.result)) {
-    throw new Error(`unexpected mailbox check result: ${JSON.stringify(response.result)}`)
-  }
-  return response.result
-}
-
-function isMailboxCheckResult(value: unknown): value is MailboxCheckResult {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'runId' in value &&
-    typeof value.runId === 'string' &&
-    'count' in value &&
-    typeof value.count === 'number' &&
-    'messages' in value &&
-    Array.isArray(value.messages)
-  )
+  return response.result as MailboxCheckResult
 }
 
 export async function dispatchMailboxCheck(

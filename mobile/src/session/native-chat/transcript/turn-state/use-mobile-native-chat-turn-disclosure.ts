@@ -50,8 +50,7 @@ export function useMobileNativeChatTurnDisclosure({
   stopping = false,
   lineYields = false,
   receipts,
-  scopeKey,
-  showsTurnDiffs = true
+  scopeKey
 }: {
   messages: readonly NativeChatMessage[]
   enabled: boolean
@@ -65,8 +64,6 @@ export function useMobileNativeChatTurnDisclosure({
   lineYields?: boolean
   receipts?: ReadonlyMap<string, NativeChatResolvedPrompt> | null
   scopeKey: string
-  /** Off in a bot's chat, whose own edits are scratch files: its workers do the code work. */
-  showsTurnDiffs?: boolean
 }): {
   active: NativeChatTurnStatus | null
   presentation: MobileNativeChatRunPresentation
@@ -123,13 +120,7 @@ export function useMobileNativeChatTurnDisclosure({
     turnKeys,
     completedByTurn
   )
-  const summaries = useMobileNativeChatTurnDiffs(
-    rows,
-    enabled,
-    showsTurnDiffs,
-    turnKeys,
-    partialTurnKey
-  )
+  const summaries = useMobileNativeChatTurnDiffs(rows, enabled, turnKeys, partialTurnKey)
   const quiet = useMemo(
     () => (enabled ? mobileNativeChatQuietTurns(rows, turnKeys, completedByTurn, summaries) : null),
     [completedByTurn, enabled, rows, summaries, turnKeys]
@@ -198,7 +189,7 @@ export function useMobileNativeChatTurnDisclosure({
       },
     [expandedReasoning, line]
   )
-  const { fold, trailingRunIndex, workRuns, activityJoins } = useMobileNativeChatTranscriptRows({
+  const { fold, trailingRunIndex, workRuns, itemNoteJoins } = useMobileNativeChatTranscriptRows({
     enabled,
     rows,
     turnKeys,
@@ -206,8 +197,7 @@ export function useMobileNativeChatTurnDisclosure({
     completedByTurn,
     expandedTurnKeys: expandedTurnIds,
     liveReasoningId,
-    turnDiffs: summaries,
-    turnBars: { bars, quiet, active, activeTurnKey }
+    turnDiffs: summaries
   })
   const presentation = useMemo(
     () => ({ rows, workRuns, turnKeys, receipts }),
@@ -254,7 +244,7 @@ export function useMobileNativeChatTurnDisclosure({
           ? { workRun: workRuns.heads.get(index), openReasoning: expandedReasoning }
           : {}),
         ...(workRuns.joined.has(index) ? { joinsWorkRun: true } : {}),
-        ...(activityJoins.has(index) ? { activityJoin: activityJoins.get(index) } : {}),
+        ...(itemNoteJoins.has(index) ? { itemNoteJoin: itemNoteJoins.get(index) } : {}),
         mayStillGrow: !lineYields && message.id === latestAssistantId,
         reasoningIsLive: message.id === liveReasoningId,
         reasoningExpanded:
@@ -281,7 +271,7 @@ export function useMobileNativeChatTurnDisclosure({
       inLiveWorkingTurn,
       trailingRunIndex,
       workRuns,
-      activityJoins,
+      itemNoteJoins,
       fold,
       rows,
       latestAssistantId,

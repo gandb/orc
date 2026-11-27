@@ -196,7 +196,7 @@ export function createAgentStatusExtensionHarness(args: {
     argv: args.argv ?? ['node', '/usr/bin/orca']
   }
 
-  const context: Record<string, unknown> = {
+  const context = {
     module,
     exports: module.exports,
     require: requireMock,
@@ -211,10 +211,9 @@ export function createAgentStatusExtensionHarness(args: {
     Buffer,
     URL,
     AbortController,
-    Date,
     setTimeout,
     clearTimeout
-  }
+  } as Record<string, unknown>
   context.globalThis = context
 
   const source = getPiAgentStatusExtensionSource(args.kind)

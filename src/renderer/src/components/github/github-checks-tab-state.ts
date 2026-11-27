@@ -1,3 +1,4 @@
+import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 import type { PRCheckDetail, PRCheckRunDetails } from '../../../../shared/github/checks/check-types'
 
 export type CheckDetailsLoadState = {
@@ -16,6 +17,7 @@ export type GitHubChecksTabState = {
   contextKey: string
   contextOwner: GitHubChecksContextOwner
   sourceChecks: GitHubChecksSource
+  checkObservationOwner?: GitHubWorkItem
   localChecks: PRCheckDetail[] | null
   expandedCheckKey: string | null
   detailsByCheckKey: Record<string, CheckDetailsLoadState>
@@ -48,7 +50,10 @@ export function resolveGitHubChecksTabState(
   if (state.sourceChecks === sourceChecks) {
     return state
   }
-  return resetGitHubChecksTabForSource(state, sourceChecks)
+  const reset = resetGitHubChecksTabForSource(state, sourceChecks)
+  return sourceChecks === state.localChecks
+    ? { ...reset, checkObservationOwner: state.checkObservationOwner }
+    : reset
 }
 
 export function resetGitHubChecksTabForSource(
@@ -67,11 +72,13 @@ export function resetGitHubChecksTabForSource(
 
 export function updateGitHubChecksTabLocalChecks(
   state: GitHubChecksTabState,
-  localChecks: PRCheckDetail[]
+  localChecks: PRCheckDetail[],
+  checkObservationOwner?: GitHubWorkItem
 ): GitHubChecksTabState {
   return {
     ...state,
-    localChecks
+    localChecks,
+    checkObservationOwner
   }
 }
 

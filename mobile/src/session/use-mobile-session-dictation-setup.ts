@@ -16,17 +16,7 @@ import {
 } from '../../../src/shared/speech/dictation/dictation-silence-stop'
 
 // The computer's dictation settings as this session reads them: mic shown, mode, filler switch, and whether setup is needed first.
-export function useMobileSessionDictationSetup(
-  scope: Pick<
-    MobileSessionFeedbackCapabilitiesModel,
-    | 'client'
-    | 'connState'
-    | 'worktreeId'
-    | 'setShowDictationSetup'
-    | 'setDictationMode'
-    | 'setDictationEnabled'
-  >
-) {
+export function useMobileSessionDictationSetup(scope: MobileSessionFeedbackCapabilitiesModel) {
   const { client, connState, worktreeId, setShowDictationSetup, setDictationMode } = scope
   const { setDictationEnabled } = scope
   // The phone's own recognizer needs no computer setup, and chat inserts its words on the phone.

@@ -35,10 +35,7 @@ import {
   executeBrowserClientPageAutomation,
   retireBrowserClientPageAutomation
 } from '../../client-pages/execution/browser-client-page-automation-runtime'
-import {
-  selectBrowserClientPageRenderer,
-  whenBrowserClientPageRendererAvailable
-} from '../../client-pages/renderer/browser-client-page-renderer-runtime'
+import { selectBrowserClientPageRenderer } from '../../client-pages/renderer/browser-client-page-renderer-runtime'
 import { PairedRuntimeBrowserClientHostComposition } from './paired-runtime-browser-client-host-composition'
 import { PairedRuntimeBrowserClientHost } from './paired-runtime-browser-client-host'
 import {
@@ -91,7 +88,6 @@ const browserClientHosts =
       const routes = registerBrowserClientHostEnvironmentRoutes(
         input.environmentId,
         downloadRelay,
-        (browserPageId) => executor?.pageCookieJar(browserPageId) ?? null,
         (params) => executor?.recordPublishedPageUrl(params)
       )
       return new PairedRuntimeBrowserClientHostComposition({
@@ -115,13 +111,7 @@ const browserClientHosts =
             retireAutomation: retireBrowserClientPageAutomation,
             fileChannel,
             uploadStaging,
-            claimRelayedDownload: (guestWebContentsId) =>
-              browserManager.claimNextDownload(guestWebContentsId, null),
-            // A window reload loses every guest before its new renderer attaches; recreating them earlier fails for good.
-            onPageUnavailable: (browserPageId, generation) =>
-              whenBrowserClientPageRendererAvailable(() =>
-                onPageUnavailable(browserPageId, generation)
-              )
+            onPageUnavailable
           })
           return executor
         },

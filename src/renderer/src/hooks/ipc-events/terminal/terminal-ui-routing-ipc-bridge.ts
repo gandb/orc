@@ -1,5 +1,4 @@
 import type { SplitTerminalPaneDetail } from '@/constants/terminal'
-import type { RendererTerminalSplitRequest } from '../../../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import { requestBackgroundTerminalWorktreeMount } from '@/components/terminal/workspace-mounting/background-terminal-worktree-mount'
 import {
   dispatchTerminalPaneSplitRequest,
@@ -14,10 +13,7 @@ import { resolveWindowTabIdForHostTab } from '../session-tabs/host-session-tab-t
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { activateAiVaultStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { isBotPage } from '@/components/bots/bot-workspace'
-import {
-  findTabByIdOrChatAlias,
-  structuredAgentSessionIdOfTab
-} from '../../../../../shared/agent-session/view/structured-agent-session-tab'
+import { structuredAgentSessionIdOfTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
 import { focusTerminalInitiatedTab } from './terminal-command-state'
 import { applyRuntimePaneTitle } from './terminal-pane-title-ipc-bridge'
 import { isStructuredAgentSessionHostTabId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
@@ -46,6 +42,8 @@ function focusChatWhenListed(worktreeId: string, hostTabId: string): void {
     populated ? resolveWebSessionVisibleTabId(store, worktreeId) : undefined
   )
 }
+
+type RuntimeTerminalSplitRequest = SplitTerminalPaneDetail & { worktreeId?: string }
 
 type TerminalOwnershipEvidence = {
   owners: Set<string>
@@ -89,7 +87,7 @@ function collectTerminalOwnershipEvidence(
   return { owners, ambiguous }
 }
 
-function resolveSplitTargetWorktreeId(request: RendererTerminalSplitRequest): string | null {
+function resolveSplitTargetWorktreeId(request: RuntimeTerminalSplitRequest): string | null {
   const state = useAppStore.getState()
   const evidence = collectTerminalOwnershipEvidence(
     state.tabsByWorktree,
@@ -113,7 +111,7 @@ function resolveSplitTargetWorktreeId(request: RendererTerminalSplitRequest): st
   return evidence.owners.size === 1 ? [...evidence.owners][0]! : null
 }
 
-export function routeRuntimeTerminalSplitRequest(request: RendererTerminalSplitRequest): void {
+export function routeRuntimeTerminalSplitRequest(request: RuntimeTerminalSplitRequest): void {
   const worktreeId = resolveSplitTargetWorktreeId(request)
   if (!worktreeId) {
     return
@@ -124,7 +122,6 @@ export function routeRuntimeTerminalSplitRequest(request: RendererTerminalSplitR
     paneRuntimeId: request.paneRuntimeId,
     direction: request.direction,
     command: request.command,
-    ...(request.env ? { env: request.env } : {}),
     sourceLeafId: request.sourceLeafId,
     telemetrySource: request.telemetrySource,
     newLeafId: request.newLeafId,
@@ -187,7 +184,9 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
     window.api.ui.onFocusEditorTab(({ tabId, worktreeId, userInitiated }) => {
       const localTabId = resolveWindowTabIdForHostTab(worktreeId, tabId)
       const store = useAppStore.getState()
-      const tab = findTabByIdOrChatAlias(store.unifiedTabsByWorktree[worktreeId], localTabId)
+      const tab = (store.unifiedTabsByWorktree[worktreeId] ?? []).find(
+        (item) => item.id === localTabId
+      )
       const browserTarget = resolveBrowserSessionTabTarget(store, worktreeId, localTabId)
       // Courtesy completion reveals must not undo user navigation; explicit notification clicks may reveal before async activation updates the active ID.
       if (

@@ -3,14 +3,9 @@ import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/w
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { MergeContext } from './resource-usage-merge-types'
 
-type WorkspaceHostContext = Pick<
-  MergeContext,
-  'worktreeById' | 'ambiguousWorktreeIds' | 'repoConnectionIdById' | 'repoRuntimeHostIdById'
->
-
 /** Folder catalog row for host/name attribution; a duplicated id cannot choose a host, so it yields nothing. */
 export function resolveResourceFolderWorkspace(
-  ctx: Pick<MergeContext, 'worktreeById' | 'ambiguousWorktreeIds'>,
+  ctx: MergeContext,
   worktreeId: string
 ): Worktree | undefined {
   if (
@@ -23,7 +18,7 @@ export function resolveResourceFolderWorkspace(
 }
 
 export function resolveResourceWorkspaceHost(
-  ctx: WorkspaceHostContext,
+  ctx: MergeContext,
   worktreeId: string,
   repoId: string
 ): { isRemote: boolean; runtimeHostId: string | null } {

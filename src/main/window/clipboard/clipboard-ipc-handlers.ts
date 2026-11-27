@@ -1,14 +1,10 @@
-import {
-  clipboardFormatSnapshot,
-  readClipboardHtml,
-  writeClipboardBuffer,
-  writeClipboardPng
-} from './clipboard-formats'
 import { app, clipboard, ipcMain, nativeImage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { open, stat } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
+import type { Store } from '../../persistence/loading-store/store'
 import { PATH_ACCESS_DENIED_MESSAGE } from '../../ipc/filesystem/access/filesystem-auth'
+import { resolveDesktopAuthorizedPath } from '../../ipc/filesystem/access/local-file-access-resolution'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
   assertTrustedClipboardSender,
@@ -48,7 +44,7 @@ import { readClipboardCopiedFilePaths } from './clipboard-copied-file-paths'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
 import { buildClipboardImageThumbnail } from './clipboard-image-thumbnail'
 import { readClipboardNativeImage } from './clipboard-native-image'
-import { clipboardImagePngBytes, encodeClipboardNativeImagePng } from './clipboard-image-png-encode'
+import { encodeClipboardNativeImagePng } from './clipboard-image-png-encode'
 import {
   ClipboardPublisherBusyError,
   publishClipboardOperation,
@@ -106,8 +102,7 @@ async function saveClipboardImageBufferForTarget(
 }
 
 export function registerClipboardHandlers(
-  /** Resolves a local path the core allows the window to read; throws when denied. */
-  authorizeLocalPath: (path: string) => Promise<string>,
+  store: Store,
   handlerOptions: ClipboardHandlerOptions = {}
 ): void {
   ipcMain.removeHandler('clipboard:readText')
@@ -131,28 +126,19 @@ export function registerClipboardHandlers(
 
   ipcMain.handle('clipboard:readText', async (event, options?: ReadClipboardTextOptions) => {
     assertTrustedClipboardTextSender(event)
-    return assertClipboardTextWithinLimitWithYield(
-      await readClipboardPlainText({
-        ...clipboardFormatSnapshot(),
-        readText: () => clipboard.readText()
-      }),
-      options
-    )
+    return assertClipboardTextWithinLimitWithYield(readClipboardPlainText(clipboard), options)
   })
   // Rich-text copies keep their links only in the HTML flavor; skip shipping HTML that has none.
-  ipcMain.handle('clipboard:readLinkHtml', async (event): Promise<string> => {
+  ipcMain.handle('clipboard:readLinkHtml', (event): string => {
     assertTrustedClipboardSender(event)
-    const html = await readClipboardHtml()
+    const html = clipboard.readHTML()
     return clipboardHtmlMayHaveLinks(html) ? html : ''
   })
   ipcMain.handle(
     'clipboard:readSelectionText',
     async (event, options?: ReadClipboardTextOptions) => {
       assertTrustedClipboardSender(event)
-      return assertClipboardTextWithinLimitWithYield(
-        process.platform === 'linux' ? await clipboard.selection.readText() : '',
-        options
-      )
+      return assertClipboardTextWithinLimitWithYield(clipboard.readText('selection'), options)
     }
   )
   ipcMain.handle('clipboard:restoreNativeChatPastes', (event, paths: unknown) => {
@@ -160,40 +146,34 @@ export function registerClipboardHandlers(
     return restoreNativeChatPastes(paths)
   })
   // Preview in memory so the composer responds before the slower save completes.
-  ipcMain.handle(
-    'clipboard:readImageThumbnail',
-    async (event): Promise<ClipboardImageThumbnail | null> => {
-      assertTrustedClipboardSender(event)
-      try {
-        return buildClipboardImageThumbnail(
-          await readClipboardNativeImage(clipboardFormatSnapshot())
-        )
-      } catch {
-        // The save call reports rejected source data; the preview is best effort.
-        return null
-      }
-    }
-  )
-  ipcMain.handle('clipboard:hasImage', async (event): Promise<boolean> => {
+  ipcMain.handle('clipboard:readImageThumbnail', (event): ClipboardImageThumbnail | null => {
     assertTrustedClipboardSender(event)
-    return (await readClipboardImageSource(clipboardFormatSnapshot())) !== null
+    try {
+      return buildClipboardImageThumbnail(readClipboardNativeImage())
+    } catch {
+      // The save call reports rejected source data; the preview is best effort.
+      return null
+    }
+  })
+  ipcMain.handle('clipboard:hasImage', (event): boolean => {
+    assertTrustedClipboardSender(event)
+    return readClipboardImageSource(clipboard) !== null
   })
   // File-manager copies include text labels that paste must not type.
-  ipcMain.handle('clipboard:readFilePaths', async (event): Promise<string[]> => {
+  ipcMain.handle('clipboard:readFilePaths', (event): string[] => {
     assertTrustedClipboardSender(event)
-    return readClipboardCopiedFilePaths(clipboardFormatSnapshot())
+    return readClipboardCopiedFilePaths(clipboard)
   })
   // Give image-aware terminal tools a saved image path, or null when no image exists.
   ipcMain.handle(
     'clipboard:saveImageAsTempFile',
     async (event, args?: SaveClipboardImageAsTempFileArgs) => {
       assertTrustedClipboardSender(event)
-      const reader = clipboardFormatSnapshot()
-      const source = await readClipboardImageSource(reader)
+      const source = readClipboardImageSource(clipboard)
       if (!source) {
         return null
       }
-      const image = await readClipboardNativeImage(reader)
+      const image = readClipboardNativeImage()
       let png: Buffer | null = null
       if (!image.isEmpty()) {
         png = await encodeClipboardNativeImagePng(image)
@@ -224,7 +204,7 @@ export function registerClipboardHandlers(
       }
       const resolveFilePath: ClipboardFileDeps['resolveFilePath'] = async (path) => {
         try {
-          const authorizedPath = await authorizeLocalPath(path)
+          const authorizedPath = await resolveDesktopAuthorizedPath(path, store)
           await stat(authorizedPath)
           return { ok: true, path: authorizedPath }
         } catch (error) {
@@ -239,7 +219,7 @@ export function registerClipboardHandlers(
           platform: process.platform,
           desktop: process.env.XDG_CURRENT_DESKTOP,
           resolveFilePath,
-          writeBuffer: writeClipboardBuffer,
+          writeBuffer: (format, buffer) => clipboard.writeBuffer(format, buffer),
           runProcess
         })
       ).catch((error: unknown) => {
@@ -273,10 +253,10 @@ export function registerClipboardHandlers(
   })
   ipcMain.handle('clipboard:writeSelectionText', async (event, text: string) => {
     assertTrustedClipboardSender(event)
-    const safeText = await assertClipboardTextWriteWithinLimitWithYield(text)
-    if (process.platform === 'linux') {
-      await clipboard.selection.writeText(safeText)
-    }
+    return clipboard.writeText(
+      await assertClipboardTextWriteWithinLimitWithYield(text),
+      'selection'
+    )
   })
   ipcMain.handle('clipboard:writeImage', (event, dataUrl: string) => {
     assertTrustedClipboardSender(event)
@@ -288,7 +268,7 @@ export function registerClipboardHandlers(
     }
     const contentBase64 = dataUrl.slice(prefix.length)
     assertClipboardImageBase64LengthWithinLimit(contentBase64.length)
-    return publishClipboardOperation(contentBase64.length * 2, async () => {
+    return publishClipboardOperation(contentBase64.length * 2, () => {
       // createFromDataURL silently fails on large images in some macOS/Electron versions; decode base64 then use createFromBuffer.
       const buffer = Buffer.from(contentBase64, 'base64')
       assertClipboardImageByteLengthWithinLimit(buffer.byteLength)
@@ -297,7 +277,7 @@ export function registerClipboardHandlers(
         throw new Error('Clipboard image could not be decoded')
       }
       assertClipboardImageDimensionsWithinLimit(image.getSize())
-      await writeClipboardPng(clipboardImagePngBytes(buffer, image))
+      clipboard.writeImage(image)
     })
   })
 }

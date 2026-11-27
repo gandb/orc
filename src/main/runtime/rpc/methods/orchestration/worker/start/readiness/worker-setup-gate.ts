@@ -13,7 +13,7 @@ function residualWorkerEffects(effects: WorkerEffect[]): WorkerEffect[] {
   )
 }
 
-export type WorkerSetupStageArgs = {
+type WorkerSetupStageArgs = {
   db: OrchestrationDb
   dispatchId: string
   worktreeId: string

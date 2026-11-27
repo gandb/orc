@@ -28,7 +28,7 @@ import {
   wslMoveHostCopyOutcome
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-host-copy-stop'
 import { beginWslMoveUndoRun } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-running-moves'
-import { runWslMoveHostAutomationsExclusive } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-host-automations-lock'
+import { runWslMoveHostAutomationsExclusive } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-host-automations'
 import { listEnvironments } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { wasWslHostKeptForPeers } from '../../wsl/host-lifecycle/wsl-host-kept-for-peers'
 
@@ -220,7 +220,7 @@ async function releaseOneMoveHere(
   const automations = (await ports.stopHostAutomations?.(move)) ?? {
     outcome: 'stopped',
     restore: async () => {},
-    applyHere: async () => async () => {}
+    applyHere: () => () => {}
   }
   if (automations.outcome !== 'stopped') {
     if (
@@ -258,19 +258,12 @@ async function releaseOneMoveHere(
       ...asleep
     }
   }
-  // Written and flushed here before the release (the record keeps the choice), and undone if either refuses.
-  let revertHere: () => Promise<void>
-  try {
-    revertHere = await automations.applyHere()
-  } catch (error) {
-    console.warn('[wsl-move] Could not persist local automation states for undo:', error)
-    await automations.restore()
-    return { released: false, reason: 'failed', detail: 'local-automations', ...asleep }
-  }
+  // Written here just before the release (the record keeps the choice), and undone if it refuses.
+  const revertHere = automations.applyHere()
   const release = releaseWslMove(userDataPath, move)
   if (!release.released) {
     try {
-      await revertHere()
+      revertHere()
     } finally {
       // The host's copies go back on even if putting the copies here back failed.
       await automations.restore()

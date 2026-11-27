@@ -2,7 +2,7 @@ import type { TabBarCreateMenuController } from './tab-bar-create-menu-contract'
 
 import { useAgentLaunchPickerInventorySource } from '../../agent/use-agent-launch-picker-inventory'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import type { WindowsTerminalCapabilities } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import { useAppStore } from '../../../store/index'
@@ -60,25 +60,19 @@ export function useTabBarCreateMenuController({
   windowsTerminalCapabilities: WindowsTerminalCapabilities
   onNewTerminalTab: () => void
   onNewTerminalWithShell?: (shell: string) => void
-  onNewBrowserTab: () => void
+  onNewBrowserTab?: () => void
   onNewSimulatorTab?: () => void
   onNewFileTab?: () => void
   onOpenFileTab?: () => void
 }): TabBarCreateMenuController {
   // Why: <webview> clicks are out-of-process, so Radix's document-pointerdown outside-click check misses them; use window blur.
   const [newTabMenuOpen, setNewTabMenuOpen] = useState(false)
-  // Only whether the search holds a query: the search keeps its own text, so a keystroke that
-  // leaves this unchanged doesn't re-render the tab bar and rebuild its agent menu.
-  const [createMenuHasQuery, setCreateMenuHasQuery] = useState(false)
-  const setCreateMenuQuery = useCallback(
-    (query: string) => setCreateMenuHasQuery(query.trim().length > 0),
-    []
-  )
+  const [createMenuQuery, setCreateMenuQuery] = useState('')
   const agentMenu = useNewTabAgentMenuRows(
     worktreeId,
     newTabMenuOpen && showAgentLaunchItems,
     agentDetectionTarget,
-    { wakeOnOpen: true, observationGroup: { worktreeId, groupId: resolvedGroupId } }
+    { wakeOnOpen: true }
   )
   const [selectedPickerAgent, selectPickerAgent] = useState<AgentPickerEntry['agent']>()
   // Why: subscribed inside the open menu only; catalog reads landing here would re-render the tab bar.
@@ -207,7 +201,7 @@ export function useTabBarCreateMenuController({
         )
         break
       case 'new-browser':
-        onNewBrowserTab()
+        onNewBrowserTab?.()
         break
       case 'new-markdown':
         onNewFileTab?.()
@@ -277,7 +271,7 @@ export function useTabBarCreateMenuController({
   if (prevNewTabMenuOpen !== newTabMenuOpen) {
     setPrevNewTabMenuOpen(newTabMenuOpen)
     if (!newTabMenuOpen) {
-      setCreateMenuHasQuery(false)
+      setCreateMenuQuery('')
     }
   }
   return {
@@ -297,6 +291,6 @@ export function useTabBarCreateMenuController({
     queueNewActiveTerminalFocusAfterNewTabMenuClose,
     queueTerminalTabFocusAfterNewTabMenuClose,
     queueFocusAfterNewTabMenuClose,
-    showStaticCreateMenuItems: !createMenuHasQuery
+    showStaticCreateMenuItems: createMenuQuery.trim().length === 0
   }
 }

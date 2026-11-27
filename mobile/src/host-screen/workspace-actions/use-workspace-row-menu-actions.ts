@@ -1,11 +1,10 @@
 import {
+  Bell,
   BellMinus,
+  BellOff,
   BellRing,
-  Bot,
-  CircleDashed,
   Edit3,
-  Eye,
-  EyeOff,
+  Kanban,
   Moon,
   Pin,
   PinOff
@@ -16,28 +15,18 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { useWorkspaceServer } from '../../worktree/execution-hosts/workspace-server'
 import { isWorktreePinned } from '../../worktree/workspace-list/workspace-list-sections'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
-import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
-import { getWorkspaceStatus } from '../../../../src/shared/workspace/status/workspace-statuses'
 import type { HostScreenController } from '../use-host-screen-controller'
 import { useWorkspaceNotificationMutes } from './use-workspace-notification-mutes'
 
-// worktree.set resolves git worktrees only, so these refuse a folder workspace's id.
-const GIT_WORKTREE_ONLY_ACTIONS = new Set(['rename', 'toggleRead', 'togglePin', 'moveToStatus'])
-
-/** The workspace's long-press sheet: go somewhere, quick toggles, changes, then endings. Actions
- *  that can't run here are left out rather than greyed. */
+/** The workspace row menu, in the desktop row menu's words. */
 export function useWorkspaceRowMenuActions(args: {
   controller: HostScreenController
   row: Worktree | null
   server: ReturnType<typeof useWorkspaceServer>
   onRename: (row: Worktree) => void
   onMoveToStatus: (row: Worktree) => void
-  /** Absent while this computer's Bots are off or unread. */
-  onHandToBot: ((row: Worktree) => void) | null
-  /** Both hand-offs are offered: the one Hand off row asks which. */
-  onChooseHandOff: (choices: ActionSheetAction[]) => void
 }): ActionSheetAction[] {
-  const { controller, row, server, onRename, onMoveToStatus, onHandToBot, onChooseHandOff } = args
+  const { controller, row, server, onRename, onMoveToStatus } = args
   const { actions, client, connState, hostCapabilities, hostId, state } = controller
   const t = useMobileTranslation()
   const { mutes, setMuted } = useWorkspaceNotificationMutes({
@@ -54,87 +43,42 @@ export function useWorkspaceRowMenuActions(args: {
   // A server row's writes go through the desktop; with that server unreachable they cannot land.
   const serverUnreachable =
     server.server !== null && (server.routeHost === null || server.server.state !== 'connected')
-  const isFolder = folderIdOfSelector(row.worktreeId) !== undefined
-  const navigation = buildWorktreeNavigationActions({
-    hostId,
-    worktreeId: row.worktreeId,
-    worktreeName: row.displayName || row.repo,
-    executionHost: server.routeHost,
-    hostCapabilities: server.server?.gates.hostCapabilities ?? hostCapabilities,
-    navigate: actions.navigateFromHostList,
-    onDone: close
-  })
-  // One Hand off: to an agent (picked from history) or, from a desktop row, to a bot.
-  const handOffChoices: ActionSheetAction[] = [
-    ...navigation
-      .filter((action) => action.id === 'handoffAgentSession')
-      .map((action) => ({
-        ...action,
-        label: t('hostScreen.hostScreenOverlays.handOffToAgent', 'To an agent'),
-        group: undefined
-      })),
-    // A server's workspace would move under a bot on another computer, which only the desktop
-    // builds; a folder workspace can't be handed to a bot (worktree.set refuses its id).
-    ...(onHandToBot && !server.server && !isFolder
-      ? [
-          {
-            id: 'handToBot',
-            label: t('hostScreen.hostScreenOverlays.handOffToBot', 'To a bot'),
-            icon: Bot,
-            onPress: () => onHandToBot(row)
-          }
-        ]
-      : [])
-  ]
-  const handOffLabel = t('hostScreen.hostScreenOverlays.handOff', 'Hand off')
-  const handOff: ActionSheetAction[] =
-    handOffChoices.length === 0
-      ? []
-      : [
-          {
-            ...handOffChoices[0],
-            id: 'handOff',
-            label: handOffLabel,
-            icon: Bot,
-            renderIcon: undefined,
-            navigates: true,
-            ...(handOffChoices.length > 1
-              ? { skipAutoClose: true, onPress: () => onChooseHandOff(handOffChoices) }
-              : {})
-          }
-        ]
-  const statuses = state.view.workspaceStatuses
-  const statusId = getWorkspaceStatus(row, statuses)
-  const status = server.server
-    ? null
-    : (statuses.find((definition) => definition.id === statusId)?.label ?? '')
-  const menu: ActionSheetAction[] = [
-    ...navigation
-      .filter((action) => action.id !== 'handoffAgentSession')
-      .map((action) => ({ ...action, group: 'open', navigates: true })),
-    ...handOff.map((action) => ({ ...action, group: 'open' })),
+  return [
+    ...buildWorktreeNavigationActions({
+      hostId,
+      worktreeId: row.worktreeId,
+      worktreeName: row.displayName || row.repo,
+      executionHost: server.routeHost,
+      hostCapabilities: server.server?.gates.hostCapabilities ?? hostCapabilities,
+      navigate: actions.navigateFromHostList,
+      onDone: close
+    }),
     {
-      id: 'toggleRead',
-      group: 'toggles',
-      label: row.unread
-        ? t('hostScreen.hostScreenOverlays.markRead', 'Mark as read')
-        : t('hostScreen.hostScreenOverlays.markUnread', 'Mark as unread'),
-      icon: row.unread ? Eye : EyeOff,
-      disabled: serverUnreachable,
+      id: 'rename',
+      label: t('hostScreen.hostScreenOverlays.rename', 'Rename'),
+      icon: Edit3,
+      onPress: () => onRename(row)
+    },
+    {
+      id: 'sleep',
+      label: t('hostScreen.hostScreenOverlays.sleep', 'Sleep'),
+      icon: Moon,
+      // Like desktop, greyed out with nothing to sleep; older hosts omit the fact.
+      disabled: row.hasHostSidebarActivity === false || serverUnreachable,
       onPress: () => {
-        actions.setWorktreeUnread(row, !row.unread)
+        actions.putWorktreeToSleep(row)
         close()
       }
     },
     {
-      id: 'togglePin',
-      group: 'toggles',
-      label: pinned
-        ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
-        : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
-      icon: pinned ? PinOff : Pin,
+      id: 'toggleRead',
+      label: row.unread
+        ? t('hostScreen.hostScreenOverlays.markRead', 'Mark Read')
+        : t('hostScreen.hostScreenOverlays.markUnread', 'Mark Unread'),
+      icon: row.unread ? BellOff : Bell,
+      disabled: serverUnreachable,
       onPress: () => {
-        actions.togglePin(row)
+        actions.setWorktreeUnread(row, !row.unread)
         close()
       }
     },
@@ -143,10 +87,9 @@ export function useWorkspaceRowMenuActions(args: {
       ? [
           {
             id: 'toggleMute',
-            group: 'toggles',
             label: muted
-              ? t('hostScreen.hostScreenOverlays.unmuteNotifications', 'Unmute notifications')
-              : t('hostScreen.hostScreenOverlays.muteNotifications', 'Mute notifications'),
+              ? t('hostScreen.hostScreenOverlays.unmuteNotifications', 'Unmute Notifications')
+              : t('hostScreen.hostScreenOverlays.muteNotifications', 'Mute Notifications'),
             icon: muted ? BellRing : BellMinus,
             onPress: () => {
               setMuted(row.worktreeId, !muted)
@@ -156,56 +99,42 @@ export function useWorkspaceRowMenuActions(args: {
         ]
       : []),
     {
-      id: 'rename',
-      group: 'change',
-      label: t('hostScreen.hostScreenOverlays.rename', 'Rename'),
-      icon: Edit3,
-      onPress: () => onRename(row)
+      id: 'togglePin',
+      label: pinned
+        ? t('hostScreen.hostScreenOverlays.unpin', 'Unpin')
+        : t('hostScreen.hostScreenOverlays.pin', 'Pin'),
+      icon: pinned ? PinOff : Pin,
+      onPress: () => {
+        actions.togglePin(row)
+        close()
+      }
     },
     // A server row's columns are that server's own, which the desktop does not relay to the phone yet.
-    ...(status === null
+    ...(server.server
       ? []
       : [
           {
             id: 'moveToStatus',
-            group: 'change',
-            label: t('hostScreen.hostScreenOverlays.status', 'Status'),
-            status,
-            navigates: true,
-            icon: CircleDashed,
+            label: t('hostScreen.hostScreenOverlays.moveToStatus', 'Move to Status'),
+            icon: Kanban,
             onPress: () => onMoveToStatus(row)
           }
         ]),
-    // Like desktop, nothing to sleep hides it; older hosts omit the fact.
-    ...(row.hasHostSidebarActivity === false || serverUnreachable
-      ? []
-      : [
-          {
-            id: 'sleep',
-            group: 'end',
-            label: t('hostScreen.hostScreenOverlays.sleep', 'Sleep'),
-            icon: Moon,
-            onPress: () => {
-              actions.putWorktreeToSleep(row)
-              close()
-            }
+    {
+      id: 'delete',
+      label: t('common.delete', 'Delete'),
+      destructive: true,
+      onPress: () => state.setConfirmDelete(row),
+      // Like desktop, git can't remove a primary checkout; older hosts omit the flag.
+      ...(row.isMainWorktree === true
+        ? {
+            disabled: true,
+            hint: t(
+              'hostScreen.hostScreenOverlays.primaryWorktreeDeleteHint',
+              "Primary worktree — can't be deleted. Remove the project instead."
+            )
           }
-        ]),
-    // Git can't remove a primary checkout; older hosts omit the flag.
-    ...(row.isMainWorktree === true
-      ? []
-      : [
-          {
-            id: 'delete',
-            group: 'end',
-            // Desktop's folder rows say Remove workspace: the folder stays on disk.
-            label: isFolder
-              ? t('hostScreen.deleteConfirm.removeTitle', 'Remove workspace')
-              : t('common.delete', 'Delete'),
-            destructive: true,
-            onPress: () => state.setConfirmDelete(row)
-          }
-        ])
+        : {})
+    }
   ]
-  return isFolder ? menu.filter((action) => !GIT_WORKTREE_ONLY_ACTIONS.has(action.id ?? '')) : menu
 }

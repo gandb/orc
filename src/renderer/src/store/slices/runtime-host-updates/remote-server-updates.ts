@@ -29,9 +29,9 @@ function callRemoteUpdater<TResult>(
 }
 
 const transport: RemoteServerUpdateTransport = {
-  getRuntimeStatus: (environmentId, timeoutMs, options) =>
+  getRuntimeStatus: (environmentId, timeoutMs) =>
     window.api.runtimeEnvironments
-      .getStatus({ selector: environmentId, timeoutMs, ...options })
+      .getStatus({ selector: environmentId, timeoutMs })
       .then((response) => unwrapRuntimeRpcResult<RuntimeStatus>(response)),
   getUpdaterStatus: (environmentId, timeoutMs) =>
     callRemoteUpdater<RemoteServerUpdaterSnapshot>(

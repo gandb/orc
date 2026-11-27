@@ -109,13 +109,18 @@ function hostStackOf(navigation: StackNavigation | undefined): {
   return { stack: [], current: -1 }
 }
 
-// Planned at the press: the stack and the shell's grants are read, not subscribed to.
-function useLaunchedAgentPlanner() {
+/** Opens the launched agent's pane in its session; null when there is no pane or no clean way back to it. */
+export function useLaunchedAgentOpener(opens: LaunchedAgentOpens | null): (() => void) | null {
   const navigation = useNavigation<StackNavigation>()
   const router = useWorkspaceRouteHandoff()
   const shell = useShellSessionHandoff()
   const executionHost = useWorkspaceExecutionHost()
-  const plan = (opens: LaunchedAgentOpens, paneKey: string): LaunchedAgentOpenPlan => {
+  const paneKey = opens?.paneKey
+  if (!opens || !paneKey) {
+    return null
+  }
+  // Planned again at the press: the stack and the shell's grants are read, not subscribed to.
+  const plan = (): LaunchedAgentOpenPlan => {
     const host = hostStackOf(navigation)
     // This screen's own entry holds the raw host id; useLocalSearchParams would decode it a second time.
     const self = host.stack[host.current]
@@ -129,7 +134,11 @@ function useLaunchedAgentPlanner() {
           shellReturns: shell && shell.returns()
         })
   }
-  const run = (step: LaunchedAgentOpenPlan, paneKey: string) => {
+  if (plan().kind === 'none') {
+    return null
+  }
+  return () => {
+    const step = plan()
     switch (step.kind) {
       case 'set-params':
         return router.setParams({ paneKey })
@@ -142,30 +151,5 @@ function useLaunchedAgentPlanner() {
       case 'none':
         return undefined
     }
-  }
-  return { plan, run }
-}
-
-/** Opens the launched agent's pane in its session; null when there is no pane or no clean way back to it. */
-export function useLaunchedAgentOpener(opens: LaunchedAgentOpens | null): (() => void) | null {
-  const { plan, run } = useLaunchedAgentPlanner()
-  const paneKey = opens?.paneKey
-  if (!opens || !paneKey || plan(opens, paneKey).kind === 'none') {
-    return null
-  }
-  return () => run(plan(opens, paneKey), paneKey)
-}
-
-/** Opens a pane known only after a launch returns; false when there is no pane or no clean way to it. */
-export function useOpenLaunchedAgent(): (opens: LaunchedAgentOpens) => boolean {
-  const { plan, run } = useLaunchedAgentPlanner()
-  return (opens) => {
-    const { paneKey } = opens
-    const step = paneKey ? plan(opens, paneKey) : null
-    if (!paneKey || !step || step.kind === 'none') {
-      return false
-    }
-    run(step, paneKey)
-    return true
   }
 }

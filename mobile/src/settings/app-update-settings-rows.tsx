@@ -1,7 +1,10 @@
+import { Text } from 'react-native'
 import { ListRow } from '../components/list/ListGroup'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { KnownAppUpdate } from '../storage/app-update-preferences'
+import { colors } from '../theme/mobile-theme'
+import { themedStyleSheet } from '../theme/themed-styles'
 import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
 import { SettingsSection } from './settings-screen-frame'
 
@@ -66,6 +69,7 @@ function checkRowValue(
 }
 
 export function AppUpdateSettingsRows(props: {
+  installedVersion: string | null
   available: KnownAppUpdate | null
   lastCheckedAt: number | null
   now: number
@@ -77,22 +81,31 @@ export function AppUpdateSettingsRows(props: {
   const t = useMobileTranslation()
   useMobileColorScheme()
   const checkValue = checkRowValue(t, props.checkStatus, props.lastCheckedAt, props.now)
-  const { available, onUpdate } = props
-  if (!available && !props.onCheck) {
-    return null
-  }
+  const { available, installedVersion, onUpdate } = props
+  const versionRow = available ? (
+    <ListRow
+      key="version"
+      title={t('settings.appUpdateSettingsRows.updateToVersion', 'Update to Orca {{version}}', {
+        version: available.version
+      })}
+      accessory={
+        <Text style={styles.actionValue}>
+          {t('settings.appUpdateSettingsRows.update', 'Update')}
+        </Text>
+      }
+      onPress={() => onUpdate(available.url)}
+    />
+  ) : installedVersion ? (
+    <ListRow
+      key="version"
+      title={t('settings.appUpdateSettingsRows.installedVersion', 'Version {{version}}', {
+        version: installedVersion
+      })}
+    />
+  ) : null
   return (
     <SettingsSection>
-      {available ? (
-        <ListRow
-          key="update"
-          title={t('settings.appUpdateSettingsRows.updateToVersion', 'Update to Orca {{version}}', {
-            version: available.version
-          })}
-          navigates
-          onPress={() => onUpdate(available.url)}
-        />
-      ) : null}
+      {versionRow}
       {props.onCheck ? (
         <ListRow
           key="check"
@@ -112,3 +125,7 @@ export function AppUpdateSettingsRows(props: {
     </SettingsSection>
   )
 }
+
+const styles = themedStyleSheet(() => ({
+  actionValue: { fontSize: 15, fontWeight: '600', color: colors.textPrimary }
+}))

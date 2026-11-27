@@ -5,6 +5,7 @@ import {
   isFloatingWorkspaceSelector
 } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { resolveFloatingTerminalCwd } from '../../../ipc/worktrees/floating-workspace-directory'
+import { resolveDirectoryConversationLaunchTarget } from '../../workspaces/directory-conversation-launch-target'
 import type { BrowserNetworkExecutionHost } from '../../../../shared/browser/client-hosting/browser-network-execution-host'
 import {
   type ExecutionHostId,
@@ -25,8 +26,10 @@ import {
   parseWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import { launchTargetGitSelector } from '../../workspaces/catalog/launch-target-git-selector'
-import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
+import {
+  withoutWorktreeLineage,
+  type ResolvedWorktree
+} from '../../workspaces/catalog/runtime-worktree-path-identity'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
@@ -56,23 +59,6 @@ export type TerminalWorkspaceCreationEvidence = [
   resolvedWorktree?: ResolvedWorktree,
   resolvedFolder?: FolderWorkspace
 ]
-
-// Why: folder and floating workspaces have no worktree row, so no parent, children or lineage.
-function withoutWorktreeLineage(worktree: Worktree): ResolvedWorktree {
-  return {
-    ...worktree,
-    parentWorktreeId: null,
-    childWorktreeIds: [],
-    lineage: null,
-    git: {
-      path: worktree.path,
-      head: worktree.head,
-      branch: worktree.branch,
-      isBare: worktree.isBare,
-      isMainWorktree: worktree.isMainWorktree
-    }
-  }
-}
 
 export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree extends OrcaRuntimeWithBrowserWorkspaceRouting {
   protected resolveBrowserNetworkExecutionHostForWorktree(worktree?: {
@@ -160,6 +146,12 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
     resolvedFolder?: FolderWorkspace,
     checkPath = true
   ): Promise<ResolvedTerminalWorkspaceLaunchTarget> {
+    const directory = resolveDirectoryConversationLaunchTarget(selector, () =>
+      this.requireStore().getSettings()
+    )
+    if (directory) {
+      return directory
+    }
     if (isFloatingWorkspaceSelector(selector)) {
       // Why no managed worktree: the floating sentinel has no repo or worktree record behind it.
       return {
@@ -188,7 +180,9 @@ export abstract class OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktr
       }
     }
 
-    const worktreeSelector = launchTargetGitSelector(selector) ?? selector
+    const workspaceSelector = selector.startsWith('id:') ? selector.slice(3) : selector
+    const parsed = parseWorkspaceKey(workspaceSelector)
+    const worktreeSelector = parsed?.type === 'worktree' ? `id:${parsed.worktreeId}` : selector
     const worktree =
       resolvedWorktree ??
       resolveCreatedWorktreeTerminalTarget(this.store, selector, createdWorktree) ??

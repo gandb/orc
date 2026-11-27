@@ -36,8 +36,7 @@ import {
   type AgentSessionRestartProbeArgs
 } from '../ownership/agent-session-restart-reconciliation'
 import type { AgentSessionRecordCommand } from './agent-session-record-command'
-import type { DeletedChat } from '../../../native-chat/chat-deletion/deleted-chats'
-import { AgentSessionRecordForgets } from './agent-session-record-forgets'
+import type { AgentSessionIdleForget } from './agent-session-record-forget'
 import type {
   AgentSessionReserveRequest,
   AgentSessionReserveResult
@@ -51,6 +50,7 @@ import {
   heldAgentSessionIds,
   type AgentSessionStoreState
 } from './agent-session-store-state'
+import { AgentSessionRecordTabs } from './agent-session-tab-table'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
 import type { JournalOperationReceipt } from '../../../native-chat/agent-session-journal/writing/journal-row-writer'
 import { agentSessionOperationOutcomeReceipt } from './agent-session-operation-receipt'
@@ -68,25 +68,17 @@ import { JournalSqlConnectorReplies } from '../../../native-chat/agent-session-j
 export const AGENT_SESSION_LEASE_TTL_MS = 30_000,
   AGENT_SESSION_LEASE_RENEW_INTERVAL_MS = 10_000
 
-export class AgentSessionRecordStore extends AgentSessionRecordForgets {
+export class AgentSessionRecordStore extends AgentSessionRecordTabs {
   readonly conversationReceipts: ReturnType<typeof createAgentSessionConversationReceipts>
   private clearedFrom: { lineage: object; predecessors: Map<string, string[]> } | undefined
 
   private constructor(
     transactions: AgentSessionStoreTransactions,
     readonly hostId: string,
-    journalDatabase: JournalSqlDatabase,
-    deletedChats: readonly DeletedChat[]
+    private readonly journalDatabase: JournalSqlDatabase
   ) {
-    super(transactions, journalDatabase, deletedChats)
-    const founding = createAgentSessionFoundingStore(transactions)
-    this.founding = {
-      ...founding,
-      prepare: (request) => {
-        this.refuseDeletedSession(request.sessionId)
-        return founding.prepare(request)
-      }
-    }
+    super(transactions)
+    this.founding = createAgentSessionFoundingStore(transactions)
     this.conversationReceipts = createAgentSessionConversationReceipts(transactions)
   }
 
@@ -103,7 +95,6 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
     records: AgentSessionStoreState
     hostId: string
     legacySessionTabIds: readonly string[]
-    deletedChats?: readonly DeletedChat[]
   }): AgentSessionRecordStore {
     const transactions = new AgentSessionStoreTransactions(
       args.journalDatabase,
@@ -111,12 +102,7 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
       args.hostId,
       args.legacySessionTabIds
     )
-    return new AgentSessionRecordStore(
-      transactions,
-      args.hostId,
-      args.journalDatabase,
-      args.deletedChats ?? []
-    )
+    return new AgentSessionRecordStore(transactions, args.hostId, args.journalDatabase)
   }
 
   private get state(): AgentSessionStoreState {
@@ -239,12 +225,11 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
   isClaimKeyVerifiable = (keyId: string, now: number): boolean =>
     isAgentSessionClaimKeyVerifiable(this.state, keyId, now)
 
-  reserveOwner = async (
+  reserveOwner = (
     request: AgentSessionReserveRequest,
     check?: () => void
-  ): Promise<AgentSessionReserveResult> => {
-    this.refuseDeletedSession(request.sessionId)
-    return this.commitStoreCommand(
+  ): Promise<AgentSessionReserveResult> =>
+    this.commitStoreCommand(
       {
         kind: 'reserve',
         request: {
@@ -257,7 +242,6 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
       },
       check
     )
-  }
 
   readonly founding: ReturnType<typeof createAgentSessionFoundingStore>
 
@@ -374,4 +358,23 @@ export class AgentSessionRecordStore extends AgentSessionRecordForgets {
 
   replaceSessionOptions = (args: AgentSessionOptionsReplacement): Promise<AgentSessionRecord> =>
     this.updateRecord(args.sessionId, { kind: 'options', args })
+
+  /** Deletes a chat at rest for good, with its tab, when `stillWanted` agrees after any conversion
+   *  of it. Its journal rows follow in background pages on the next maintenance tick, so a batch
+   *  of deletions shares one pass. The caller holds the chat's conversation lane, so nothing opens
+   *  it meanwhile. */
+  forgetIdleChat = (
+    forget: AgentSessionIdleForget,
+    stillWanted: () => Promise<boolean>
+  ): Promise<boolean> =>
+    this.journalDatabase.forgetChat(
+      forget.sessionId,
+      async () =>
+        (await stillWanted()) &&
+        this.commitStoreCommand({
+          kind: 'forget-idle',
+          ...forget,
+          legacyTabIds: this.transactions.legacySessionTabIds
+        })
+    )
 }

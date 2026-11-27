@@ -7,7 +7,10 @@ export default defineConfig({
   test: {
     ...baseConfig.test,
     projects: undefined,
-    include: ['tests/tools/benchmarks/bot-chat-tree/bot-chat-tree-notices-benchmark.ts'],
+    include: [
+      'tests/tools/benchmarks/bot-chat-tree/bot-chat-tree-notices-benchmark.ts',
+      'tests/tools/benchmarks/bot-chat-tree/bots-changed-renders-benchmark.test.tsx'
+    ],
     benchmark: { include: [] },
     fileParallelism: false,
     retry: 0,

@@ -44,7 +44,6 @@ import {
 import { getExternalAutomationLastRunSnapshot } from './automation-list-last-run'
 import { AutomationListLastRunCell } from './AutomationListLastRunCell'
 import { AutomationListNextRunCell } from './AutomationListNextRunCell'
-import { formatAutomationNextRun } from '../automation-page-parts'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 export type AutomationListExternalRowProps = {
@@ -101,7 +100,7 @@ export function AutomationListExternalRow({
   const hostLabel = externalAutomationHostLabel(entry, t)
   const projectLabel = entry.job.workdir ?? providerLabel
   const nextRunLabel = entry.job.enabled
-    ? formatExternalDate(entry.job.nextRunAt, relativeNow, t, intlLocale, formatAutomationNextRun)
+    ? formatExternalDate(entry.job.nextRunAt, relativeNow, t, intlLocale)
     : t('auto.components.automations.AutomationsPage.paused', 'Paused')
   const lastRunSnapshot = getExternalAutomationLastRunSnapshot(entry.job, t)
 
@@ -162,23 +161,15 @@ export function AutomationListExternalRow({
               {hostLabel}
             </span>
           ) : null}
-          <AutomationListNextRunCell
-            enabled={entry.job.enabled}
-            nextRunLabel={nextRunLabel}
-            nextRunTitle={
-              entry.job.enabled
-                ? formatExternalDate(entry.job.nextRunAt, relativeNow, t, intlLocale)
-                : undefined
-            }
-          />
+          <AutomationListNextRunCell enabled={entry.job.enabled} nextRunLabel={nextRunLabel} />
           <AutomationListLastRunCell snapshot={lastRunSnapshot} now={relativeNow} />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
                 type="button"
-                variant="ghost-muted"
-                size="icon-toolbar"
-                className="justify-self-end"
+                variant="ghost"
+                size="icon-xs"
+                className="size-7 text-muted-foreground"
                 aria-label={t(
                   'auto.components.automations.AutomationsPage.rowActions',
                   'Automation actions'

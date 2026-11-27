@@ -67,7 +67,7 @@ function listPlaintextCredentialTargets(): PlaintextCredentialTarget[] {
   ]
 }
 
-async function sealTarget(store: SecretStore, target: PlaintextCredentialTarget): Promise<boolean> {
+function sealTarget(store: SecretStore, target: PlaintextCredentialTarget): boolean {
   const original = readFileSync(target.path)
   // Restrict permissions even when sealing fails.
   hardenExistingSecureFile(target.path)
@@ -103,7 +103,7 @@ async function sealTarget(store: SecretStore, target: PlaintextCredentialTarget)
     throw new Error('sealed value did not read back')
   }
   // Preserve concurrent desktop saves to the shared credential directory.
-  const published = await writeCredentialFileAtomic(target.path, sealed, unchanged)
+  const published = writeCredentialFileAtomic(target.path, sealed, unchanged)
   if (published) {
     hardenExistingSecureFile(target.path)
   }
@@ -111,18 +111,18 @@ async function sealTarget(store: SecretStore, target: PlaintextCredentialTarget)
 }
 
 /** Never log credential contents or replace bytes when sealing fails. */
-export async function migratePlaintextCredentials(
+export function migratePlaintextCredentials(
   store: SecretStore,
   targets: readonly PlaintextCredentialTarget[] = listPlaintextCredentialTargets(),
   log: (message: string) => void = (message) => console.warn(message)
-): Promise<PlaintextCredentialMigrationResult> {
+): PlaintextCredentialMigrationResult {
   const result: PlaintextCredentialMigrationResult = { sealed: 0, failed: 0 }
   for (const target of targets) {
     if (!existsSync(target.path)) {
       continue
     }
     try {
-      if (await sealTarget(store, target)) {
+      if (sealTarget(store, target)) {
         result.sealed += 1
       }
     } catch (error) {

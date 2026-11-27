@@ -158,15 +158,12 @@ export function InlineUsageSignInAction({
   isSigningIn,
   disabled,
   accountLabel,
-  onSignIn,
-  showBusyLabel = false
+  onSignIn
 }: {
   isSigningIn: boolean
   disabled: boolean
   accountLabel: string
   onSignIn: () => void
-  /** Say "Signing in…" while busy instead of keeping the "Sign in" label beside the spinner. */
-  showBusyLabel?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   return (
@@ -177,11 +174,10 @@ export function InlineUsageSignInAction({
         event.preventDefault()
         onSignIn()
       }}
-      variant="account-row-action"
     >
       <Button
         type="button"
-        variant="theme-accent-link"
+        variant="outline"
         size="xs"
         disabled={disabled}
         aria-label={`${t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}: ${accountLabel}`}
@@ -189,9 +185,7 @@ export function InlineUsageSignInAction({
         {isSigningIn ? (
           <Loader2 className="size-3 animate-spin motion-reduce:animate-none" />
         ) : null}
-        {isSigningIn && showBusyLabel
-          ? t('auto.components.OrcaSignInProgress.signingIn', 'Signing in…')
-          : t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
+        {t('auto.components.status.bar.StatusBar.c35af53b73', 'Sign in')}
       </Button>
     </DropdownMenuItem>
   )

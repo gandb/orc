@@ -1,7 +1,6 @@
 import nacl from 'tweetnacl'
 
-// share-send: a teammate's held message (bot-team-share-seal.ts), never a connection's proof.
-export type DeviceProofPurpose = 'auth' | 'redeem' | 'register' | 'share-send'
+export type DeviceProofPurpose = 'auth' | 'redeem' | 'register'
 
 const DOMAIN = 'orca-device-proof/v1'
 const TRANSCRIPT_HASH_BYTES = 32

@@ -24,10 +24,7 @@ import {
   collectWorkspaceCleanupWorkspaces,
   type WorkspaceCleanupWorkspace
 } from './workspace-cleanup-run-evidence'
-import {
-  decideWorkspaceCleanups,
-  removeWorkspaceForCleanup
-} from './workspace-cleanup-removal-step'
+import { decideWorkspaceCleanup, removeWorkspaceForCleanup } from './workspace-cleanup-removal-step'
 import {
   keptRunOutcome,
   summarizeWorkspaceCleanupRun,
@@ -251,19 +248,20 @@ export class WorkspaceCleanupRunner {
       }),
       this.readSizes()
     ])
-    const evaluations = await decideWorkspaceCleanups(this.deps.runtime, workspaces, now)
-    return workspaces.map((workspace, index) => {
+    const decided: DecidedWorkspace[] = []
+    for (const workspace of workspaces) {
       const sizeBytes = sizes.get(workspace.ref.worktreeId)
-      return {
+      decided.push({
         workspace,
         ref: {
           ...workspace.ref,
           ...workspaceCleanupRowDetails(workspace.input),
           ...(sizeBytes !== undefined ? { sizeBytes } : {})
         },
-        evaluation: evaluations[index]
-      }
-    })
+        evaluation: await decideWorkspaceCleanup(this.deps.runtime, workspace, now)
+      })
+    }
+    return decided
   }
 
   private async readSizes(): Promise<Map<string, number>> {

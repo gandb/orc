@@ -176,8 +176,8 @@ export const ptySessionControlApi = {
   setRendererPtyVisible: (id: string, visible: boolean): void => {
     ipcRenderer.send('pty:setRendererPtyVisible', { id, visible })
   },
-  setHiddenRendererPty: (id: string, hidden: boolean, retainGraphics?: boolean): void => {
-    ipcRenderer.send('pty:setHiddenRendererPty', { id, hidden, retainGraphics })
+  setHiddenRendererPty: (id: string, hidden: boolean): void => {
+    ipcRenderer.send('pty:setHiddenRendererPty', { id, hidden })
   },
   setPtyDeliveryInterest: (id: string, interested: boolean): void => {
     ipcRenderer.send('pty:setPtyDeliveryInterest', { id, interested })
@@ -193,11 +193,6 @@ export const ptySessionControlApi = {
       keepHistory: opts?.keepHistory ?? false,
       replaced: opts?.replaced ?? false
     }),
-  sleepAdmitted: (
-    id: string,
-    paneKey: string
-  ): Promise<{ admitted: boolean; terminalHandle: string | null }> =>
-    ipcRenderer.invoke('pty:sleepAdmitted', { id, paneKey }),
   listSessions: (
     scope?: PtySessionListScope,
     admission?: ResourceViewAdmission

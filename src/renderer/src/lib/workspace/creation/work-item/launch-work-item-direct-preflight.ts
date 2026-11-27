@@ -1,4 +1,3 @@
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { invalidTerminalArgsMessage } from './launch-work-item-direct-messages'
 import { planAgentCliArgsSuffix } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -214,12 +213,7 @@ export function prepareDirectLaunchContext(
     ? undefined
     : getLocalRepoProjectExecutionRuntimeContext(store, args.repoId, CLIENT_PLATFORM)
   // Why: the agent runs on the repo's execution host, so its OS decides quoting, not this client's (#27971).
-  const repoLaunchFact = resolveRepoExecutionHostPlatform(
-    store,
-    readRuntimeStatuses(),
-    repo,
-    () => repoProjectRuntime
-  )
+  const repoLaunchFact = resolveRepoExecutionHostPlatform(store, repo, () => repoProjectRuntime)
   if (repoLaunchFact.kind === 'withheld') {
     return { unavailable: repoLaunchFact }
   }

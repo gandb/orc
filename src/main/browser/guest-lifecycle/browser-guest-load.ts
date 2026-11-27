@@ -1,5 +1,4 @@
 import { BrowserError } from '../browser-error'
-import { browserNavigationError } from './browser-navigation-error'
 
 export function waitForBrowserGuestLoad(
   guest: Electron.WebContents,
@@ -10,7 +9,6 @@ export function waitForBrowserGuestLoad(
       clearTimeout(timer)
       guest.off('did-finish-load', loaded)
       guest.off('did-fail-load', failed)
-      guest.off('did-stop-loading', loaded)
       guest.off('destroyed', destroyed)
       if (error) {
         reject(error)
@@ -24,13 +22,11 @@ export function waitForBrowserGuestLoad(
       _event: Electron.Event,
       code: number,
       description: string,
-      url: string,
+      _url: string,
       main: boolean
     ): void => {
       if (main && code !== -3) {
-        finish(
-          browserNavigationError(new BrowserError('browser_navigation_failed', description), url)
-        )
+        finish(new BrowserError('browser_navigation_failed', description))
       }
     }
     const timer = setTimeout(
@@ -49,20 +45,11 @@ export function waitForBrowserGuestLoad(
     if (start) {
       void start().then(loaded, (error: unknown) => {
         if (error && typeof error === 'object' && 'errno' in error && error.errno === -3) {
-          // Aborted: a newer load runs to its stop, while a download or a cancel has already stopped.
-          if (guest.isDestroyed() || guest.isLoadingMainFrame()) {
-            guest.on('did-stop-loading', loaded)
-          } else {
-            loaded()
-          }
           return
         }
-        finish(browserNavigationError(error))
+        finish(error instanceof Error ? error : new Error('The browser page could not load'))
       })
-    } else if (guest.isLoadingMainFrame()) {
-      // isLoadingMainFrame stays true after did-finish-load until did-stop-loading, later in the same task.
-      guest.on('did-stop-loading', loaded)
-    } else {
+    } else if (!guest.isLoadingMainFrame()) {
       loaded()
     }
   })

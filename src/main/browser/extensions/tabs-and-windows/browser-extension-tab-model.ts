@@ -1,5 +1,4 @@
 /// <reference types="chrome" />
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
 import { webContents } from 'electron'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
@@ -19,21 +18,17 @@ import {
   getBrowserExtensionSessionForProfile
 } from '../profile-sessions/browser-extension-session-loader'
 import { isBrowserExtensionSupportEnabled } from '../browser-extension-support'
-import { browserExtensionTabTarget } from './browser-extension-tab-target'
 import { whenBrowserMainWindowReady } from '../../guest-lifecycle/browser-main-window-readiness'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { findDiscardedBrowserTabForPage } from './browser-extension-discarded-tabs'
 import { isBrowserExtensionSidePanelGuest } from '../side-panel/browser-extension-side-panel-guests'
 import { canExtensionSeeTabUrl } from '../permissions/browser-extension-tab-url-access'
 import {
-  WINDOW_ID_CURRENT,
   getBrowserExtensionMainWindow,
-  getBrowserExtensionWindow,
   getLastFocusedBrowserExtensionWindowId,
   getPopoutWindowForWebContents,
   listPopoutWindowsInSession,
-  presentBrowserExtensionWindow,
-  type BrowserExtensionWindowEntry
+  presentBrowserExtensionWindow
 } from './browser-extension-window-model'
 
 /**
@@ -196,17 +191,8 @@ export function resolveCallerWindowId(caller: BrowserExtensionCaller): number | 
   return getLastFocusedBrowserExtensionWindowId(caller.session)
 }
 
-/** Resolves a Chrome windowId argument (WINDOW_ID_CURRENT included) or throws Chrome's error. */
-export function requireCallerWindow(
-  caller: BrowserExtensionCaller,
-  windowId: number
-): BrowserExtensionWindowEntry {
-  const resolvedId = windowId === WINDOW_ID_CURRENT ? resolveCallerWindowId(caller) : windowId
-  const entry = resolvedId === null ? null : getBrowserExtensionWindow(resolvedId, caller.session)
-  if (!entry) {
-    throw new BrowserExtensionApiError(`No window with id: ${windowId}.`)
-  }
-  return entry
+function tabStatus(contents: Electron.WebContents): 'loading' | 'complete' {
+  return contents.isLoading() ? 'loading' : 'complete'
 }
 
 /** The fields Orca owns; url/title come from Electron's native result or describeBrowserExtensionTab. */
@@ -224,7 +210,7 @@ function orcaTabFields(entry: BrowserExtensionTabEntry): chrome.tabs.Tab {
     autoDiscardable: true,
     incognito: false,
     groupId: -1,
-    status: contents.isLoading() ? 'loading' : 'complete',
+    status: tabStatus(contents),
     audible: contents.isCurrentlyAudible(),
     mutedInfo: { muted: contents.isAudioMuted() }
   }
@@ -238,10 +224,7 @@ export function describeBrowserExtensionTab(
   return {
     ...orcaTabFields(entry),
     ...(canExtensionSeeTabUrl(extension, entry.contents.session, url, entry.contents.id)
-      ? {
-          url: redactKagiSessionToken(url),
-          title: redactKagiSessionToken(entry.contents.getTitle())
-        }
+      ? { url, title: entry.contents.getTitle() }
       : {})
   }
 }
@@ -252,15 +235,16 @@ export function mergeNativeTab(
   entry: BrowserExtensionTabEntry
 ): chrome.tabs.Tab {
   const native: Partial<chrome.tabs.Tab> = {}
-  const keys = ['url', 'title', 'favIconUrl', 'lastAccessed', 'audible', 'mutedInfo'] as const
-  for (const key of keys) {
+  for (const key of [
+    'url',
+    'title',
+    'favIconUrl',
+    'lastAccessed',
+    'audible',
+    'mutedInfo'
+  ] as const) {
     if (nativeTab[key] !== undefined) {
-      const value = nativeTab[key]
-      const safeValue =
-        ['url', 'title', 'favIconUrl'].includes(key) && typeof value === 'string'
-          ? redactKagiSessionToken(value)
-          : value
-      Object.assign(native, { [key]: safeValue })
+      Object.assign(native, { [key]: nativeTab[key] })
     }
   }
   return { ...orcaTabFields(entry), ...native }
@@ -301,16 +285,15 @@ export async function openBrowserExtensionTab(
   if (!mainWindow || !profile) {
     throw new BrowserExtensionApiError('Orca has no window to open a tab in')
   }
-  const target = browserExtensionTabTarget(profile, placement, recentWorktreeIdForBrowserProfile)
   const { browserPageId } = await createBrowserTabInRenderer(
-    { getAuthoritativeWindowId: () => mainWindow.id },
+    { getAuthoritativeWindow: () => mainWindow },
     url,
-    target.worktreeId,
-    target.profileId,
-    target.partition,
+    placement.worktreeId,
+    profile.id,
+    profile.partition,
     placement.active,
     undefined,
-    target.fallbackWorktreeId
+    recentWorktreeIdForBrowserProfile(profile.id)
   )
   await waitForTabRegistration(browserPageId)
   const tabId = browserManager.getGuestWebContentsId(browserPageId)
@@ -332,7 +315,7 @@ export async function closeBrowserExtensionTab(entry: BrowserExtensionTabEntry):
   if (!browserPageId || !mainWindow) {
     throw new BrowserExtensionApiError(`No tab with id: ${entry.contents.id}.`)
   }
-  await closeBrowserTabInRenderer(mainWindow.id, browserPageId, undefined)
+  await closeBrowserTabInRenderer(mainWindow, browserPageId, undefined)
 }
 
 /** tabs.update({active}): Orca tabs activate through the renderer's tab model; a popout's tab is its window. */
@@ -347,5 +330,5 @@ export async function activateBrowserExtensionTab(entry: BrowserExtensionTabEntr
   if (!browserPageId || !mainWindow) {
     throw new BrowserExtensionApiError(`No tab with id: ${entry.contents.id}.`)
   }
-  await activateBrowserTabInRenderer(mainWindow.id, browserPageId)
+  await activateBrowserTabInRenderer(mainWindow, browserPageId)
 }

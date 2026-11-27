@@ -30,7 +30,7 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['emulator', 'type'],
-    summary: 'Type any text (Android without a stream: US ASCII)',
+    summary: 'Type text (US ASCII only)',
     usage: 'orca emulator type <text> [--device <id>] [--worktree <selector>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'text', 'device', 'emulator', 'worktree'],
     positionalArgs: ['text']

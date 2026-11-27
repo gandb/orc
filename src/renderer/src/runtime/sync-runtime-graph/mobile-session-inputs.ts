@@ -139,10 +139,9 @@ export function buildMobileSessionWorktreeInputs(
   )
   const browserWorkspaces =
     publication.browserTabsByWorktree[worktreeId] ?? EMPTY_WORKTREE_BROWSER_WORKSPACES
-  const browserWorkspaceIds = browserWorkspaces.map((workspace) => workspace.id)
   const pagesByBrowserWorkspaceId = narrowRecordByKeys(
     state.browserPagesByWorkspace,
-    browserWorkspaceIds
+    browserWorkspaces.map((workspace) => workspace.id)
   )
   const browserPageIds: string[] = []
   for (const pages of pagesByBrowserWorkspaceId.values()) {
@@ -194,11 +193,6 @@ export function buildMobileSessionWorktreeInputs(
     certificateFailureByBrowserPageId: narrowRecordByKeys(
       state.browserCertificateFailuresByPageId,
       browserPageIds
-    ),
-    audibleBrowserPageIds: narrowRecordByKeys(state.browserAudiblePageIds, browserPageIds),
-    audioMutedBrowserWorkspaceIds: narrowRecordByKeys(
-      state.browserAudioMutedTabIds,
-      browserWorkspaceIds
     ),
     activeEditorFileId,
     activeEditorTabType: activeEditorFileId

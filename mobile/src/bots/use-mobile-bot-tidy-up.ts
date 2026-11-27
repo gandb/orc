@@ -48,7 +48,7 @@ export function useMobileBotTidyUp(
   const tidyNow = () =>
     void act(
       async (rpc) => {
-        tidyUpNow.interpret(await tidyUpNow.request(rpc, { botId }, { failWhenDisconnected: true }))
+        tidyUpNow.interpret(await tidyUpNow.request(rpc, { botId }))
       },
       (error) => {
         const code = error instanceof Error ? error.message : ''
@@ -65,9 +65,7 @@ export function useMobileBotTidyUp(
   const undo = (rowId: string) =>
     void act(
       async (rpc) => {
-        const reply = tidyUpUndo.interpret(
-          await tidyUpUndo.request(rpc, { botId, rowId }, { failWhenDisconnected: true })
-        )
+        const reply = tidyUpUndo.interpret(await tidyUpUndo.request(rpc, { botId, rowId }))
         if (!reply.undone) {
           showToast(
             t(

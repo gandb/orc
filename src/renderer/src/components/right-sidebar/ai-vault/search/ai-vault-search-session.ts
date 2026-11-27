@@ -101,7 +101,6 @@ export function useAiVaultPanelSearchSessions(
     loading: boolean
     answered: boolean
     hits: readonly AiVaultSearchHit[]
-    replyEmpty: boolean
     sessions: AiVaultSession[]
   },
   history: readonly AiVaultSession[]
@@ -112,8 +111,7 @@ export function useAiVaultPanelSearchSessions(
   )
   // Until this query's first reply, older hits stay dimmed or, with none, title matches fill the wait.
   const waitingForHits = search.searching && search.loading && !search.answered
-  // An empty reply keeps those title matches (#47055); hits removed by a delete don't bring them back.
-  const searchTitles = search.hits.length === 0 && (waitingForHits || search.replyEmpty)
+  const searchTitles = waitingForHits && search.hits.length === 0
   const showHits = search.searching && !searchTitles
   const listMode: AiVaultPanelListMode = search.searching
     ? searchTitles

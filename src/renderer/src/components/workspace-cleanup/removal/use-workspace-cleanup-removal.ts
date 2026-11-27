@@ -4,40 +4,22 @@ import { useMountedRef } from '@/hooks/useMountedRef'
 import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateIdentity,
+  getWorkspaceCleanupHostIdentity,
   resolveWorkspaceCleanupRemovalHostId
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { getWorktreeDeleteStateKey } from '@/store/slices/worktrees/teardown/worktree-delete-state'
-import type {
-  WorkspaceCleanupFailure,
-  WorkspaceCleanupRemoveResult
-} from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
+import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import {
   startWorkspaceCleanupBackgroundRemoval,
   type WorkspaceCleanupRemovalProgress
 } from './settlement/workspace-cleanup-background-removal'
-import {
-  filterWorkspaceCleanupRemovalCandidates,
-  isWorkspaceCleanupRemovalBusy
-} from './workspace-cleanup-removal-candidates'
+import { filterWorkspaceCleanupRemovalCandidates } from './workspace-cleanup-removal-candidates'
 import { createWorkspaceCleanupSnapshotPruneBatch } from './workspace-cleanup-snapshot-prune-batch'
-import { updateWorkspaceCleanupDeletionPhases } from './workspace-cleanup-deletion-phases'
 import { useWorkspaceCleanupUnverifiedRemoval } from './use-workspace-cleanup-unverified-removal'
-import { useWorkspaceCleanupRunStore } from './run/workspace-cleanup-run-store'
-import {
-  mergeWorkspaceCleanupRowFailures,
-  startWorkspaceCleanupRowAttempt,
-  type WorkspaceCleanupRowAttempts
-} from './workspace-cleanup-row-failures'
-import {
-  createWorkspaceCleanupRunReporter,
-  getWorkspaceCleanupFailureIdentity
-} from './run/workspace-cleanup-run-reporter'
 import {
   useWorkspaceCleanupAgentStopGate,
   type WorkspaceCleanupAgentStopRequest
 } from './agent-consent/use-workspace-cleanup-agent-stop-gate'
-
-type ConfirmationCandidates = readonly WorkspaceCleanupCandidate[]
 
 export type WorkspaceCleanupRemovalController = {
   confirming: boolean
@@ -52,12 +34,12 @@ export type WorkspaceCleanupRemovalController = {
   resetRowFailures: () => void
   resetForReopen: () => void
   openConfirmRemove: (candidates: readonly WorkspaceCleanupCandidate[]) => void
-  confirmRemove: (candidates?: ConfirmationCandidates) => void
+  confirmRemove: () => void
   confirmUnverifiedRemoval: (candidate: WorkspaceCleanupCandidate) => void
   cancelConfirmRemove: () => void
   backToList: () => void
   agentStopRequest: WorkspaceCleanupAgentStopRequest | null
-  confirmStopAgents: (candidates?: ConfirmationCandidates) => void
+  confirmStopAgents: () => void
   cancelStopAgents: () => void
 }
 
@@ -85,8 +67,8 @@ export function useWorkspaceCleanupRemoval({
   >({})
   const [rowFailures, setRowFailures] = useState<Record<string, WorkspaceCleanupFailure>>({})
   const removalInFlightRef = useRef(false)
-  // Browse keeps attempt ownership after Done dismisses the run summary.
-  const browseAttempts = useRef<WorkspaceCleanupRowAttempts>(new Map())
+  // Fence late settlements by batch so an earlier run cannot mutate newer row state.
+  const removalBatchIdRef = useRef(0)
 
   const resetRowFailures = useCallback(() => setRowFailures({}), [])
 
@@ -116,7 +98,6 @@ export function useWorkspaceCleanupRemoval({
   )
 
   const startUnverifiedRemoval = useWorkspaceCleanupUnverifiedRemoval({
-    browseAttempts,
     setRowFailures,
     setDeletionPhaseByIdentity,
     clearQueuedDeleteState,
@@ -138,18 +119,12 @@ export function useWorkspaceCleanupRemoval({
   const approveAgentStops = agentStopGate.approve
   const confirmUnverifiedRemoval = useCallback(
     (candidate: WorkspaceCleanupCandidate) => {
-      if (
-        isWorkspaceCleanupRemovalBusy(candidate, useAppStore.getState().deleteStateByWorktreeId)
-      ) {
-        clearAgentStopRequest()
-        return
-      }
       const [approvedCandidate] = approveAgentStops([candidate], candidate) ?? []
       if (approvedCandidate) {
         startUnverifiedRemoval(approvedCandidate)
       }
     },
-    [approveAgentStops, clearAgentStopRequest, startUnverifiedRemoval]
+    [approveAgentStops, startUnverifiedRemoval]
   )
 
   const cancelConfirmRemove = useCallback(() => {
@@ -169,12 +144,20 @@ export function useWorkspaceCleanupRemoval({
     setConfirmCandidates([])
   }, [clearAgentStopRequest])
 
-  const confirmRemove = (candidates: ConfirmationCandidates = confirmCandidates): void => {
-    if (removalInFlightRef.current) {
+  const settle = useCallback(() => {
+    setRemovalProgress(null)
+    setRemovalInFlight(false)
+    setConfirming(false)
+    setConfirmCandidates([])
+    setDeletionPhaseByIdentity({})
+  }, [])
+
+  const confirmRemove = useCallback(() => {
+    if (confirmCandidates.length === 0 || removalInFlightRef.current) {
       return
     }
     const filteredCandidates = filterWorkspaceCleanupRemovalCandidates(
-      candidates,
+      confirmCandidates,
       useAppStore.getState().deleteStateByWorktreeId
     )
     if (filteredCandidates.length === 0) {
@@ -185,120 +168,122 @@ export function useWorkspaceCleanupRemoval({
     }
     const removableCandidates = approveAgentStops(filteredCandidates, null)
     if (!removableCandidates) {
-      setConfirmCandidates(filteredCandidates)
       return
     }
     removalInFlightRef.current = true
     setRemovalInFlight(true)
+    removalBatchIdRef.current += 1
+    const removalBatchId = removalBatchIdRef.current
     // Hung settlements retain callbacks indefinitely; capture IDs rather than candidate objects.
-    const removalRows = removableCandidates.map((candidate) => ({
-      identity: getWorkspaceCleanupCandidateIdentity(candidate),
-      id: candidate.worktreeId,
-      hostId: resolveWorkspaceCleanupRemovalHostId(candidate) ?? undefined
-    }))
-    const removableIdentities = removalRows.map(({ identity }) => identity)
-    const browseAttempt = startWorkspaceCleanupRowAttempt(
-      browseAttempts.current,
-      removableIdentities
-    )
+    const removableDeleteStateTargets = removableCandidates.map((candidate) => {
+      const hostId = resolveWorkspaceCleanupRemovalHostId(candidate)
+      return hostId ? { id: candidate.worktreeId, hostId } : candidate.worktreeId
+    })
+    const removableIdentities = removableCandidates.map(getWorkspaceCleanupCandidateIdentity)
     setRowFailures({})
-    const runReporter = createWorkspaceCleanupRunReporter(
-      useWorkspaceCleanupRunStore.getState().startRun(removableCandidates)
+    setDeletionPhaseByIdentity(
+      Object.fromEntries(removableIdentities.map((identity) => [identity, 'queued' as const]))
     )
-    setDeletionPhaseByIdentity((current) => ({
-      ...current,
-      ...Object.fromEntries(removableIdentities.map((identity) => [identity, 'queued' as const]))
-    }))
-    markWorktreesQueuedForDeletion(
-      removalRows.map(({ id, hostId }) => (hostId ? { id, hostId } : id))
-    )
-    const updateOwnedDeletionPhases = (phase: 'deleting' | null): void => {
-      const ownedIdentities = removableIdentities.filter(browseAttempt.owns)
-      setDeletionPhaseByIdentity((current) =>
-        updateWorkspaceCleanupDeletionPhases(current, ownedIdentities, phase)
-      )
-    }
-    const settle = (): void => {
-      removalInFlightRef.current = false
-      if (mountedRef.current) {
-        updateOwnedDeletionPhases(null)
-        setRemovalProgress(null)
-        setRemovalInFlight(false)
-        setConfirming(false)
-        setConfirmCandidates([])
-      }
-    }
-    const reportBrowseResult = (result: WorkspaceCleanupRemoveResult): void => {
-      const settlement = browseAttempt.settle(result)
-      for (const failure of settlement.failures) {
-        clearQueuedDeleteState(failure.worktreeId, failure.executionHostId)
-      }
-      if (mountedRef.current) {
-        setRowFailures((current) => mergeWorkspaceCleanupRowFailures(current, settlement))
-        onDeselect(settlement.removedIdentities)
-      }
-    }
+    markWorktreesQueuedForDeletion(removableDeleteStateTargets)
     const handleRemovalError = (): void => {
-      runReporter.onError()
-      for (const { identity, id, hostId } of removalRows) {
-        if (browseAttempt.owns(identity)) {
-          clearWorktreeDeleteState(id, hostId)
+      for (const target of removableDeleteStateTargets) {
+        if (typeof target === 'string') {
+          clearWorktreeDeleteState(target)
+        } else {
+          clearWorktreeDeleteState(target.id, target.hostId)
         }
       }
-      settle()
+      if (mountedRef.current) {
+        settle()
+      }
+      removalInFlightRef.current = false
     }
     try {
       const snapshotPruneBatch = createWorkspaceCleanupSnapshotPruneBatch()
       startWorkspaceCleanupBackgroundRemoval({
         candidates: removableCandidates,
         removeCandidates,
-        canReportFailure: browseAttempt.canReportFailure,
         snapshotPruneBatch,
         onProgress: (progress) => {
           if (mountedRef.current) {
             setRemovalProgress(progress)
-            updateOwnedDeletionPhases('deleting')
-          }
-        },
-        onRowStarted: runReporter.onRowStarted,
-        onRowRemoved: runReporter.onRowRemoved,
-        onRowFailed: (failure) => {
-          runReporter.onRowFailed(failure)
-          const identity = getWorkspaceCleanupFailureIdentity(failure)
-          if (!browseAttempt.owns(identity)) {
-            return
-          }
-          clearQueuedDeleteState(failure.worktreeId, failure.executionHostId)
-          if (mountedRef.current) {
             setDeletionPhaseByIdentity((current) =>
-              updateWorkspaceCleanupDeletionPhases(current, [identity], null)
+              Object.fromEntries(Object.keys(current).map((identity) => [identity, 'deleting']))
             )
           }
         },
+        onRowFailed: (failure) => {
+          clearQueuedDeleteState(failure.worktreeId, failure.executionHostId)
+          if (!mountedRef.current) {
+            return
+          }
+          const identity = getWorkspaceCleanupFailureIdentity(failure)
+          setDeletionPhaseByIdentity((current) => {
+            const next = { ...current }
+            delete next[identity]
+            return next
+          })
+        },
         onResult: (result) => {
-          runReporter.onResult(result)
-          settle()
-          reportBrowseResult(result)
+          const nextFailures: Record<string, WorkspaceCleanupFailure> = {}
+          for (const failure of result.failures) {
+            nextFailures[getWorkspaceCleanupFailureIdentity(failure)] = failure
+            // Why: defensively covers failures that never reached onRowFailed.
+            clearQueuedDeleteState(failure.worktreeId, failure.executionHostId)
+          }
+          if (mountedRef.current) {
+            setRowFailures(nextFailures)
+            onDeselect(result.removedIdentities)
+            settle()
+          }
+          removalInFlightRef.current = false
         },
         onLateResult: (result) => {
-          runReporter.onLateResult(result)
-          reportBrowseResult(result)
+          for (const failure of result.failures) {
+            // Late preflight failures may never reach deleting; clear their queued overlay too.
+            clearQueuedDeleteState(failure.worktreeId, failure.executionHostId)
+          }
+          if (!mountedRef.current || removalBatchIdRef.current !== removalBatchId) {
+            return
+          }
+          setRowFailures((current) => {
+            const next = { ...current }
+            for (const identity of result.removedIdentities) {
+              delete next[identity]
+            }
+            for (const failure of result.failures) {
+              next[getWorkspaceCleanupFailureIdentity(failure)] = failure
+            }
+            return next
+          })
+          onDeselect(result.removedIdentities)
         },
         onError: handleRemovalError
       })
     } catch {
       handleRemovalError()
     }
-  }
+  }, [
+    approveAgentStops,
+    clearAgentStopRequest,
+    clearQueuedDeleteState,
+    clearWorktreeDeleteState,
+    confirmCandidates,
+    markWorktreesQueuedForDeletion,
+    mountedRef,
+    onDeselect,
+    removeCandidates,
+    settle
+  ])
 
   const agentStopRequest = agentStopGate.request
-  const confirmStopAgents = (candidates?: ConfirmationCandidates): void => {
+  const confirmStopAgents = useCallback(() => {
     if (agentStopRequest?.unverifiedCandidate) {
       confirmUnverifiedRemoval(agentStopRequest.unverifiedCandidate)
     } else {
-      confirmRemove(candidates)
+      confirmRemove()
     }
-  }
+  }, [agentStopRequest, confirmRemove, confirmUnverifiedRemoval])
 
   return {
     confirming,
@@ -319,4 +304,11 @@ export function useWorkspaceCleanupRemoval({
     confirmStopAgents,
     cancelStopAgents: clearAgentStopRequest
   }
+}
+
+/** Row key for a failure; an id-only failure lands on the local row, as before. */
+function getWorkspaceCleanupFailureIdentity(failure: WorkspaceCleanupFailure): string {
+  return failure.executionHostId
+    ? getWorkspaceCleanupHostIdentity(failure.executionHostId, failure.worktreeId)
+    : getWorkspaceCleanupCandidateIdentity({ worktreeId: failure.worktreeId })
 }

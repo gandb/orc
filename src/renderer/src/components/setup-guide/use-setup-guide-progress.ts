@@ -1,7 +1,5 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
-import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
@@ -23,11 +21,11 @@ import type { FeatureWallSetupProgress } from '../feature-wall/setup/feature-wal
 import { deriveIntegrationConnectionStatus } from '../feature-wall/setup/integrations/use-integration-connection-status'
 import { useSetupGuideBrowserMilestoneProgress } from './setup-guide-browser-milestone-progress'
 import {
+  getComputerUsePermissionSetupState,
   getCurrentSetupScriptProbeState,
   getSetupGuideProgressReady,
   getSetupScriptProbeSignature
 } from './setup-guide-progress-readiness'
-import { useSetupGuideComputerUsePermissions } from './setup-guide-computer-use-permissions'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   readSetupScriptProbeCache,
@@ -71,8 +69,10 @@ export function useSetupGuideProgress(
     readSetupScriptProbeCache,
     readSetupScriptProbeCache
   )
-  const computerUseBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.computerUse)
-  const browserUseBlocked = useOrcaTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse)
+  const [computerUsePermissionsReady, setComputerUsePermissionsReady] = useState(false)
+  const [computerUsePermissionStatusChecked, setComputerUsePermissionStatusChecked] =
+    useState(false)
+  const [computerUseUnavailable, setComputerUseUnavailable] = useState(false)
   const skillOptions = {
     enabled: shouldRefreshCoreState && activeSkillRuntime.enabled,
     discoveryTarget: activeSkillRuntime.discoveryTarget,
@@ -81,15 +81,9 @@ export function useSetupGuideProgress(
     sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
   }
   const { installed: detectedBrowserUseSkillInstalled, loading: detectedBrowserUseSkillLoading } =
-    useInstalledAgentSkill(ORCA_CLI_SKILL_NAME, {
-      ...skillOptions,
-      enabled: skillOptions.enabled && !browserUseBlocked
-    })
+    useInstalledAgentSkill(ORCA_CLI_SKILL_NAME, skillOptions)
   const { installed: computerUseSkillInstalled, loading: computerUseSkillLoading } =
-    useInstalledAgentSkill(COMPUTER_USE_SKILL_NAME, {
-      ...skillOptions,
-      enabled: skillOptions.enabled && !computerUseBlocked
-    })
+    useInstalledAgentSkill(COMPUTER_USE_SKILL_NAME, skillOptions)
   const {
     installed: detectedOrchestrationSkillInstalled,
     loading: detectedOrchestrationSkillLoading
@@ -190,13 +184,47 @@ export function useSetupGuideProgress(
     }
   }, [orderedGitRepos, settings, setupScriptProbeSignature, shouldRefreshCoreState])
 
-  const shouldReadComputerUsePermissions =
-    shouldRefreshCoreState && !computerUseBlocked && computerUseSkillInstalled
-  const {
-    ready: computerUsePermissionsReady,
-    checked: computerUsePermissionStatusChecked,
-    unavailable: computerUseUnavailable
-  } = useSetupGuideComputerUsePermissions(shouldReadComputerUsePermissions)
+  const readComputerUsePermissions = useCallback(async (isStale: () => boolean): Promise<void> => {
+    const status = await window.api.computerUsePermissions.getStatus().catch(() => null)
+    if (isStale()) {
+      return
+    }
+    const permissionState = getComputerUsePermissionSetupState(status)
+    setComputerUsePermissionStatusChecked(true)
+    setComputerUsePermissionsReady(permissionState.ready)
+    setComputerUseUnavailable(permissionState.unavailable)
+  }, [])
+
+  useEffect(() => {
+    if (!shouldRefreshCoreState || !computerUseSkillInstalled) {
+      // Unavailable steps must clear stale permission state before readiness is derived.
+      setComputerUsePermissionStatusChecked(false)
+      setComputerUsePermissionsReady(false)
+      setComputerUseUnavailable(false)
+      return
+    }
+    let stale = false
+    const refreshComputerUsePermissions = (): void => {
+      void readComputerUsePermissions(() => stale)
+    }
+    refreshComputerUsePermissions()
+    const handleFocus = (): void => {
+      void refreshComputerUsePermissions()
+    }
+    const handleVisibilityChange = (): void => {
+      if (document.visibilityState === 'visible') {
+        void refreshComputerUsePermissions()
+      }
+    }
+    // Users grant OS permissions elsewhere; refresh on return without remounting.
+    window.addEventListener('focus', handleFocus)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => {
+      stale = true
+      window.removeEventListener('focus', handleFocus)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [computerUseSkillInstalled, readComputerUsePermissions, shouldRefreshCoreState])
 
   const taskSourceStatus = deriveIntegrationConnectionStatus({
     preflightStatus,
@@ -219,6 +247,12 @@ export function useSetupGuideProgress(
     setupScriptProbe,
     setupScriptProbeSignature
   )
+  const currentComputerUsePermissionStatusChecked =
+    shouldRefreshCoreState && computerUseSkillInstalled ? computerUsePermissionStatusChecked : false
+  const currentComputerUsePermissionsReady =
+    shouldRefreshCoreState && computerUseSkillInstalled ? computerUsePermissionsReady : false
+  const currentComputerUseUnavailable =
+    shouldRefreshCoreState && computerUseSkillInstalled ? computerUseUnavailable : false
   const ready = getSetupGuideProgressReady({
     refreshEnabled: shouldRefreshCoreState,
     settingsLoaded: settings !== null,
@@ -226,13 +260,12 @@ export function useSetupGuideProgress(
     preflightStatusChecked: !taskSourceStatus.checking,
     linearStatusChecked: true,
     jiraStatusChecked: true,
-    browserUseSkillDiscoveryLoading: !browserUseBlocked && detectedBrowserUseSkillLoading,
-    computerUseSkillDiscoveryLoading: !computerUseBlocked && computerUseSkillLoading,
+    browserUseSkillDiscoveryLoading: detectedBrowserUseSkillLoading,
+    computerUseSkillDiscoveryLoading: computerUseSkillLoading,
     orchestrationSkillDiscoveryLoading: detectedOrchestrationSkillLoading,
     setupScriptProbeReady: currentSetupScriptProbe.ready,
-    computerUseSkillInstalled: !computerUseBlocked && computerUseSkillInstalled,
-    computerUsePermissionStatusChecked:
-      shouldReadComputerUsePermissions && computerUsePermissionStatusChecked
+    computerUseSkillInstalled,
+    computerUsePermissionStatusChecked: currentComputerUsePermissionStatusChecked
   })
 
   const { rawProgress, preBrowserSetupComplete } = useMemo(
@@ -242,15 +275,12 @@ export function useSetupGuideProgress(
         settings,
         featureInteractions,
         hasConnectedTaskSource,
-        browserUseBlocked,
         browserUseSkillInstalled: shouldRefreshCoreState
           ? detectedBrowserUseSkillInstalled
           : browserUseSkillInstalled,
-        computerUseBlocked,
         computerUseSkillInstalled,
-        computerUsePermissionsReady:
-          shouldReadComputerUsePermissions && computerUsePermissionsReady,
-        computerUseUnavailable: shouldReadComputerUsePermissions && computerUseUnavailable,
+        computerUsePermissionsReady: currentComputerUsePermissionsReady,
+        computerUseUnavailable: currentComputerUseUnavailable,
         orchestrationSkillInstalled: shouldRefreshCoreState
           ? detectedOrchestrationSkillInstalled
           : orchestrationSkillInstalled,
@@ -260,14 +290,11 @@ export function useSetupGuideProgress(
       }),
     [
       shouldRefreshCoreState,
-      browserUseBlocked,
       browserUseSkillInstalled,
       ready,
-      computerUseUnavailable,
-      computerUsePermissionsReady,
-      computerUseBlocked,
+      currentComputerUseUnavailable,
+      currentComputerUsePermissionsReady,
       computerUseSkillInstalled,
-      shouldReadComputerUsePermissions,
       detectedBrowserUseSkillInstalled,
       detectedOrchestrationSkillInstalled,
       featureInteractions,

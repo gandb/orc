@@ -1,5 +1,4 @@
 import { RelayOuterError } from '../encryption/mobile-relay-e2ee-link'
-import { isExplicitCredentialRejection } from './relay-credential-eligibility'
 import { RelayDirectorHttpError } from './mobile-relay-resume-director'
 import {
   relayHostReachabilityForCloseCode,
@@ -9,10 +8,11 @@ import {
 // A single failure is a blip; the same verdict twice in a row is a state.
 const RELAY_HOST_REACHABILITY_STREAK = 2
 
-// A director 401 explicitly refuses the credential before the cell is reached.
+// One failed relay dial, read as what it says about the desktop. A director 401
+// is the same refusal as a cell 4401, delivered before the cell was reached.
 export function relayHostReachabilityForFailure(error: Error | null): RelayHostReachability {
   if (error instanceof RelayOuterError) {
-    return relayHostReachabilityForCloseCode(error.code, isExplicitCredentialRejection(error))
+    return relayHostReachabilityForCloseCode(error.code)
   }
   if (error instanceof RelayDirectorHttpError && error.status === 401) {
     return 'credential-refused'

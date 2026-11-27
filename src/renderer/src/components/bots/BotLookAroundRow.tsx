@@ -1,6 +1,5 @@
 // Look around in the Automations section: looking spins, a failed or usage-limit-stopped look shows as
 // trouble, Look now on hover or focus, and its settings in the ⋯ menu.
-import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 import { useMemo } from 'react'
 import { LoaderCircle, RefreshCw, Settings, Eye } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -68,19 +67,13 @@ export function LookAroundRow({
             reason: usageLimitStopTip(t, stop)
           }
         : state?.error && !state.running
-          ? {
-              kind: 'failed',
-              label: t('bots.automations.failed', 'Failed'),
-              reason: botCodedText(state.error, state.failure, t)
-            }
+          ? { kind: 'failed', label: t('bots.automations.failed', 'Failed'), reason: state.error }
           : null
   if (folded && !isBotRowTrouble(rowState)) {
     return null
   }
-  const every = everyText(setting)
+  const every = everyText(setting.every)
   const dueNow = setting.on && !looking && state?.dueNow === true
-  // Due or looking, its next is the panel's clock standing in until the host says: no time to say.
-  const nextAt = setting.on && !looking && state?.dueNow !== true ? row.nextAt : null
   const name = t('settings.bots.lookAround.title', 'Look around')
   const setOn = (on: boolean): void => updateBotReporting(bot, { lookAround: { on } })
   const toggle = pauseResume(t, setting.on, setOn)
@@ -97,19 +90,17 @@ export function LookAroundRow({
   }
   return (
     <BotPanelRow
-      rowKey={row.key}
       icon={<BotRowStateIcon state={rowState} kind={<Eye className={ICON} />} />}
       title={name}
       state={rowState?.label}
       dimmed={!setting.on}
-      next={nextAt === null ? null : { at: nextAt, now }}
       card={{
         state: dueNow ? { kind: 'note', label: t('bots.upcoming.dueNow', 'Due now') } : rowState,
         facts: [
-          nextAt !== null
+          setting.on && !dueNow && row.nextAt !== null
             ? {
                 label: t('bots.automations.next', 'Next'),
-                text: `${upcomingAt(nextAt, now)} · ${every}`
+                text: `${upcomingAt(row.nextAt, now)} · ${every}`
               }
             : {
                 text:

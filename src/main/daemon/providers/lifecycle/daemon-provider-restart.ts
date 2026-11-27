@@ -1,5 +1,4 @@
 import { daemonDiedRespawnMessage } from '../../launch/daemon-exit-record'
-import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import {
   rebindLocalProviderListeners,
   unbindLocalProviderListeners
@@ -105,22 +104,17 @@ async function runRestartDaemon(
   const killedCount =
     new Set([...currentOnly.getActiveSessionIds(), ...currentDaemonSessionIds]).size +
     fallbackKilledCount
-  // The host goes away under its sessions; no stop was asked of them.
-  const restartExit = { replacedByRestart: true as const, cause: HOST_LOST_EXIT_CAUSE }
-  currentOnly.fanoutSyntheticExits(-1, restartExit)
+  currentOnly.fanoutSyntheticExits(-1, { replacedByRestart: true })
   if (currentAdapter instanceof DegradedDaemonPtyProvider) {
-    currentAdapter.fanoutCurrentDaemonSyntheticExits(-1, restartExit)
+    currentAdapter.fanoutCurrentDaemonSyntheticExits(-1, { replacedByRestart: true })
   }
 
   // Unbind only after synthetic exits have reached renderer listeners.
   unbindLocalProviderListeners()
 
   let info: Awaited<ReturnType<DaemonSpawner['ensureRunning']>>
-  let killedRelayCount = 0
   try {
-    killedRelayCount =
-      (await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expectedDaemonPid))
-        .killedRelayCount ?? 0
+    await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expectedDaemonPid)
 
     // Reuse the spawner captured by long-lived respawn closures.
     currentSpawner.resetHandle()
@@ -199,7 +193,7 @@ async function runRestartDaemon(
   rebindLocalProviderListeners()
   clearSeveredDaemon()
 
-  return { killedCount: killedCount + killedRelayCount }
+  return { killedCount }
 }
 
 async function assertDaemonEndpointOwner(

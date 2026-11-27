@@ -11,8 +11,7 @@ export function formatExternalDate(
   value: string | null,
   now: number,
   t?: Translate,
-  intlLocale?: string,
-  format = formatAutomationDateTimeWithRelative
+  intlLocale?: string
 ): string {
   if (!value) {
     return formatAutomationDateTime(null, t, intlLocale)
@@ -21,7 +20,7 @@ export function formatExternalDate(
   if (!Number.isFinite(parsed)) {
     return value
   }
-  return format(parsed, now, t, intlLocale)
+  return formatAutomationDateTimeWithRelative(parsed, now, t, intlLocale)
 }
 
 export function getExternalProviderLabel(_manager: ExternalAutomationManager): string {

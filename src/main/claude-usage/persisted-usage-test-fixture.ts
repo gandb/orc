@@ -29,7 +29,8 @@ export async function createPersistedUsageTestFixture() {
   const sourceRef = {
     path: usageSourceCachePath(reportPath),
     schemaVersion: 7,
-    worktreeFingerprint: '[]'
+    worktreeFingerprint: '[]',
+    reuse: true
   }
   const transcripts = [transcript]
   vi.mocked(listClaudeTranscriptFiles).mockReset()

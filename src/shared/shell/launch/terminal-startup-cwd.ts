@@ -1,4 +1,5 @@
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../workspace/identity/floating-workspace-id'
+import { directoryFromConversationSelector } from '../../workspace/identity/directory-conversation-id'
 import {
   isWslUncPathForCallerLinuxPath,
   normalizeRuntimePathForComparison,
@@ -69,6 +70,10 @@ export function resolveTerminalWorkspacePath(
 ): string | null {
   if (!workspaceId) {
     return null
+  }
+  const directory = directoryFromConversationSelector(workspaceId)
+  if (directory !== null) {
+    return directory
   }
   const scope = parseWorkspaceKey(workspaceId)
   if (scope?.type === 'folder') {

@@ -23,11 +23,10 @@ export async function availableParts(
   const shared = (path: string) => content.files.find((file) => file.path === path)?.text
   return {
     soulLines: textLineCount(shared('SOUL.md') ?? shareable.soul),
-    skills: shareable.skills.map(({ name, description, homePath, optInFrom, optInKey }) => ({
+    skills: shareable.skills.map(({ name, description, homePath }) => ({
       name,
       description: sharedDescription(shared(`skills/${name}/SKILL.md`)) ?? description,
-      homePath,
-      ...(optInFrom === undefined ? {} : { optInFrom, optInKey })
+      homePath
     })),
     schedules: shareable.schedules.map(({ automationId, name, rrule, timezone }) => ({
       automationId,
@@ -42,16 +41,12 @@ export async function availableParts(
       event
     })),
     tools: shareable.tools.map(({ name, url }) => ({ name, url })),
-    // An unpicked note that can't be read is left off the list, as a picked one is.
-    memory: (
-      await Promise.all(
-        shareable.memory.map(async ({ topic, path }) => {
-          const text =
-            shared(`memory/${topic}.md`) ?? (await readFile(path, 'utf8').catch(() => undefined))
-          return text === undefined ? [] : [{ topic, lines: textLineCount(text) }]
-        })
-      )
-    ).flat()
+    memory: await Promise.all(
+      shareable.memory.map(async ({ topic, path }) => ({
+        topic,
+        lines: textLineCount(shared(`memory/${topic}.md`) ?? (await readFile(path, 'utf8')))
+      }))
+    )
   }
 }
 

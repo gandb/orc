@@ -13,7 +13,6 @@ import {
   type AgentModelCatalogEntry,
   type AgentModelCatalogListing
 } from './agent-model-catalog-entry'
-import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
 import { isStructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { isRecord } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 
@@ -95,10 +94,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
   }
 }
 
-function parseListing(
-  value: unknown,
-  pool: AgentModelCatalogInternPool
-): AgentModelCatalogListing | null {
+function parseListing(value: unknown): AgentModelCatalogListing | null {
   const row = asRecord(value)
   if (
     !row ||
@@ -117,9 +113,7 @@ function parseListing(
   const supported = support?.supported
   const supportReason = text(support?.reason)
   return {
-    models: pool.internModelList(
-      models.filter((model): model is AgentSessionModelOption => model !== null)
-    ),
+    models: models.filter((model): model is AgentSessionModelOption => model !== null),
     ...(typeof supported === 'boolean'
       ? {
           fastModeSupport: {
@@ -135,46 +129,35 @@ function parseListing(
 }
 
 /** Reject incompatible rows rather than trusting persisted schema shapes. */
-function parseEntry(
-  value: unknown,
-  pool: AgentModelCatalogInternPool
-): AgentModelCatalogEntry | null {
+function parseEntry(value: unknown): AgentModelCatalogEntry | null {
   const row = asRecord(value)
   if (!row || !isStructuredAgentId(row.agent) || typeof row.fingerprint !== 'string') {
     return null
   }
-  const entry =
-    row.agent === 'claude' || row.agent === 'codex'
-      ? agentModelCatalogEntry(
-          row.agent,
-          row.fingerprint,
-          parseListing(row.discovered, pool) ?? parseListing(row.live, pool),
-          null,
-          null
-        )
-      : (() => {
-          const configured = asRecord(row.configured)
-          const configuredModelId = text(configured?.modelId)
-          const configuredEffort = text(configured?.effort)
-          const sameModelIds = Array.isArray(configured?.sameModelIds)
-            ? configured.sameModelIds.filter((id): id is string => typeof id === 'string')
-            : []
-          return agentModelCatalogEntry(
-            row.agent,
-            row.fingerprint,
-            parseListing(row.discovered, pool),
-            parseListing(row.live, pool),
-            configuredModelId && typeof configured?.at === 'number'
-              ? {
-                  modelId: configuredModelId,
-                  ...(sameModelIds.length > 0 ? { sameModelIds } : {}),
-                  ...(configuredEffort ? { effort: configuredEffort } : {}),
-                  at: configured.at
-                }
-              : null
-          )
-        })()
-  return entry ? { ...entry, models: pool.internModelList(entry.models) } : null
+  if (row.agent === 'claude' || row.agent === 'codex') {
+    const display = parseListing(row.discovered) ?? parseListing(row.live)
+    return agentModelCatalogEntry(row.agent, row.fingerprint, display, null, null)
+  }
+  const configured = asRecord(row.configured)
+  const configuredModelId = text(configured?.modelId)
+  const configuredEffort = text(configured?.effort)
+  const sameModelIds = Array.isArray(configured?.sameModelIds)
+    ? configured.sameModelIds.filter((id): id is string => typeof id === 'string')
+    : []
+  return agentModelCatalogEntry(
+    row.agent,
+    row.fingerprint,
+    parseListing(row.discovered),
+    parseListing(row.live),
+    configuredModelId && typeof configured?.at === 'number'
+      ? {
+          modelId: configuredModelId,
+          ...(sameModelIds.length > 0 ? { sameModelIds } : {}),
+          ...(configuredEffort ? { effort: configuredEffort } : {}),
+          at: configured.at
+        }
+      : null
+  )
 }
 
 // Persist source listings/default facts; derive the merged view on load.
@@ -189,10 +172,7 @@ function persistedEntry(entry: AgentModelCatalogEntry): unknown {
 }
 
 function parseEntries(values: readonly unknown[]): AgentModelCatalogEntry[] {
-  const pool = new AgentModelCatalogInternPool()
-  return values
-    .map((value) => parseEntry(value, pool))
-    .filter((entry): entry is AgentModelCatalogEntry => entry !== null)
+  return values.map(parseEntry).filter((entry): entry is AgentModelCatalogEntry => entry !== null)
 }
 
 function catalogRow(entry: AgentModelCatalogEntry): KeyedJsonRow {

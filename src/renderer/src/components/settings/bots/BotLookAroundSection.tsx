@@ -1,4 +1,3 @@
-import { botCodedText } from '../../../../../shared/bots/bot-failure-copy'
 import { useState } from 'react'
 import { useBotActivity } from '@/components/bots/use-bot-activity'
 import { lookNow } from '@/components/bots/bot-up-next-actions'
@@ -20,13 +19,13 @@ import type { Bot } from '../../../../../shared/bot-types'
 import {
   botLookAround,
   LOOK_AROUND_EVERY_CHOICES,
+  LOOK_AROUND_EVERY_LABELS,
   LOOK_AROUND_FOCUS_MAX_LENGTH,
   lookAroundSupported,
   type BotLookAround,
   type LookAroundEvery,
   type UpNextState
 } from '../../../../../shared/bots/bot-look-around'
-import { lookAroundEveryLabel } from '../../../../../shared/bots/bot-look-around-every-label'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { Switch } from '@/components/ui/switch'
 import { lookAroundLine } from '@/components/bots/bot-settings-row-states'
@@ -141,7 +140,7 @@ export function BotLookAroundSection({
                 <SelectContent>
                   {LOOK_AROUND_EVERY_CHOICES.map((choice) => (
                     <SelectItem key={choice} value={choice}>
-                      {lookAroundEveryLabel(choice, t)}
+                      {LOOK_AROUND_EVERY_LABELS[choice]}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -194,7 +193,7 @@ export function BotLookAroundSection({
                 {state?.error ? (
                   <>
                     <br />
-                    {botCodedText(state.error, state.failure, t)}
+                    {state.error}
                   </>
                 ) : null}
                 <br />

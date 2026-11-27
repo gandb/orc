@@ -13,7 +13,6 @@ export type WorkerTerminalReleaseRuntime = StructuredSessionSurfaceRuntime &
     | 'showTerminal'
     | 'resolveTerminalHandleByProcessIncarnation'
     | 'getTerminalPaneKey'
-    | 'getTerminalHandleForPaneKey'
     | 'getTerminalProcessIncarnation'
     | 'getTerminalLivenessVerdict'
     | 'checkTerminalAgentPresence'
@@ -21,17 +20,8 @@ export type WorkerTerminalReleaseRuntime = StructuredSessionSurfaceRuntime &
     | 'ensureStructuredAgentSessionHost'
     | 'inspectTerminalProcessIncarnationLiveness'
     | 'closeTerminal'
-    | 'isSetupTerminalRunning'
     | 'getExactWorkerProviderSession'
     | 'readTerminal'
     | 'notifyMessageArrived'
     | 'isWorkerAgentInTurn'
-    | 'sleptAgentHandleForPane'
-  > &
-  // Lower runtime layers declare neither; without them a release closes its chat.
-  Partial<
-    Pick<
-      OrcaRuntimeService,
-      'sleepWorkspaces' | 'bots' | 'listMobileSessionTabs' | 'savedTabsForWorktree'
-    >
   >

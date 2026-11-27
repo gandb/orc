@@ -203,7 +203,7 @@ export async function parseMessageGraphSessionContent(
 
 type MessageGraphParseState = {
   accumulator: SessionAccumulator
-  persistedTitle: OmpTranscriptTitle | null
+  ompTitle: OmpTranscriptTitle | null
 }
 
 function consumeMessageGraphRecordLine(state: MessageGraphParseState, line: string): void {
@@ -214,16 +214,14 @@ function consumeMessageGraphRecordLine(state: MessageGraphParseState, line: stri
   }
   if (accumulator.agent === 'pi' && isOmpWrittenRecord(record)) {
     accumulator.agent = 'omp'
+    accumulator.fallbackTitle = accumulator.title
+    accumulator.title = null
   }
   updateTimeline(accumulator, extractString(record.timestamp))
-  // Pi and OMP persist names apart from the prompt, so the first prompt is only a fallback.
-  const persistsTitle = accumulator.agent === 'pi' || accumulator.agent === 'omp'
-  // Pi clears its name with an empty session_info, falling back to the first prompt.
-  const piNameCleared =
-    accumulator.agent === 'pi' && record.type === 'session_info' && !extractString(record.name)
-  state.persistedTitle = piNameCleared ? null : foldOmpTranscriptTitle(state.persistedTitle, record)
-  if (persistsTitle) {
-    accumulator.title = state.persistedTitle?.title ?? null
+  // Fold before the writer is known: an OMP title can precede the record that proves OMP wrote it.
+  state.ompTitle = foldOmpTranscriptTitle(state.ompTitle, record)
+  if (accumulator.agent === 'omp' && state.ompTitle) {
+    accumulator.title = state.ompTitle.title
   }
   if (record.type === 'session') {
     const sessionId = extractString(record.id)
@@ -247,7 +245,7 @@ function consumeMessageGraphRecordLine(state: MessageGraphParseState, line: stri
   if (role === 'user' || role === 'assistant') {
     accumulator.messageCount++
     if (role === 'user') {
-      if (persistsTitle) {
+      if (accumulator.agent === 'omp') {
         accumulator.fallbackTitle ??= extractMessageText(message)
       } else {
         accumulator.title ??= extractMessageText(message)
@@ -272,7 +270,7 @@ export function createMessageGraphSessionResumeState(
       sessionId: sessionIdFromFileName(file.path),
       messages
     }),
-    persistedTitle: null
+    ompTitle: null
   })
   return withOmpSubagentTranscriptCount(state, file.path)
 }
@@ -284,7 +282,7 @@ function createMessageGraphResumeState(state: MessageGraphParseState): Resumable
     clone: () =>
       createMessageGraphResumeState({
         accumulator: cloneSessionAccumulator(state.accumulator),
-        persistedTitle: state.persistedTitle
+        ompTitle: state.ompTitle
       }),
     touchFile: (file) => {
       state.accumulator.modifiedAt = file.modifiedAt

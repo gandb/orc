@@ -9,15 +9,16 @@ import {
   WorktreeCardDeleteQuickAction,
   WorktreeCardPrimaryBadge,
   WorktreeCardPrimaryStar,
+  WorktreeCardRenameErrorButton,
   WorktreeCardRepoChip,
   WorktreeCardRuntimeHostMark,
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
-import { AutoNameFailedIndicator } from '../identity/AutoNameFailedIndicator'
 import {
   WorktreeCardConflictBadge,
-  WorktreeCardFolderPath
+  WorktreeCardFolderPath,
+  WorktreeCardMetaRepoBadge
 } from '../metadata/worktree-card-meta-items'
 import { shouldBeginWorktreeRename } from '../controller/worktree-card-model'
 import { WorktreeCardSshHostControl } from '../host/WorktreeCardSshHostControl'
@@ -94,7 +95,7 @@ function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
   return (
     <TruncatedSidebarLabel
       text={text}
-      variant="meta"
+      className="text-[11px] text-muted-foreground leading-none"
       // Why: a whole-card hover already shows the full identity; a nested tooltip would compete.
       tooltipEnabled={tooltip !== false}
     />
@@ -106,14 +107,8 @@ export const CARD_IDENTITY_PARTS = {
     <CardTitle props={props} card={card} />
   )),
   TitleStatus: part([], () => <WorktreeCardTitleStatus />),
-  RepoChip: part(['hasHoverDetails'], (props, _children, card) =>
-    card.repo ? (
-      <WorktreeCardRepoChip
-        repo={card.repo}
-        card={card}
-        hasHoverDetails={props.hasHoverDetails === true}
-      />
-    ) : null
+  RepoChip: part([], (_props, _children, { repo }) =>
+    repo ? <WorktreeCardRepoChip repo={repo} /> : null
   ),
   SshControl: part(['iconOnly'], (props, _children, card) => sshControl(props, card)),
   RuntimeHostMark: part([], (_props, _children, card) => (
@@ -122,15 +117,12 @@ export const CARD_IDENTITY_PARTS = {
       hostLabel={card.runtimeHostLabel}
     />
   )),
-  RenameError: part([], (_props, _children, card) =>
-    card.autoNameFailure ? (
-      <AutoNameFailedIndicator
-        card={card}
-        failure={card.autoNameFailure}
-        onPointerDown={card.stopQuickActionPointerPropagation}
-      />
-    ) : null
-  ),
+  RenameError: part([], (_props, _children, card) => (
+    <WorktreeCardRenameErrorButton
+      onPointerDown={card.stopQuickActionPointerPropagation}
+      onOpen={card.handleOpenRenameErrorDialog}
+    />
+  )),
   PrimaryBadge: part(['hasHoverDetails'], (props, _children, card) => (
     <WorktreeCardPrimaryBadge card={card} hasHoverDetails={props.hasHoverDetails === true} />
   )),
@@ -151,14 +143,8 @@ export const CARD_IDENTITY_PARTS = {
       onClick={card.handleWorkspaceQuickAction}
     />
   )),
-  MetaRepoBadge: part(['hasHoverDetails'], (props, _children, card) =>
-    card.repo ? (
-      <WorktreeCardRepoChip
-        repo={card.repo}
-        card={card}
-        hasHoverDetails={props.hasHoverDetails === true}
-      />
-    ) : null
+  MetaRepoBadge: part([], (_props, _children, { repo }) =>
+    repo ? <WorktreeCardMetaRepoBadge repo={repo} /> : null
   ),
   HostBadge: part(['label'], (props, _children, card) => (
     <CardHostBadge card={card} label={typeof props.label === 'string' ? props.label : ''} />

@@ -45,8 +45,7 @@ export async function readCodexTranscriptPoll(
   const batch = new RolloutReadBatch(
     () =>
       state.codexSubagentRosterByPaneKey.get(paneKey) === roster &&
-      state.codexSubagentTranscriptByPaneKey.get(paneKey) === transcript,
-    paneKey
+      state.codexSubagentTranscriptByPaneKey.get(paneKey) === transcript
   )
   try {
     const transcriptReads = transcript?.parent.filePath

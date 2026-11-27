@@ -19,11 +19,6 @@ import {
   WorkerRetainParams
 } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
 import { ORCHESTRATION_WORKER_KEEP_OPEN_METHODS } from './worker-keep-open'
-import { closeWorkerBoundTerminals } from './release/worker-bound-terminal-close'
-import {
-  readRetainedWorkerReleaseState,
-  settleProvenExitedWorkerTerminal
-} from './release/worker-release-proven-exit'
 
 export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
   defineOrchestrationMethod({
@@ -61,52 +56,35 @@ export const ORCHESTRATION_WORKER_RELEASE_METHODS = [
       }
       if (requested.disposition === 'retained') {
         const resource = requested.resource
-        if (!resource || resource.owner_dispatch_id !== params.dispatch) {
-          // Nothing of its own to prove: a former owner's lookup keeps its lineage summary as it always has.
-          return {
-            dispatchId: params.dispatch,
-            state: 'retained',
-            reason: requested.reason,
-            processAction: 'none',
-            archive: archiveSummary(resource)
-          }
-        }
-        const exited = await settleProvenExitedWorkerTerminal({
-          runtime,
-          db,
-          dispatchId: params.dispatch,
-          resource
-        })
-        if (exited) {
-          await closeWorkerBoundTerminals(runtime, db, exited.origin_dispatch_id)
-          return {
-            dispatchId: params.dispatch,
-            state: 'released',
-            processAction: 'none',
-            archive: archiveSummary(exited)
-          }
-        }
-        // The proof awaited; a keep-open, transfer or release since then decides what this receipt says.
-        const current = readRetainedWorkerReleaseState(
-          db,
-          params.dispatch,
-          resource,
-          requested.reason
-        )
-        if (current.disposition === 'already_released') {
-          return {
-            dispatchId: params.dispatch,
-            state: 'already_released',
-            processAction: 'none',
-            archive: archiveSummary(current.resource)
+        const processIncarnation = resource?.process_incarnation
+        if (
+          processIncarnation &&
+          (await runtime.inspectTerminalProcessIncarnationLiveness(
+            processIncarnation,
+            resource.host_scope
+          )) === 'exited'
+        ) {
+          const reconciled = db.settleDeadWorkerTerminalRelease({
+            requestingDispatchId: params.dispatch,
+            resourceId: resource.id,
+            processIncarnation
+          })
+          if (reconciled.disposition === 'released') {
+            runtime.notifyMessageArrived(`dispatch:${params.dispatch}`, 'status')
+            return {
+              dispatchId: params.dispatch,
+              state: 'released',
+              processAction: 'none',
+              archive: archiveSummary(reconciled.resource)
+            }
           }
         }
         return {
           dispatchId: params.dispatch,
           state: 'retained',
-          reason: current.reason,
+          reason: requested.reason,
           processAction: 'none',
-          archive: archiveSummary(current.resource)
+          archive: archiveSummary(resource)
         }
       }
       return completeWorkerTerminalRelease({

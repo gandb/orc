@@ -56,12 +56,11 @@ export function decodeOpenCode2Message(
 export function parseOpenCode2MessageRow(value: unknown) {
   const row = asRecord(value)
   if (
-    typeof row?.id !== 'string' ||
-    typeof row.data !== 'string' ||
+    typeof row?.data !== 'string' ||
     typeof row.type !== 'string' ||
     typeof row.time_created !== 'number'
   ) {
     throw new Error('OpenCode 2 transcript contains an invalid message')
   }
-  return { id: row.id, data: row.data, type: row.type, time_created: row.time_created }
+  return { data: row.data, type: row.type, time_created: row.time_created }
 }

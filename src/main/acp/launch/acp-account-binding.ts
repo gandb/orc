@@ -18,12 +18,11 @@ export type AcpAccountBinding = {
   }): Promise<AgentSessionAccountHome>
   /** Throws if the pinned account belongs to another kind. */
   environment(home: AgentSessionAccountHome, env: Record<string, string>): Record<string, string>
-  /** Runs before every spawn, never on reads; `listing` for a model listing, not a chat. */
+  /** Runs before every spawn, never on reads. */
   prepare?(
     env: Readonly<Record<string, string>>,
     antigravityChatAuth?: AntigravityChatAuthConfig,
-    assertCurrent?: () => void,
-    purpose?: 'chat' | 'listing'
+    assertCurrent?: () => void
   ): Promise<void>
 }
 

@@ -196,7 +196,7 @@ async function deployOwnOrcad(
       code: deployResult.code,
       reason: deployResult.reason,
       forceable:
-        isForceableOrcadDeferral(deployResult) ||
+        isForceableOrcadDeferral(deployResult.code) ||
         deployResult.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE
     }
   }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
+import { normalizeMobileRichMarkdownKeyboardInset } from './mobile-rich-markdown-editor-keyboard-inset'
 import type {
   MobileRichMarkdownCommand,
   MobileRichMarkdownEditorMessage,
@@ -35,7 +36,7 @@ export function useMobileRichMarkdownEditorController({
   content,
   editable,
   onChange,
-  onFormatStateChange,
+  onKeyboardInsetChange,
   onOpenLink,
   transport
 }: MobileRichMarkdownEditorProps & { transport: MobileRichMarkdownEditorTransport }) {
@@ -64,6 +65,11 @@ export function useMobileRichMarkdownEditorController({
     }
   }, [editable, transport])
 
+  // Clear the inset on unmount so the Save/Discard bar settles after the tab closes.
+  useEffect(() => {
+    return () => onKeyboardInsetChange?.(0)
+  }, [onKeyboardInsetChange])
+
   const handleMessage = useCallback(
     (message: Partial<MobileRichMarkdownEditorMessage>) => {
       if (message.type === 'ready') {
@@ -88,11 +94,14 @@ export function useMobileRichMarkdownEditorController({
         }
         return
       }
-      if (message.type === 'formatState' && Array.isArray(message.active)) {
-        onFormatStateChange?.({ focused: message.focused === true, active: message.active })
+      if (message.type === 'keyboardInset' && typeof message.bottom === 'number') {
+        const bottom = normalizeMobileRichMarkdownKeyboardInset(message.bottom)
+        if (bottom !== null) {
+          onKeyboardInsetChange?.(bottom)
+        }
       }
     },
-    [applyContent, content, editable, onChange, onFormatStateChange, onOpenLink, transport]
+    [applyContent, content, editable, onChange, onKeyboardInsetChange, onOpenLink, transport]
   )
 
   const runCommand = useCallback(

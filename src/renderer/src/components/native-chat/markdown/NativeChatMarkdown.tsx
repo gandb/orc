@@ -16,38 +16,35 @@ import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markd
 import { createDocumentCommentMarkdownComponents } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { cn } from '@/lib/class-names'
 import { withoutPendingNativeChatVisualDirectiveTail } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
-import { NativeChatMarkdownCodeBlockContext } from './native-chat-markdown-code-block-context'
+import { NativeChatMarkdownRowKeyContext } from './native-chat-markdown-row-identity'
 import { useNativeChatVisualMarkdownExtension } from '../media/visuals/native-chat-visual-markdown-extension'
 import { useNativeChatFileLinkExists } from '../links/actions/use-native-chat-file-link-existence'
 import { NativeChatMarkdownImageLinkContext } from '../media/images/NativeChatMarkdownImage'
 import { NativeChatDeferredMarkdownImage } from '../media/images/NativeChatDeferredMarkdownImage'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
-import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
   createNativeChatMentionExtension,
   NativeChatMentionEveryoneContext,
   NativeChatMentionNamesContext,
-  NativeChatSlackPeopleContext,
   withBoundBotMentions
 } from '../native-chat-markdown-mentions'
-import type { SlackPeople } from '../../../../../shared/connectors/slack-message-markup'
 import { NativeChatLinkPeekContext } from '../links/previews/native-chat-link-peek-context'
 import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-context'
 import './native-chat-markdown.css'
 
 /** Existing words stay opaque when a reply first starts growing. */
-function useWordFadeArmed(fading: boolean): boolean {
+function useWordFadeArmed(fadeWords: boolean): boolean {
   const [armed, setArmed] = useState(false)
   useEffect(() => {
-    if (!fading) {
+    if (!fadeWords) {
       setArmed(false)
       return
     }
     const frame = requestAnimationFrame(() => setArmed(true))
     return () => cancelAnimationFrame(frame)
-  }, [fading])
-  return armed && fading
+  }, [fadeWords])
+  return armed && fadeWords
 }
 
 type NativeChatMarkdownProps = Omit<
@@ -63,8 +60,6 @@ type NativeChatMarkdownProps = Omit<
   rowKey?: string
   /** The content is a Slack message's drawn form: its mention links draw as mentions. */
   slackMentions?: boolean
-  /** False keeps the fade's word elements (a held selection's) but animates nothing. */
-  fadeAnimates?: boolean
 }
 
 const NO_NAMES: readonly string[] = []
@@ -74,17 +69,11 @@ function withFileDestinations(
   visualExtension: CommentMarkdownExtension | undefined,
   mentionNames: readonly string[] | null,
   everyone = true,
-  slackMentions = false,
-  slackPeople: SlackPeople | null = null
+  slackMentions = false
 ): CommentMarkdownExtension {
-  const names = mentionNames ?? (slackMentions || slackPeople ? NO_NAMES : null)
+  const names = mentionNames ?? (slackMentions ? NO_NAMES : null)
   const mentions = names
-    ? createNativeChatMentionExtension(
-        names,
-        everyone && names.length > 0,
-        slackMentions,
-        slackPeople
-      )
+    ? createNativeChatMentionExtension(names, everyone && names.length > 0, slackMentions)
     : null
   return {
     remarkPlugins: [
@@ -123,11 +112,7 @@ const NATIVE_CHAT_TEXT_BLOCK_COMPONENTS: CommentMarkdownExtension['components'] 
       {children}
     </ol>
   ),
-  li: ({ children, value }) => (
-    <li value={value} className="[&>input]:pointer-events-none">
-      {children}
-    </li>
-  )
+  li: ({ children }) => <li className="[&>input]:pointer-events-none">{children}</li>
 }
 
 function createNativeChatImageExtension(
@@ -135,21 +120,12 @@ function createNativeChatImageExtension(
   onLinkClick: CommentMarkdownLinkClickHandler | undefined,
   mentionNames: readonly string[] | null,
   everyone: boolean,
-  slackMentions: boolean,
-  slackPeople: SlackPeople | null
+  slackMentions: boolean
 ): CommentMarkdownExtension {
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick).a
-  const base = withFileDestinations(
-    visualExtension,
-    mentionNames,
-    everyone,
-    slackMentions,
-    slackPeople
-  )
+  const base = withFileDestinations(visualExtension, mentionNames, everyone, slackMentions)
   return {
     ...base,
-    remarkPlugins: [...base.remarkPlugins, remarkNativeChatListItemNumbers],
-    sanitizeAttributes: { ...base.sanitizeAttributes, li: ['value'] },
     components: {
       ...NATIVE_CHAT_TEXT_BLOCK_COMPONENTS,
       ...base.components,
@@ -188,7 +164,7 @@ function createNativeChatImageExtension(
 export function NativeChatMarkdown({
   className,
   linkifyFilePaths = false,
-  fadeFrom,
+  fadeWords = false,
   visualMessageId,
   streaming = false,
   growing = false,
@@ -196,17 +172,13 @@ export function NativeChatMarkdown({
   content,
   variant,
   slackMentions = false,
-  fadeAnimates = true,
   ...props
 }: NativeChatMarkdownProps): React.JSX.Element {
   const onLinkClick = useNativeChatLinkClick()
-  const wordFadeArmed = useWordFadeArmed(fadeFrom !== undefined && fadeAnimates)
+  const wordFadeArmed = useWordFadeArmed(fadeWords)
   const visualExtension = useNativeChatVisualMarkdownExtension(visualMessageId)
   const mentionNames = withBoundBotMentions(useContext(NativeChatMentionNamesContext), content)
   const everyone = useContext(NativeChatMentionEveryoneContext)
-  // A Slack message's drawn form has its tokens drawn already.
-  const chatSlackPeople = useContext(NativeChatSlackPeopleContext)
-  const slackPeople = slackMentions ? null : chatSlackPeople
   const extension = useMemo(
     () =>
       variant === 'document'
@@ -215,28 +187,22 @@ export function NativeChatMarkdown({
             onLinkClick,
             mentionNames,
             everyone,
-            slackMentions,
-            slackPeople
+            slackMentions
           )
-        : withFileDestinations(visualExtension, mentionNames, everyone, slackMentions, slackPeople),
-    [everyone, mentionNames, onLinkClick, slackMentions, slackPeople, variant, visualExtension]
+        : withFileDestinations(visualExtension, mentionNames, everyone, slackMentions),
+    [everyone, mentionNames, onLinkClick, slackMentions, variant, visualExtension]
   )
   const fileLinkExists = useNativeChatFileLinkExists(
     linkifyFilePaths && onLinkClick !== undefined,
     streaming
   )
   const { githubRepo } = useContext(NativeChatLinkPeekContext)
-  const contentGrowing = growing || streaming
-  const codeBlockContext = useMemo(
-    () => ({ rowKey, growing: contentGrowing }),
-    [rowKey, contentGrowing]
-  )
   return (
-    <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
+    <NativeChatMarkdownRowKeyContext.Provider value={rowKey}>
       <CommentMarkdown
         {...props}
         variant={variant}
-        growing={contentGrowing}
+        growing={growing || streaming}
         // Only the document variant's links can peek; bare #123 links follow it.
         githubRepo={variant === 'document' ? githubRepo?.referenceRepo : undefined}
         onLinkClick={onLinkClick}
@@ -249,7 +215,7 @@ export function NativeChatMarkdown({
         math
         extension={extension}
         fileLinkExists={fileLinkExists}
-        fadeFrom={fadeFrom}
+        fadeWords={fadeWords}
         renderMermaid={!streaming}
         keepMermaidSourceWhilePending
         unknownHtmlAsText
@@ -258,6 +224,6 @@ export function NativeChatMarkdown({
         data-block-fade={wordFadeArmed && streaming ? '' : undefined}
         className={cn('native-chat-markdown', className)}
       />
-    </NativeChatMarkdownCodeBlockContext.Provider>
+    </NativeChatMarkdownRowKeyContext.Provider>
   )
 }

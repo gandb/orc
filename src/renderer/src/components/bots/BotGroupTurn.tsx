@@ -18,12 +18,9 @@ import {
   useNativeChatOpenSubagent,
   type NativeChatSubagentView
 } from '../native-chat/subagents/native-chat-open-subagent'
-import { useBotAvatarLook } from './bot-avatar-image'
+import { useBotAvatarSrc } from './bot-avatar-image'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
-import {
-  type BotGroupTurn as Turn,
-  withBotGroupTurnAnswer
-} from '../../../../shared/bots/bot-group'
+import type { BotGroupTurn as Turn } from '../../../../shared/bots/bot-group'
 import type { BotGroupSession } from './BotGroupSessionReader'
 import type { NativeChatTurnStatus } from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
 
@@ -31,12 +28,10 @@ import { BotGroupTranscriptOwner, type useBotGroupFileContexts } from './BotGrou
 import { useNativeChatFileLinkClick } from '../native-chat/links/actions/use-native-chat-file-link-click'
 import { useRecheckNativeChatFileLinksWhenSettled } from '../native-chat/links/actions/use-native-chat-file-link-existence'
 import { NativeChatLinkClickContext } from '../native-chat/links/actions/native-chat-link-click-context'
-import { NativeChatBotAnswerContext } from '../native-chat/messages/rows/native-chat-bot-answer-context'
 import type { CommentMarkdownLinkClickHandler } from '@/components/comment-markdown/comment-markdown-element-renderers'
 import { routeNativeChatHref } from '../../../../shared/native-chat/file-access/native-chat-href-routing'
 import type { BotGroupRoomLinks } from './use-bot-group-room-links'
 import { type BotGroupTranscriptRows, useBotGroupTranscriptRows } from './bot-group-transcript-rows'
-import { botCodedText } from '../../../../shared/bots/bot-failure-copy'
 const noItems: never[] = []
 export const BotGroupTurn = memo(function BotGroupTurn({
   hostId,
@@ -75,12 +70,11 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       id: turn.botId,
       name: turn.botName,
       avatar: turn.avatar,
-      avatarColor: turn.avatarColor,
-      avatarOutfit: turn.avatarOutfit
+      avatarColor: turn.avatarColor
     }),
-    [hostId, turn.botId, turn.botName, turn.avatar, turn.avatarColor, turn.avatarOutfit]
+    [hostId, turn.botId, turn.botName, turn.avatar, turn.avatarColor]
   )
-  const { src, outfit } = useBotAvatarLook(bot)
+  const src = useBotAvatarSrc(bot)
   const submissions = session?.submissions ?? noItems
   const readTurn = session?.groupTurnItems
   const items = useMemo(
@@ -92,11 +86,10 @@ export const BotGroupTurn = memo(function BotGroupTurn({
   const submission = submissions.find(
     (item) => item.clientMessageId === turn.operationId || item.queuedMessageId === turn.operationId
   )
-  const queued = session?.queuedMessages.holds(turn.operationId)
+  const queued = session?.queuedMessages.cards.some((card) => card.messageId === turn.operationId)
   const working = !turn.revoked && lifecycle?.state === 'running'
   const rejection =
-    (turn.error === undefined ? null : botCodedText(turn.error, turn.failure, t)) ??
-    (submission?.dispatchState === 'rejected' ? submission.reason : null)
+    turn.error ?? (submission?.dispatchState === 'rejected' ? submission.reason : null)
   const status = useMemo<NativeChatTurnStatus>(
     () => ({
       thinking: false,
@@ -119,12 +112,8 @@ export const BotGroupTurn = memo(function BotGroupTurn({
     [project, projection.messages, items, submissions]
   )
   const messages = useMemo(
-    () =>
-      withBotGroupTurnAnswer(
-        projected.conversation.filter((message) => message.role !== 'user'),
-        { operationId: turn.operationId, answer: turn.answer }
-      ),
-    [projected.conversation, turn.operationId, turn.answer]
+    () => projected.conversation.filter((message) => message.role !== 'user'),
+    [projected.conversation]
   )
   useBotGroupTranscriptRows(roomRows, turn.operationId, messages)
   // Each room turn opens its subagents in place, as a chat pane does, keyed to this turn.
@@ -227,12 +216,12 @@ export const BotGroupTurn = memo(function BotGroupTurn({
       ? queued
         ? t('components.native-chat.queuedMessages.queued', 'Queued')
         : submission?.dispatchState === 'unknown'
-          ? t('bots.groups.deliveryUnconfirmed', 'Delivery unconfirmed')
+          ? 'Delivery unconfirmed'
           : submission?.handoverRecorded && !submission.handedOverAt
-            ? t('components.native-chat.queuedMessages.queued', 'Queued')
-            : t('bots.groups.starting', 'Starting…')
+            ? 'Queued'
+            : 'Starting…'
       : rejection
-        ? t('bots.groups.notStarted', 'Not started')
+        ? 'Not started'
         : undefined
   return (
     <BotGroupTranscriptOwner
@@ -250,7 +239,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
           onKeyDown={(event) => closeNativeChatSubagentOnEscape(event, subagentKey)}
         >
           <NativeChatWorkingStatus
-            bot={{ name: turn.botName, src, outfit, fallback: botFallback(bot), showName: true }}
+            bot={{ name: turn.botName, src, fallback: botFallback(bot), showName: true }}
             {...status}
             pendingLabel={pendingLabel}
             workedSeconds={membershipEnded || waiting || rejection ? 0 : status.workedSeconds}
@@ -290,9 +279,7 @@ export const BotGroupTurn = memo(function BotGroupTurn({
           ) : null}
           {scope.bar}
           {scope.lead}
-          <NativeChatBotAnswerContext value>
-            <NativeChatTranscriptRowStack slots={rows} context={context} />
-          </NativeChatBotAnswerContext>
+          <NativeChatTranscriptRowStack slots={rows} context={context} />
         </section>
       </NativeChatLinkClickContext>
     </BotGroupTranscriptOwner>

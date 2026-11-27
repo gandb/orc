@@ -57,8 +57,7 @@ export function readWebRuntimeStatusSnapshots(): RuntimeHostStatusSnapshot[] {
 }
 export async function observeWebRuntimeStatus(
   selector: string,
-  timeoutMs?: number,
-  force?: true
+  timeoutMs?: number
 ): Promise<RuntimeHostStatusResponse> {
   const environment = resolveEnvironment(selector)
   if (manuallyDisconnectedEnvironmentIds.has(environment.id)) {
@@ -66,7 +65,7 @@ export async function observeWebRuntimeStatus(
   }
   const existing = webRuntimeState.activeClient?.statusOwner
   if (existing) {
-    return existing.refresh({ timeoutMs, observeOnly: true, ...(force ? { force } : {}) })
+    return existing.refresh({ timeoutMs, observeOnly: true })
   }
   const transient = new WebRuntimeClient(getPreferredWebRuntimeConnection(environment), {
     reconnect: false,

@@ -14,7 +14,6 @@ import { PluginRemoveDialog } from '../dialogs/PluginRemoveDialog'
 import { PluginRollbackDialog } from '../dialogs/PluginRollbackDialog'
 import { PluginsHeaderActions } from './PluginSettingsMenu'
 import { PluginSettingsOverview } from './PluginSettingsOverview'
-import { RequiredPluginWarnings } from './RequiredPluginWarnings'
 import { PluginsAlphaNotice } from './PluginsAlphaNotice'
 import { PluginsSectionDescription } from './PluginsSectionDescription'
 import { getPluginsSectionPresentation } from '../../settings/plugins/plugins-search'
@@ -271,13 +270,11 @@ export function PluginsSettingsSection({
     }
   }
 
-  // Required plugins reset the supervisor without writing a disabled preference.
+  // Why: re-enabling resets the supervisor's restart budget, which is what "Restart" means here.
   const restart = async (pluginKey: string): Promise<void> => {
     setBusyPluginKeys((current) => new Set(current).add(pluginKey))
     try {
-      if (!plugins.some((plugin) => plugin.pluginKey === pluginKey && plugin.requiredByTeam)) {
-        applyCompletedMutation(await window.api.plugins.setEnabled({ pluginKey, enabled: false }))
-      }
+      applyCompletedMutation(await window.api.plugins.setEnabled({ pluginKey, enabled: false }))
       applyCompletedMutation(await window.api.plugins.setEnabled({ pluginKey, enabled: true }))
     } catch (cause) {
       if (mountedRef.current) {
@@ -354,12 +351,7 @@ export function PluginsSettingsSection({
         />
       }
     >
-      {featureEnabled && page.openKey !== null ? null : (
-        <>
-          <PluginsAlphaNotice />
-          <RequiredPluginWarnings />
-        </>
-      )}
+      {featureEnabled && page.openKey !== null ? null : <PluginsAlphaNotice />}
       <PluginSettingsOverview
         featureEnabled={featureEnabled}
         settingsError={settingsError}

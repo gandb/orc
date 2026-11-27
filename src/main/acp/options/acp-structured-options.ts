@@ -37,20 +37,17 @@ export class AcpStructuredOptions {
       | 'modelEfforts'
       | 'familyEfforts'
       | 'withheldCommands'
-      | 'chatModelIds'
       | 'effortChangesModel'
       | 'clampsUnlistedEffort'
       | 'builtinCommands'
       | 'skillDescription'
       | 'fastConfigId'
-      | 'thinkingConfigId'
       | 'interactionModes'
     > = {}
   ) {}
 
   private forkSupport: AgentSessionOptionsResult['forkSupport'] = 'unknown'
-  /** As the agent last reported them; replace through `adoptConfigOptions`. */
-  configOptions: SessionConfigOption[] = []
+  private configOptions: SessionConfigOption[] = []
   private models: SessionModelState | null = null
   private commands: AgentSessionSlashCommand[] | undefined
   private reportedCommands: readonly AvailableCommand[] | undefined
@@ -97,10 +94,9 @@ export class AcpStructuredOptions {
       this.unobservedCurrent.add(key)
     }
     if (key === 'model') {
-      // Each model has its own effort, thinking and Fast defaults, so all are written again.
+      // Each model has its own effort and Fast defaults, so both are written again.
       this.appliedInput.delete('effort')
       this.appliedInput.delete('fastMode')
-      this.appliedInput.delete('thinking')
       this.unobservedCurrent.add('effort')
     }
     if (key === 'effort' && this.dialect.effortChangesModel) {
@@ -148,8 +144,7 @@ export class AcpStructuredOptions {
     if (this.resolvesConfig || this.picked.has(key) || this.unobservedCurrent.has(key)) {
       return false
     }
-    const native = (key === 'model' && this.dialect.chatModelIds?.get(value)) || value
-    return value.length > 0 && this.currentValues()[key] === native
+    return value.length > 0 && this.currentValues()[key] === value
   }
 
   notePick(key: string): void {
@@ -220,22 +215,17 @@ export class AcpStructuredOptions {
     )
   }
 
-  refusesEffort = (value: string) => this.effortOption() !== null && !this.offersEffort(value)
-
   write(key: string, value: string): AcpOptionWrite | null {
-    if (key === 'fastMode' || key === 'thinking') {
-      const option = this.idSelect(
-        key === 'fastMode' ? this.dialect.fastConfigId : this.dialect.thinkingConfigId
-      )
-      return option ? { method: 'config', configId: option.id, value } : null
+    if (key === 'fastMode') {
+      const fast = this.fastOption()
+      return fast ? { method: 'config', configId: fast.id, value } : null
     }
     if (key === 'model') {
       const option = this.select('model')
-      const model = this.dialect.chatModelIds?.get(value) ?? value
       if (option) {
-        return { method: 'config', configId: option.id, value: model }
+        return { method: 'config', configId: option.id, value }
       }
-      return this.models ? { method: 'model', modelId: model } : null
+      return this.models ? { method: 'model', modelId: value } : null
     }
     if (key === 'effort') {
       const option = this.effortOption()
@@ -283,7 +273,7 @@ export class AcpStructuredOptions {
         confirmed
       }
     }
-    return withFastModeOption(menu, this.idSelect(this.dialect.fastConfigId))
+    return withFastModeOption(menu, this.fastOption())
   }
 
   /** Unpicked new-session default: null if unlisted, undefined if the session cannot establish it. */
@@ -342,8 +332,12 @@ export class AcpStructuredOptions {
     return acpEffortOption(this.configOptions)
   }
 
-  private idSelect(id: string | undefined): SelectOption | null {
-    const option = id ? this.configOptions.find((entry) => entry.id === id) : undefined
+  private fastOption(): SelectOption | null {
+    const id = this.dialect.fastConfigId
+    if (!id) {
+      return null
+    }
+    const option = this.configOptions.find((entry) => entry.id === id)
     return option && isSelect(option) ? option : null
   }
 

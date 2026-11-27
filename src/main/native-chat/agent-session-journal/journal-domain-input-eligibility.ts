@@ -20,14 +20,13 @@ export function journalDomainInputEligibility(
   context = new JournalSqlStatusContext(scope),
   work = readJournalSqlCurrentWork(context, authority)
 ) {
-  const record = journalDomainInputRecord(scope, context)
+  const blocked = journalDomainInputRecordBlocked(scope, context)
   const prompts = [...context.select({ kind: 'pending-prompts' })].flatMap(({ item }) => {
     const displayed = work.isCurrentItem(item.itemId) ? context.displayed(item.itemId) : null
     return displayed ? [displayed] : []
   })
   return {
-    blocked: journalDomainInputRecordBlocked(record),
-    record,
+    blocked,
     context,
     work,
     prompts,
@@ -37,7 +36,7 @@ export function journalDomainInputEligibility(
   }
 }
 
-function journalDomainInputRecord(scope: JournalSqlScope, context: JournalSqlStatusContext) {
+function journalDomainInputRecordBlocked(scope: JournalSqlScope, context: JournalSqlStatusContext) {
   const row =
     context.inputHead ??
     scope.db
@@ -47,12 +46,9 @@ function journalDomainInputRecord(scope: JournalSqlScope, context: JournalSqlSta
   if (row?.record_json != null && !isReadableAgentSessionStoreRecord(scope.sessionId, saved)) {
     throw new Error('input admission requires a readable session record')
   }
-  return isReadableAgentSessionStoreRecord(scope.sessionId, saved)
+  const record = isReadableAgentSessionStoreRecord(scope.sessionId, saved)
     ? decodePersistedAgentSessionRecord(saved).record
     : null
-}
-
-function journalDomainInputRecordBlocked(record: ReturnType<typeof journalDomainInputRecord>) {
   return (
     !record || record.rewind?.phase === 'prepared' || record.rewind?.phase === 'provider-succeeded'
   )
@@ -63,10 +59,8 @@ export function journalDomainResolvedInputEligibility(
   context: JournalSqlStatusContext,
   work: JournalObserverResult['work']
 ) {
-  const record = journalDomainInputRecord(context.scope, context)
   return {
-    blocked: journalDomainInputRecordBlocked(record),
-    record,
+    blocked: journalDomainInputRecordBlocked(context.scope, context),
     context,
     prompts: work.actionablePrompts,
     pending: context.firstQueuedInput(),
@@ -92,8 +86,7 @@ export function selectJournalEligibleQueueCard(
   facts: JournalSqlQueueFacts,
   allowSteer: boolean,
   resolved?: Omit<ReturnType<typeof journalDomainInputEligibility>, 'work'>,
-  childAcceptsInput = true,
-  mailJoinsTurn = true
+  childAcceptsInput = true
 ): JournalDomainQueuePick & { steer: boolean; command: boolean } {
   const state = resolved ?? journalDomainInputEligibility(scope, authority)
   const none = { kind: 'selected' as const, card: null, steer: false, command: false }
@@ -116,8 +109,7 @@ export function selectJournalEligibleQueueCard(
         steer,
         automatic: true,
         mail: facts.mail,
-        mailOnly,
-        mailJoinsTurn
+        mailOnly
       },
       state.context.inputHead
     ),

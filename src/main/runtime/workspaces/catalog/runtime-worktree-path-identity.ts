@@ -20,6 +20,23 @@ export type ResolvedWorktree = Worktree & {
   git: GitWorktreeInfo
 }
 
+// Why: folder and floating workspaces have no worktree row, so no parent, children or lineage.
+export function withoutWorktreeLineage(worktree: Worktree): ResolvedWorktree {
+  return {
+    ...worktree,
+    parentWorktreeId: null,
+    childWorktreeIds: [],
+    lineage: null,
+    git: {
+      path: worktree.path,
+      head: worktree.head,
+      branch: worktree.branch,
+      isBare: worktree.isBare,
+      isMainWorktree: worktree.isMainWorktree
+    }
+  }
+}
+
 export function branchSelectorMatches(branch: string, selector: string): boolean {
   // Git plumbing may report local branches with or without refs/heads/.
   return normalizeLocalBranchName(branch) === normalizeLocalBranchName(selector)

@@ -18,19 +18,14 @@ import {
 } from '../../cookies/staging/browser-session-cookie-staging'
 import {
   BROWSER_SESSION_META_FILE_NAME,
-  didReadBrowserSessionMeta,
   forgetBrowserSessionProfileMeta,
   getCachedBrowserExtensionEnabledIds,
   loadBrowserSessionMeta,
   persistBrowserSessionMeta,
   type BrowserSessionMeta
 } from './browser-session-meta-store'
-import {
-  installBrowserSessionPartitionPolicies,
-  restoreBrowserSessionPartitionPolicies
-} from '../partition-policies/browser-session-partition-policies'
+import { installBrowserSessionPartitionPolicies } from '../partition-policies/browser-session-partition-policies'
 import { isValidPersistedBrowserSessionProfile } from './browser-session-persisted-profile-validation'
-import { BrowserSessionProfileMap } from './browser-session-profile-map'
 import { inspectRetiredBrowserSessionProfileUserAgentModes } from '../../identity/mode/browser-retired-profile-identity-inspection'
 import {
   clearBrowserRoutePartitionPolicies,
@@ -47,13 +42,8 @@ import {
   attachBrowserExtensionsToProfileSession,
   getBrowserExtensionSessionForProfile
 } from '../../extensions/profile-sessions/browser-extension-session-loader'
-import {
-  browserExtensionRouteSessionProfile as routeSessionProfile,
-  browserExtensionSourceProfileId as sourceProfileId
-} from '../../extensions/profile-sessions/browser-extension-route-profiles'
 import { isBrowserExtensionSupportEnabled } from '../../extensions/browser-extension-support'
-import { trackBrowserSessionCookies } from '../../cookies/session-restore/browser-session-cookie-restore'
-import { clearBrowserCookieJar } from '../../cookies/session-restore/browser-session-cookie-clear'
+import * as sessionCookies from '../../cookies/session-restore/browser-session-cookie-restore'
 
 type ExtensionIdListKey = 'enabledExtensionIdsByProfileId' | 'pinnedExtensionIdsByProfileId'
 type ExtensionIdListUpdate = (byProfile: Record<string, string[]>) => Record<string, string[]>
@@ -66,7 +56,7 @@ export type BrowserSessionRegistryProfileOptions = {
 // This registry supplies the partition allowlist used by will-attach-webview.
 
 class BrowserSessionRegistry {
-  private readonly profiles = new BrowserSessionProfileMap()
+  private readonly profiles = new Map<string, BrowserSessionProfile>()
   private activeOrcaProfileId = DEFAULT_LOCAL_ORCA_PROFILE_ID
   private metadataPathOverride: string | null = null
   private defaultPartition = ORCA_BROWSER_PARTITION
@@ -87,12 +77,13 @@ class BrowserSessionRegistry {
   }
 
   private resetDefaultProfile(): void {
+    const persisted = this.loadPersistedSource()
     this.profiles.set('default', {
       id: 'default',
       scope: 'default',
       partition: this.defaultPartition,
       label: 'Default',
-      source: this.loadPersistedMeta().defaultSource
+      source: persisted
     })
   }
 
@@ -102,20 +93,25 @@ class BrowserSessionRegistry {
     )
   }
 
+  private loadPersistedSource(): BrowserSessionProfile['source'] {
+    return this.loadPersistedMeta().defaultSource
+  }
+
   private persistMeta(updates: Partial<BrowserSessionMeta>): void {
     persistBrowserSessionMeta(() => this.metadataPath, this.defaultPartition, updates)
   }
 
   private persistProfiles(): void {
-    this.persistMeta({ profiles: [...this.profiles.values()].filter((p) => p.id !== 'default') })
+    const nonDefault = [...this.profiles.values()].filter((p) => p.id !== 'default')
+    this.persistMeta({ profiles: nonDefault })
   }
 
   private loadPersistedMeta(): BrowserSessionMeta {
     return loadBrowserSessionMeta(() => this.metadataPath, this.defaultPartition)
   }
 
-  // Restore profiles and their policies before any webview loads; false when the saved profiles could not be read.
-  initializeBrowserSessionsFromPersistedState(): boolean {
+  // Restore profiles and their policies before any webview loads.
+  initializeBrowserSessionsFromPersistedState(): void {
     const meta = this.loadPersistedMeta()
     const migration = inspectRetiredBrowserSessionProfileUserAgentModes(
       meta.profiles,
@@ -134,20 +130,23 @@ class BrowserSessionRegistry {
         this.profiles.set('default', { ...current, source: meta.defaultSource })
       }
     }
-    const hydrated = this.hydrateFromPersisted(meta.profiles)
+    if (meta.profiles.length > 0) {
+      this.hydrateFromPersisted(meta.profiles)
+    }
 
     // Hydration skips the default profile, so install its policies separately.
-    restoreBrowserSessionPartitionPolicies(this.getDefaultProfile())
-    return hydrated && didReadBrowserSessionMeta(this.metadataPath)
+    const defaultProfile = this.getDefaultProfile()
+    void installBrowserSessionPartitionPolicies(defaultProfile).catch(() => {
+      console.warn('[proxy] Failed to apply proxy to browser partition', defaultProfile.partition)
+    })
   }
 
   /**
    * Starts a profile's extensions when it gets a page or Settings acts on them, never at launch, and
-   * they stop once it has none. A local profile, or an SSH or This-device page's session running a
-   * local profile's extensions; never a doc preview.
+   * they stop once it has none. Only local browser profiles (no route, SSH or doc preview) run them.
    */
   attachExtensions(profileId: string): void {
-    const profile = this.profiles.get(profileId) ?? routeSessionProfile(profileId)
+    const profile = this.profiles.get(profileId)
     // Why these first: the enabled list is read from disk, and this runs for every new tab.
     if (
       profile &&
@@ -158,9 +157,7 @@ class BrowserSessionRegistry {
     }
   }
 
-  /** A remote page's session uses its local profile's list. */
-  getEnabledExtensionIds(pageProfileId: string): string[] {
-    const profileId = sourceProfileId(pageProfileId)
+  getEnabledExtensionIds(profileId: string): string[] {
     const cached = getCachedBrowserExtensionEnabledIds(this.metadataPath, profileId)
     return cached ?? this.loadPersistedMeta().enabledExtensionIdsByProfileId[profileId] ?? []
   }
@@ -170,7 +167,7 @@ class BrowserSessionRegistry {
   }
 
   getPinnedExtensionIds(profileId: string): string[] {
-    return this.loadPersistedMeta().pinnedExtensionIdsByProfileId[sourceProfileId(profileId)] ?? []
+    return this.loadPersistedMeta().pinnedExtensionIdsByProfileId[profileId] ?? []
   }
 
   updatePinnedExtensionIds(update: ExtensionIdListUpdate): void {
@@ -218,11 +215,14 @@ class BrowserSessionRegistry {
 
   /** The local browser profile a partition belongs to; tabs attach only in these. */
   profileIdForPartition(partition: string): string | null {
-    return this.profiles.idForPartition(partition)
+    return this.listProfiles().find((p) => p.partition === partition)?.id ?? null
   }
 
   resolvePartition(profileId: string | null | undefined): string {
-    return this.resolveKnownPartition(profileId) ?? this.defaultPartition
+    if (!profileId) {
+      return this.defaultPartition
+    }
+    return this.profiles.get(profileId)?.partition ?? this.defaultPartition
   }
 
   resolveKnownPartition(profileId: string | null | undefined): string | null {
@@ -233,8 +233,11 @@ class BrowserSessionRegistry {
   }
 
   setupRoutePartitionPolicies(partition: string, browserProfileId: string): Promise<void> {
-    this.requireRouteBrowserProfile(browserProfileId)
-    return installBrowserRoutePartitionPolicies(this.profiles.get(browserProfileId)!, partition)
+    const profile = this.profiles.get(browserProfileId)
+    if (!profile) {
+      throw new Error('browser_route_partition_profile_unavailable')
+    }
+    return installBrowserRoutePartitionPolicies(profile, partition)
   }
 
   requireRouteBrowserProfile(browserProfileId: string): void {
@@ -267,7 +270,7 @@ class BrowserSessionRegistry {
     }
     this.profiles.set(id, profile)
     this.persistProfiles()
-    trackBrowserSessionCookies(profile)
+    sessionCookies.trackBrowserSessionCookies(profile)
     this.onProfilesChanged?.()
     return profile
   }
@@ -306,45 +309,44 @@ class BrowserSessionRegistry {
     return true
   }
 
-  /** Clears every cookie in one profile's own jar; false for an unknown profile or a failed clear. */
-  async clearProfileSessionCookies(profileId: string): Promise<boolean> {
-    const profile = this.profiles.get(profileId)
-    if (!profile) {
-      return false
-    }
+  async clearDefaultSessionCookies(): Promise<boolean> {
     try {
       // Clear import metadata first so quitting during storage cleanup cannot leave a stale source badge.
-      this.profiles.set(profileId, { ...profile, source: null })
+      const defaultProfile = this.profiles.get('default')
+      if (defaultProfile) {
+        this.profiles.set('default', { ...defaultProfile, source: null })
+      }
       const meta = this.loadPersistedMeta()
       const pendingCookieImports = { ...meta.pendingCookieImports }
-      delete pendingCookieImports[profile.partition]
+      delete pendingCookieImports[this.defaultPartition]
       this.persistMeta({
-        ...(profileId === 'default'
-          ? { defaultSource: null, pendingCookieDbPath: null }
-          : { profiles: [...this.profiles.values()].filter((p) => p.id !== 'default') }),
+        defaultSource: null,
+        pendingCookieDbPath: null,
         pendingCookieImports
       })
       this.onProfilesChanged?.()
 
-      await clearBrowserCookieJar(session.fromPartition(profile.partition))
+      const sess = session.fromPartition(this.defaultPartition)
+      await sess.clearStorageData({ storages: ['cookies'] })
+      await sessionCookies.clearBrowserSessionCookieSnapshots('default')
       return true
     } catch {
       return false
     }
   }
 
-  /** False when it rejected an entry: a profile on disk the registry lacks, not a deleted one. */
-  hydrateFromPersisted(profiles: BrowserSessionProfile[]): boolean {
-    const valid = profiles.filter((profile) =>
-      isValidPersistedBrowserSessionProfile(profile, this.activeOrcaProfileId)
-    )
-    for (const profile of valid) {
+  hydrateFromPersisted(profiles: BrowserSessionProfile[]): void {
+    for (const profile of profiles) {
+      if (!isValidPersistedBrowserSessionProfile(profile, this.activeOrcaProfileId)) {
+        continue
+      }
       this.profiles.set(profile.id, profile)
       if (profile.partition !== this.defaultPartition) {
-        restoreBrowserSessionPartitionPolicies(profile)
+        void installBrowserSessionPartitionPolicies(profile).catch(() => {
+          console.warn('[proxy] Failed to apply proxy to browser partition', profile.partition)
+        })
       }
     }
-    return valid.length === profiles.length
   }
 }
 

@@ -6,13 +6,9 @@ import type { FsChangedPayload } from '../../../../../shared/file-watch/filesyst
 import { externalChangePathKeyFor } from '@/store/slices/editor/buffers/editor-buffer-identity'
 import {
   getLocalWindowsWslPathIdentity,
-  isCaseInsensitiveRuntimeRoot,
   normalizeRuntimePathForComparison,
   type LocalWindowsWslPathIdentity
 } from '../../../../../shared/file-access/cross-platform-path'
-
-// NFC can only fold a spelling that has a non-ASCII code unit, so ASCII paths skip the cross-spelling index.
-const NON_ASCII = /[\u0080-\uffff]/
 
 type WatchScope = {
   worktreeId: string
@@ -101,11 +97,10 @@ function pathIdentity(value: string, allowAliases: boolean): LocalWindowsWslPath
 function collectMatchingFiles(
   direct: readonly IndexedOpenFile[],
   aliases: readonly IndexedOpenFile[],
-  diffs: readonly IndexedOpenFile[],
-  otherSpellings: readonly IndexedOpenFile[]
+  diffs: readonly IndexedOpenFile[]
 ): OpenFile[] {
   const byIndex = new Map<number, OpenFile>()
-  for (const entry of [...direct, ...aliases, ...diffs, ...otherSpellings]) {
+  for (const entry of [...direct, ...aliases, ...diffs]) {
     byIndex.set(entry.index, entry.file)
   }
   return [...byIndex.entries()].sort(([left], [right]) => left - right).map(([, file]) => file)
@@ -116,9 +111,6 @@ class IndexedOpenFileLookup {
   private readonly aliasEditors = new Map<string, IndexedOpenFile[]>()
   private readonly wslAliasEditors = new Map<string, IndexedOpenFile[]>()
   private readonly diffsByRelativePath = new Map<string, IndexedOpenFile[]>()
-  // Why: macOS watchers report stored (often NFD) names while Git opens them NFC. Only clean tabs and
-  // diffs join, so a distinct file on a byte-exact filesystem never marks unsaved edits changed on disk.
-  private readonly reloadableByComposedPath = new Map<string, IndexedOpenFile[]>()
   readonly indexedOpenFiles = new Map<string, IndexedOpenFile>()
   readonly hasCombinedDiffConsumer: boolean
 
@@ -130,8 +122,6 @@ class IndexedOpenFileLookup {
     private readonly allowAliases: boolean
   ) {
     this.directKey = externalChangePathKeyFor(scope.worktreePath)
-    // NTFS keeps NFC and NFD names as two files, and normalizedPath folds Windows path case.
-    const matchesOtherSpellings = !isCaseInsensitiveRuntimeRoot(scope.worktreePath)
     let hasCombinedDiffConsumer = false
     for (const [index, file] of openFiles.entries()) {
       if (
@@ -149,15 +139,11 @@ class IndexedOpenFileLookup {
       }
       if (file.mode === 'diff') {
         if (file.diffSource === 'unstaged' || file.diffSource === 'staged') {
-          const indexedDiff: IndexedOpenFile = { file, index, identity: null }
-          addToListMap(this.diffsByRelativePath, file.relativePath, indexedDiff)
-          if (matchesOtherSpellings && !file.isDirty && NON_ASCII.test(file.relativePath)) {
-            addToListMap(
-              this.reloadableByComposedPath,
-              normalizeRuntimePathForComparison(joinPath(scope.worktreePath, file.relativePath)),
-              indexedDiff
-            )
-          }
+          addToListMap(this.diffsByRelativePath, file.relativePath, {
+            file,
+            index,
+            identity: null
+          })
         }
         continue
       }
@@ -168,9 +154,6 @@ class IndexedOpenFileLookup {
       const indexedFile = { file, index, identity }
       this.indexedOpenFiles.set(file.id, indexedFile)
       addToListMap(this.directEditors, this.directKey(file.filePath), indexedFile)
-      if (matchesOtherSpellings && !file.isDirty && NON_ASCII.test(file.filePath)) {
-        addToListMap(this.reloadableByComposedPath, identity.normalizedPath, indexedFile)
-      }
       if (allowAliases) {
         addToListMap(this.aliasEditors, identity.aliasComparisonPath, indexedFile)
         if (identity.isWslUnc) {
@@ -190,8 +173,7 @@ class IndexedOpenFileLookup {
     return collectMatchingFiles(
       this.directEditors.get(this.directKey(change.absolutePath)) ?? [],
       aliases,
-      this.diffsByRelativePath.get(change.relativePath) ?? [],
-      this.reloadableByComposedPath.get(change.identity.normalizedPath) ?? []
+      this.diffsByRelativePath.get(change.relativePath) ?? []
     )
   }
 }

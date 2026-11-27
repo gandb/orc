@@ -162,7 +162,7 @@ export function ManagedServerPrimaryAction({
   )
 }
 
-export function ConfirmStrip({
+function ConfirmStrip({
   message,
   confirmLabel,
   keepLabel,
@@ -231,7 +231,7 @@ export function ManagedServerConfirmations({
   if (forceUpdate) {
     return (
       <ConfirmStrip
-        message={forceUpdateMessage(t, forceUpdate.uncounted === true)}
+        message={forceUpdateMessage(t)}
         confirmLabel={t(
           'auto.components.settings.managedServers.row.updateAnyway',
           'Update anyway'

@@ -1,5 +1,4 @@
 import { ChevronDown, Filter, Search, X } from 'lucide-react'
-import { useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -61,15 +60,9 @@ export function AgentDashboardToolbar({
 }: AgentDashboardToolbarProps): React.JSX.Element {
   const t = useTranslate()
   const isMac = navigator.userAgent.includes('Mac')
-  const projects = useMemo(
-    () => projectOptions(cards, filterOptions?.projects),
-    [cards, filterOptions?.projects]
-  )
-  const statuses = useMemo(
-    () => workspaceStatusOptions(cards, filterOptions?.workspaceStatuses, t),
-    [cards, filterOptions?.workspaceStatuses, t]
-  )
-  const reviewCounts = useMemo(() => reviewCountsByState(cards), [cards])
+  const projects = projectOptions(cards, filterOptions?.projects)
+  const statuses = workspaceStatusOptions(cards, filterOptions?.workspaceStatuses)
+  const reviewCounts = reviewCountsByState(cards)
   const activeCount = activeDashboardFilterCount(filters)
   const toggleProject = (id: string): void =>
     onFiltersChange({ ...filters, projects: toggleDashboardFilter(filters.projects, id) })

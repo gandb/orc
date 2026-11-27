@@ -10,10 +10,7 @@ import {
 } from '../../../../../orchestration/terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
-import {
-  createSessionWorkerLivenessReader,
-  withSleptAgentWorkers
-} from '../../../../../orchestration/workers/lifecycle/session-worker-liveness'
+import { createSessionWorkerLivenessReader } from '../../../../../orchestration/workers/lifecycle/session-worker-liveness'
 import {
   applyFederatedFleetObservations,
   readFederatedFleetSnapshots
@@ -59,15 +56,7 @@ export function projectWorkerFleet(args: {
             autoReleaseAt: liveWorkerTerminalAutoReleaseAt(row.resource),
             updatedAt: row.resource.updated_at
           }
-        : null,
-      handedOn: row.handedOn && {
-        toDispatchId: row.handedOn.toDispatchId,
-        resource: row.handedOn.resource && {
-          id: row.handedOn.resource.id,
-          ownerDispatchId: row.handedOn.resource.owner_dispatch_id,
-          releaseState: row.handedOn.resource.release_state
-        }
-      }
+        : null
     }
   })
   const durable = new Map(workers.map((worker) => [worker.dispatchId, worker]))
@@ -125,13 +114,7 @@ export async function projectWorkerListFleet(
     limit: options.limit,
     now,
     completeProjection: options.completeProjection,
-    observeSession: withSleptAgentWorkers(
-      createSessionWorkerLivenessReader(db, statuses, undefined, {
-        includeResumeGuidance: true
-      }),
-      statuses,
-      (paneKey) => runtime.sleptAgentHandleForPane(paneKey)
-    )
+    observeSession: createSessionWorkerLivenessReader(db, statuses)
   })
   const federated = options.includeRemote
     ? await readFederatedFleetSnapshots({

@@ -1,4 +1,3 @@
-import { Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { ContextMenuItem } from '@/components/ui/context-menu'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -23,8 +22,7 @@ export function CopyTabIdMenuItem({
   }
 
   return (
-    <Item onSelect={() => void copyTabId()}>
-      <Copy className="size-3.5" />
+    <Item inset onSelect={() => void copyTabId()}>
       {t('components.tab.bar.CopyTabIdMenuItem.copy', 'Copy Tab ID')}
     </Item>
   )

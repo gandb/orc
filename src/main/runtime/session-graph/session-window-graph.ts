@@ -1,4 +1,4 @@
-import { OrcaRuntimeWithSleptLeafHandles } from './slept-leaf-handles'
+import { OrcaRuntimeWithAdmitWindowPublisher } from './session-window-publisher'
 import type {
   RuntimeRendererSyncWindowGraph,
   RuntimeSyncWindowGraph,
@@ -14,7 +14,7 @@ import { assertBrowserPageInventoryFrames } from '../session-tabs/inventory/mobi
 
 type Graph = RuntimeSyncWindowGraph
 
-export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSleptLeafHandles {
+export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithAdmitWindowPublisher {
   /** Layout-owner builds: main's panes in place of the window's (session-tabs-inventory.ts). */
   protected abstract withMainSurfaces(windowId: number, graph: Graph): Graph
   declare protected terminalGroupGridSizes?: RuntimeSyncWindowGraph['terminalGroupGridSizes']
@@ -122,7 +122,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       const connected = this.graphLeafConnected(ptyId, leaf.worktreeId)
       const tailSource = existing?.ptyId === ptyId ? existing : existingPty
 
-      const nextLeaf: RuntimeLeafRecord = {
+      nextLeaves.set(leafKey, {
         ...leaf,
         ptyId,
         ptyGeneration,
@@ -149,8 +149,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
           existing?.ptyId === ptyId && existing.paneTitle === leaf.paneTitle
             ? existing.paneTitleUpdatedAt
             : graphSyncedAt
-      }
-      nextLeaves.set(leafKey, nextLeaf)
+      })
 
       // Main-owned pane presence does not prove its terminal is connected.
       if (leaf.ptyId && connected && !this.mainDecidesLiveness(leaf.worktreeId)) {
@@ -165,7 +164,10 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
       }
 
       if (existing && (existing.ptyId !== ptyId || existing.ptyGeneration !== ptyGeneration)) {
-        if (!this.retainLeafHandle(nextLeaf, existing.ptyId, ptyId, ptyGeneration)) {
+        // Adopt the first PTY into the pending handle mobile already subscribed to.
+        const adoptedFirstPty =
+          existing.ptyId === null && this.adoptFirstPtyForLeafHandle(leafKey, ptyId, ptyGeneration)
+        if (!adoptedFirstPty) {
           this.invalidateLeafHandle(leafKey)
         }
       }
@@ -211,7 +213,7 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
           } else {
             this.invalidateLeafHandle(oldLeafKey)
           }
-        } else if (!this.carrySleptLeafHandle(oldLeafKey, nextLeaves)) {
+        } else {
           this.invalidateLeafHandle(oldLeafKey)
         }
       }
@@ -227,7 +229,6 @@ export abstract class OrcaRuntimeWithSyncWindowGraph extends OrcaRuntimeWithSlep
     }
 
     this.terminalIdentity.replaceLeaves(nextLeaves)
-    this.pruneSleptLeafHandles()
     this.rebuildLeafPtyIndex()
     this.followExportedPaneKeys()
     this.reconcilePtyIncarnationHandles()

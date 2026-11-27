@@ -6,7 +6,8 @@ import {
   type BitbucketAuthConfig
 } from './bitbucket-auth-config'
 import {
-  loadStoredBitbucketCredential,
+  getStoredBitbucketMetadata,
+  loadStoredBitbucketSecret,
   type BitbucketStoredMetadata,
   type BitbucketStoredSecret
 } from './credential-store'
@@ -29,14 +30,14 @@ export function storedAuthConfig(
 }
 
 // Preserve environment auth precedence; decrypt stored secrets only for API calls.
-export async function resolveBitbucketAuthConfig(): Promise<BitbucketAuthConfig> {
+export function resolveBitbucketAuthConfig(): BitbucketAuthConfig {
   const env = getEnvAuthConfig()
   if (hasAuth(env)) {
     return env
   }
   try {
-    const { secret, metadata } = await loadStoredBitbucketCredential({ force: true })
-    return secret ? storedAuthConfig(metadata, secret) : env
+    const secret = loadStoredBitbucketSecret({ force: true })
+    return secret ? storedAuthConfig(getStoredBitbucketMetadata(), secret) : env
   } catch {
     return env
   }

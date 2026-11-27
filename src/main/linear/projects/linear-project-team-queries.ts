@@ -26,7 +26,7 @@ export async function listProjectTeams(
   return coalesce(
     key,
     async () => {
-      const entry = (await getClients(concreteWorkspaceId, signal))[0]
+      const entry = getClients(concreteWorkspaceId, signal)[0]
       if (!entry) {
         return []
       }
@@ -71,7 +71,7 @@ export async function listProjectTeams(
         return teams
       } catch (error) {
         if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
+          clearToken(entry.workspace.id)
         }
         throw error
       } finally {

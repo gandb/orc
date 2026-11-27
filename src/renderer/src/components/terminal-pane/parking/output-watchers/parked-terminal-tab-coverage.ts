@@ -1,9 +1,5 @@
 import { isTerminalNoticeLifetimeCurrent } from '../../provider-notices/terminal-notice-lifetime'
 import { useAppStore } from '@/store/index'
-import {
-  readRuntimeStatuses,
-  type RuntimeStatuses
-} from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { sleepingAgentRecordIndex } from '@/store/terminals/sleep/sleeping-agent-record-index'
 import { isTerminalLeafId } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
@@ -31,12 +27,13 @@ const allowOrdinaryParkRestore = (ptyId: string): boolean =>
 type State = ReturnType<typeof useAppStore.getState>
 
 export function parkRestorePolicyFromState(
-  state: Pick<State, 'settings'>,
-  statuses: RuntimeStatuses
+  state: Pick<State, 'settings' | 'runtimeStatusByEnvironmentId'>
 ) {
   return {
     sshParkingEnabled: state.settings?.terminalSshViewParking !== false,
-    pairedRuntimeParkingEnvironmentIds: selectPairedRuntimeParkingEnvironmentIds(statuses)
+    pairedRuntimeParkingEnvironmentIds: selectPairedRuntimeParkingEnvironmentIds(
+      state.runtimeStatusByEnvironmentId
+    )
   }
 }
 
@@ -50,8 +47,7 @@ const coverageByTab = new WeakMap<ParkableTerminalTabModel, Coverage>()
 export function parkedTerminalTabCoverage(
   worktreeId: string,
   tab: ParkableTerminalTabModel,
-  state: State = useAppStore.getState(),
-  statuses: RuntimeStatuses = readRuntimeStatuses()
+  state: State = useAppStore.getState()
 ) {
   const inputs = [
     worktreeId,
@@ -71,7 +67,7 @@ export function parkedTerminalTabCoverage(
   if (facts !== previous) {
     coverageByTab.set(tab, facts)
   }
-  return { panes: facts.panes, restorePolicy: parkRestorePolicyFromState(state, statuses) }
+  return { panes: facts.panes, restorePolicy: parkRestorePolicyFromState(state) }
 }
 
 function goneSessionsKeepTabMounted(

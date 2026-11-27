@@ -1,6 +1,7 @@
 import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
 import {
   forgetRuntimeWatcherProcessRoot,
+  resetRuntimeWatcherProcessForTest,
   subscribeViaRuntimeWatcherProcess
 } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process'
 import type { WatcherProcessEvent } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-protocol'
@@ -9,8 +10,10 @@ import {
   isWatcherProcessFailure,
   type WatcherProcessFailure
 } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
-import { buildParcelWatcherIgnoreOptions } from '../../../ipc/filesystem/watchers/filesystem-watcher-ignore'
-import { WATCHER_IGNORE_DIRS } from '../../../../shared/file-watch/watcher-ignore-dirs'
+import {
+  WATCHER_IGNORE_DIRS,
+  buildParcelWatcherIgnoreOptions
+} from '../../../ipc/filesystem/watchers/filesystem-watcher-ignore'
 import { createRuntimeRootOwnershipReleaser } from './runtime-root-watch-ownership'
 import { closeRuntimeRootWatch } from './runtime-root-watch-teardown'
 import {
@@ -307,4 +310,20 @@ function waitForRuntimeRootStart(
 
 function createRuntimeRootAbortError(): Error {
   return new Error('file watcher subscription aborted')
+}
+
+export function resetRuntimeRootWatchersForTest(): void {
+  for (const root of runtimeRootWatches.values()) {
+    root.closed = true
+    root.generation++
+    root.abortController.abort()
+    root.subscribers.clear()
+    void root.subscription?.unsubscribe()
+  }
+  runtimeRootWatches.clear()
+  resetRuntimeWatcherProcessForTest()
+}
+
+export function getRuntimeRootWatchWaiterCountForTest(rootPath: string): number {
+  return runtimeRootWatches.get(rootPath)?.startWaiters.waiterCount ?? 0
 }

@@ -1,5 +1,4 @@
 import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
-import type { ProviderCheckSummary } from '../../../../shared/github/pull-requests/pull-request-types'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -21,11 +20,7 @@ import { githubPRStackExecutionScope } from '../github-exec-scope'
 const MAX_ENTRIES = 256
 
 type PRChecksReadStart = { startedAt: number; sequence: number }
-export type PRChecksObservation = {
-  checks: PRCheckDetail[]
-  summary?: { headSha: string; value: ProviderCheckSummary }
-}
-export type PRChecksRead = { start: PRChecksReadStart; observation: PRChecksObservation }
+export type PRChecksRead = { start: PRChecksReadStart; checks: PRCheckDetail[] }
 
 const lastReads = new Map<string, PRChecksRead>()
 let readSequence = 0
@@ -87,7 +82,7 @@ const overlaps = new Map<string, PRChecksOverlap>()
 export async function producePRChecks(
   resource: string,
   ownsKey: () => boolean,
-  readChecks: () => Promise<PRChecksObservation>,
+  readChecks: () => Promise<PRCheckDetail[]>,
   successor: () => Promise<PRChecksRead> | undefined
 ): Promise<PRChecksRead> {
   readSequence += 1
@@ -105,7 +100,7 @@ export async function producePRChecks(
     let own: PRChecksRead | undefined
     let failure: unknown
     try {
-      own = { start, observation: await readChecks() }
+      own = { start, checks: await readChecks() }
     } catch (error) {
       failure = error
     }
@@ -142,9 +137,9 @@ export async function producePRChecks(
 }
 
 /** What a caller of `read` receives: a read that started later and already settled is newer. */
-export function latestPRChecks(key: string, read: PRChecksRead): PRChecksObservation {
+export function latestPRChecks(key: string, read: PRChecksRead): PRCheckDetail[] {
   const latest = lastReads.get(key)
-  return (latest && latest.start.sequence > read.start.sequence ? latest : read).observation
+  return latest && latest.start.sequence > read.start.sequence ? latest.checks : read.checks
 }
 
 /** With a slower host cadence, a client's timed checks read reuses this host's last full read of the
@@ -153,7 +148,7 @@ export function latestPRChecks(key: string, read: PRChecksRead): PRChecksObserva
 export function readPacedPRChecks(
   key: string,
   cadence: PRAutoRefreshCadence
-): PRChecksObservation | null {
+): PRCheckDetail[] | null {
   if (cadence === 'default') {
     return null
   }
@@ -169,5 +164,14 @@ export function readPacedPRChecks(
   if (interval !== null && Date.now() - entry.start.startedAt >= interval) {
     return null
   }
-  return entry.observation
+  return entry.checks
+}
+
+export function _prChecksResultCountForTests(): { completed: number; running: number } {
+  return { completed: lastReads.size, running: overlaps.size }
+}
+
+export function _resetPacedPRChecksForTests(): void {
+  lastReads.clear()
+  overlaps.clear()
 }

@@ -10,8 +10,10 @@ import {
   announceWebPairingRefusedAtStartup,
   isWebPairingRefusedAtStartup
 } from './startup-web-pairing-refused'
-import { refreshTerminalProviderSnapshotCapabilities } from '../components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
-import { collectTerminalProviderSnapshotPtyIds } from '../components/terminal/provider-snapshots/terminal-provider-snapshot-pty-inventory'
+import {
+  collectTerminalProviderSnapshotPtyIds,
+  refreshTerminalProviderSnapshotCapabilities
+} from '../components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
 import { probeTerminalProviderGoneSessions } from '../components/terminal/provider-snapshots/terminal-provider-gone-sessions'
 
 type DegradedStartupRecoveryArgs = {

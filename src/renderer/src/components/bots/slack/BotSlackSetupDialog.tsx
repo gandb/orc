@@ -8,48 +8,27 @@ import { DialogFooter } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { isMac } from '@/app-shell/chrome/app-window-chrome'
 import { botSlackApps, type Bot } from '../../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { signedOutHere } from '../bot-host-copy'
 import { BOT_SLACK_DESKTOP_ERRORS } from '../../../../../shared/connector-bot-slack-contract'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { botSlackErrorMessage } from './bot-slack-copy'
+import { ConnectorTryIt } from '../ConnectorTryIt'
 import { readBotSlack, slackTeamState } from '@/lib/bot-slack-state'
 import { BotSlackPostAs } from './BotSlackPostAs'
-import { SlackTryItPreview } from './SlackTryItPreview'
 import {
   ConnectorSetupHeader,
   ConnectorWorkspacePicker,
   connectorSetupFor
 } from '../connector-connect-parts'
-import { SlackOpenAppButton } from './SlackOpenAppButton'
 import { SlackConfigTokenForm } from './SlackConfigTokenForm'
 import { SlackTeamName } from './SlackWorkspacesSettings'
 import { BotHostSignInButton } from '../BotHostSignInButton'
 import { ConnectorSetupDialog, useSetupStepAside } from '../connector-setup-surface'
-import { useBotSlackSetup } from './use-bot-slack-setup'
-import { forgetOpenedSlackPages } from './slack-opened-pages'
+import { forgetOpenedSlackPages, useBotSlackSetup } from './use-bot-slack-setup'
 import { useSlackHandOffOffer } from './use-slack-hand-off-offer'
-import { useBotHostOutage } from '../use-bot-host-outage'
-import {
-  SlackSetupProblemStep,
-  slackSetupProblem,
-  useResumeWhenHostReturns
-} from './SlackSetupProblem'
-import {
-  SlackHandOffConfirm,
-  SlackHandOffLines,
-  SlackHandOffAside,
-  SlackHandOffOfferStep
-} from './slack-hand-off-parts'
-import { SlackApproveStep } from './SlackApproveStep'
-import { SlackWaitingStep } from './SlackWaitingStep'
+import { SlackCopyLink, SlackHandOffLines } from './slack-hand-off-parts'
 import { useBotHostLabel } from '../use-bot-host-label'
-import {
-  SlackOneLineIntro,
-  SlackReconnectStep,
-  slackReconnectOffer,
-  slackReconnectTitle
-} from './SlackReconnectStep'
 import {
   OrcaCloudSignInDialogBody,
   OrcaCloudSignInGate,
@@ -74,11 +53,9 @@ function BotSlackSetupFlow({
 }): React.JSX.Element {
   const t = useTranslate()
   const hostName = useBotHostLabel(bot.hostId)
-  const { step, retry, setUp, handOff, submitToken, pasteToken, approve, openNewLink, copyLink } =
+  const { step, retry, setUp, handOff, submitToken, pasteToken, approve, copyLink } =
     useBotSlackSetup(bot, teamId, aside.stepAside)
   const offer = useSlackHandOffOffer(bot, step)
-  const outage = useResumeWhenHostReturns(step, useBotHostOutage(bot.hostId), retry)
-  const problem = slackSetupProblem(step, outage)
   // Back from Slack's page in Orca's browser once the install ends, or needs the owner. Stepping aside
   // mounts this flow anew, which checks again before it waits again: that is not an end.
   const settled =
@@ -96,14 +73,10 @@ function BotSlackSetupFlow({
   }, [away, settled, comeBack])
   const ownEmail = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.email ?? null)
   const [checkedSlack, setCheckedSlack] = useState(false)
-  // The token form instead of this computer's offered sign-in: chosen, or already in use when the
-  // offer arrives, so a late offer never takes away a token being typed (it shows above the form).
-  const [anotherWay, setAnotherWay] = useState<false | 'chosen' | 'in-use'>(false)
   const checkboxId = useId()
 
-  // This computer's sign-in lapsed while open: the same ask, then setup again. A server's failed
-  // step signs in that server instead.
-  if (step.kind === 'failed' && signedOutHere(step, hostName)) {
+  // The cloud said signed out (a sign-in that lapsed while open): the same ask, then setup again.
+  if (step.kind === 'failed' && step.code === BOT_SLACK_DESKTOP_ERRORS.signedOut) {
     return (
       <OrcaCloudSignInDialogBody
         title={title}
@@ -118,50 +91,25 @@ function BotSlackSetupFlow({
   const view = readBotSlack(bot)
   const installedState =
     installed && view.status === 'ready' ? slackTeamState(view.slack, step.teamId) : null
-  // A lapsed token: this desktop's own one first, for the one workspace it lapsed in.
-  const reconnecting = step.kind === 'token' && step.reconnect
-  const reconnectOffer = reconnecting ? slackReconnectOffer(offer, hostName) : null
-  const intro = installed ? '' : connectorSetupFor(bot, hostName)
   // Progressive disclosure: until installed, the header names only the bot; how to ask waits for Done.
   const header = (
     <ConnectorSetupHeader
       connector={SLACK}
       title={
-        installed
-          ? t('bots.slack.setup.isIn', '{{name}} is in Slack', { name: bot.name })
-          : reconnecting
-            ? slackReconnectTitle(t, reconnectOffer ? hostName : null, step.unsure === true)
-            : title
+        installed ? t('bots.slack.setup.isIn', '{{name}} is in Slack', { name: bot.name }) : title
       }
-      intro={intro}
+      intro={installed ? '' : connectorSetupFor(bot, hostName)}
       line={
-        installedState?.state === 'installed' ? (
-          t('bots.slack.connection.installedBy', 'installed by {{installer}}', {
-            installer: installedState.installerName ?? installedState.installerUserId
-          })
-        ) : reconnecting ? (
-          <SlackOneLineIntro text={intro} />
-        ) : undefined
+        installedState?.state === 'installed'
+          ? t('bots.slack.connection.installedBy', 'installed by {{installer}}', {
+              installer: installedState.installerName ?? installedState.installerUserId
+            })
+          : undefined
       }
       done={installed}
     />
   )
-  const problemStep = problem ? (
-    <SlackSetupProblemStep
-      problem={problem}
-      botName={bot.name}
-      hostName={hostName}
-      onClose={onClose}
-      onNewLink={(newLinkTeam) => void setUp(newLinkTeam)}
-      onOpenNewLink={
-        bot.hostId === LOCAL_EXECUTION_HOST_ID
-          ? undefined
-          : (newLinkTeam) => void openNewLink(newLinkTeam)
-      }
-      onReplaceToken={pasteToken}
-    />
-  ) : null
-  const body = ((): React.JSX.Element | null => {
+  const body = ((): React.JSX.Element => {
     switch (step.kind) {
       case 'checking':
       case 'setting-up': {
@@ -175,7 +123,19 @@ function BotSlackSetupFlow({
         )
         return step.kind === 'setting-up' && step.handOff && ownEmail && hostName ? (
           <div className="space-y-4">
-            <SlackHandOffConfirm email={ownEmail} host={hostName} />
+            <p className="text-sm">
+              {isMac
+                ? t(
+                    'bots.slack.handOff.confirmMac',
+                    'Orca on this Mac creates the Slack app with {{email}}’s token. {{host}} gets only this bot’s app.',
+                    { email: ownEmail, host: hostName }
+                  )
+                : t(
+                    'bots.slack.handOff.confirm',
+                    'Orca on this computer creates the Slack app with {{email}}’s token. {{host}} gets only this bot’s app.',
+                    { email: ownEmail, host: hostName }
+                  )}
+            </p>
             {status}
           </div>
         ) : (
@@ -193,51 +153,46 @@ function BotSlackSetupFlow({
               onPick: () => void setUp(pickTeamId)
             }))}
             another={
-              <Button variant="ghost" onClick={() => pasteToken()}>
-                {t('bots.slack.setup.another', 'Connect another workspace')}
+              <Button variant="ghost" onClick={pasteToken}>
+                {t('bots.slack.setup.another', 'Connect another Slack workspace')}
               </Button>
             }
           />
         )
       case 'token':
-        return step.reconnect ? (
-          <SlackReconnectStep
-            bot={bot}
-            hostName={hostName}
-            offer={reconnectOffer}
-            mine={step.mine === true}
-            unsure={step.unsure === true}
-            ownEmail={ownEmail}
-            error={step.error}
-            onUse={(useTeamId) => void handOff(useTeamId)}
-            onSubmit={(token) => void submitToken(token)}
-            onCancel={onClose}
-          />
-        ) : offer && offer.teamIds.length === 1 && !anotherWay ? (
-          <SlackHandOffOfferStep
-            teamId={offer.teamIds[0]}
-            onUse={(useTeamId) => void handOff(useTeamId)}
-            onAnotherWay={() => setAnotherWay('chosen')}
-          />
-        ) : (
-          <div onFocus={() => setAnotherWay((way) => way || 'in-use')}>
+        return (
+          <div className="space-y-4">
+            {step.reconnect ? (
+              <p className="text-sm">
+                {step.mine && ownEmail
+                  ? t(
+                      'bots.slack.handOff.reconnect',
+                      'Slack no longer accepts the token {{email}} has for this workspace. Paste a new one to reconnect.',
+                      { email: ownEmail }
+                    )
+                  : t(
+                      'bots.slack.setup.reconnect',
+                      'Slack no longer accepts this workspace’s token. Paste a new one to reconnect.'
+                    )}
+              </p>
+            ) : null}
             <SlackConfigTokenForm
-              hostId={bot.hostId}
+              // This desktop's own token is made with this computer's Slack login.
+              hostId={step.mine ? LOCAL_EXECUTION_HOST_ID : bot.hostId}
               aside={
-                offer && offer.teamIds.length > 1 ? (
+                offer ? (
                   <SlackHandOffLines
                     email={offer.email}
                     teamIds={offer.teamIds}
                     onUse={(useTeamId) => void handOff(useTeamId)}
                   />
-                ) : offer && anotherWay === 'in-use' ? (
-                  <SlackHandOffAside
-                    teamId={offer.teamIds[0]}
-                    onUse={(useTeamId) => void handOff(useTeamId)}
-                  />
                 ) : null
               }
-              submitLabel={t('bots.slack.setup.create', 'Create Slack app')}
+              submitLabel={
+                step.reconnect
+                  ? t('bots.slack.setup.reconnectSubmit', 'Reconnect Slack workspace')
+                  : t('bots.slack.setup.create', 'Create Slack app')
+              }
               busy={false}
               error={step.error}
               onSubmit={(token) => void submitToken(token)}
@@ -246,43 +201,91 @@ function BotSlackSetupFlow({
         )
       case 'ready':
         return (
-          <SlackApproveStep
-            hostName={hostName}
-            link={step.link}
-            copied={false}
-            onOpen={approve}
-            onCopy={copyLink}
-            onNewLink={() => void setUp(step.teamId)}
-          />
+          <div className="space-y-4">
+            <p className="text-sm">
+              {t(
+                'bots.slack.setup.ready',
+                'Your Slack app is ready. Approve it in Slack to finish.'
+              )}
+            </p>
+            <Button autoFocus className="w-full" onClick={approve}>
+              {t('bots.slack.setup.approve', 'Approve in Slack')}
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              {t('bots.slack.setup.otherBrowser', 'Approving in another browser?')}{' '}
+              <SlackCopyLink link={step.link} copied={false} onCopy={copyLink} />
+            </p>
+          </div>
         )
       case 'waiting':
-        // A paired computer's link copied for another device: the same step, waiting on Slack.
-        if (bot.hostId !== LOCAL_EXECUTION_HOST_ID && step.copied && step.link) {
-          return (
-            <SlackApproveStep
-              hostName={hostName}
-              link={step.link}
-              copied
-              onOpen={approve}
-              onCopy={copyLink}
-              onNewLink={() => void setUp(step.teamId)}
-            />
-          )
-        }
         return (
-          <SlackWaitingStep
-            botName={bot.name}
-            hostName={hostName}
-            link={step.link}
-            copied={step.copied}
-            onCopy={copyLink}
-            onClose={onClose}
-            onInstallAgain={() => void setUp(step.teamId)}
-          />
+          <div className="space-y-4">
+            <p role="status" className="flex items-center gap-2 text-sm">
+              <Loader2 className="size-4 animate-spin" />
+              {t('bots.slack.setup.waiting', 'Waiting for Slack…')}
+            </p>
+            {hostName && step.link ? (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    'bots.slack.setup.approveAsYourself',
+                    'Approve in Slack as yourself. Approving in another browser?'
+                  )}{' '}
+                  <SlackCopyLink link={step.link} copied={step.copied} onCopy={copyLink} />
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  {t(
+                    'bots.slack.setup.waitingAdmin',
+                    'If your workspace needs an admin to approve new apps, {{name}} joins once they do. If they decline, Install again reuses the same app.',
+                    { name: bot.name }
+                  )}
+                </p>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {t(
+                  'bots.slack.setup.waitingDetail',
+                  'Finish in Slack. If your workspace needs an admin to approve new apps, {{name}} joins once they do. If they decline, Install again reuses the same app.',
+                  { name: bot.name }
+                )}
+              </p>
+            )}
+            <DialogFooter>
+              <Button variant="ghost" onClick={onClose}>
+                {t('bots.slack.setup.close', 'Close')}
+              </Button>
+              <Button variant="outline" onClick={() => void setUp(step.teamId)}>
+                {t('bots.slack.setup.installAgain', 'Install again')}
+              </Button>
+            </DialogFooter>
+          </div>
         )
       case 'expired':
       case 'other-user':
-        return problemStep
+        return (
+          <div className="space-y-4">
+            {step.kind === 'expired' ? (
+              <p className="text-sm">
+                {t('bots.slack.setup.expired', 'The install link expired.')}
+              </p>
+            ) : (
+              <p className="text-sm text-destructive">
+                {t(
+                  'bots.slack.setup.otherUser',
+                  'Another Slack account approved it. Get a new link and approve as yourself.'
+                )}
+              </p>
+            )}
+            <DialogFooter>
+              <Button variant="ghost" onClick={onClose}>
+                {t('bots.slack.setup.close', 'Close')}
+              </Button>
+              <Button autoFocus onClick={() => void setUp(step.teamId)}>
+                {t('bots.slack.setup.newLink', 'Get a new link')}
+              </Button>
+            </DialogFooter>
+          </div>
+        )
       case 'uncertain':
         return (
           <div className="space-y-4">
@@ -318,17 +321,14 @@ function BotSlackSetupFlow({
         // Post as stays: this install's link applies the pick at once, later it needs Slack's approval.
         return (
           <div className="space-y-4">
-            <SlackTryItPreview
-              bot={bot}
-              asker={
-                installedState?.state === 'installed' ? installedState.installerName : undefined
-              }
+            <ConnectorTryIt
+              heading={t('bots.slack.setup.tryIt', 'Try it in any channel or direct message')}
+              ways={[{ key: 'mention', shown: `@${bot.name}` }]}
             />
             {installedState?.state === 'installed' ? (
               <BotSlackPostAs bot={bot} slack={installedState} setupState={step.setupState} />
             ) : null}
             <DialogFooter>
-              <SlackOpenAppButton bot={bot} slack={installedState} onOpenedInOrca={onClose} />
               <Button autoFocus onClick={onClose}>
                 {t('bots.slack.setup.done', 'Done')}
               </Button>
@@ -336,9 +336,6 @@ function BotSlackSetupFlow({
           </div>
         )
       case 'failed':
-        if (problemStep) {
-          return problemStep
-        }
         return (
           <div className="space-y-4">
             <p className="text-sm text-destructive">{botSlackErrorMessage(step.code, hostName)}</p>

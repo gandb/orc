@@ -1,4 +1,3 @@
-import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import {
   BotToolInputSchema,
   botToolInputError,
@@ -14,17 +13,8 @@ export async function readBotToolDetails(folder: string, name: string): Promise<
   const { servers, version } = await readBotToolsSnapshot(folder)
   const server = servers.find((entry) => entry.name === name)
   if (!server) {
-    throw new BotFailureError('toolGone')
+    throw new Error('This bot no longer has that tool.')
   }
-  return botToolDetailsOf(folder, server, version)
-}
-
-/** `server` for the editor, its saved values masked; `folder` holds its credential. */
-export function botToolDetailsOf(
-  folder: string,
-  server: BotToolServer,
-  version: string
-): BotToolDetails {
   const masked = (values: Record<string, string> | undefined) =>
     Object.keys(values ?? {}).map((key) => ({ key, configured: true }))
   return {
@@ -53,7 +43,7 @@ export function resolveBotToolInput(
 ): BotToolServer {
   const result = BotToolInputSchema.safeParse(input)
   if (!result.success) {
-    throw new BotFailureError('toolDetailsInvalid')
+    throw new Error('Tool details are invalid. Check the name, URL or executable and values.')
   }
   const draft = result.data
   const remote = 'url' in draft
@@ -80,29 +70,22 @@ export function resolveBotToolInput(
     let value = row.value
     if (row.keep) {
       if (!destinationUnchanged) {
-        throw new BotFailureError('toolDestinationChanged')
+        throw new Error(
+          'The credential destination changed. Re-enter saved values or remove their rows.'
+        )
       }
       value = saved?.[row.key]
       if (value === undefined) {
-        throw new BotFailureError('toolSavedValueGone')
+        throw new Error('That saved value is no longer available. Re-enter it or remove its row.')
       }
     }
     if (value === undefined || (!row.keep && value === '') || (remote && /[\r\n]/.test(value))) {
-      throw new BotFailureError('toolValueMissing')
+      throw new Error('Enter a value for each row, or remove the row.')
     }
     return [row.key, value]
   })
   const secrets = Object.fromEntries(entries)
-  // The editor never sees a sign-in: with no headers it stays, and a new address starts a new one.
-  const signIn =
-    previous && 'url' in previous && entries.length === 0 ? previous.credential : undefined
   return remote
-    ? {
-        name: draft.name,
-        url: draft.url,
-        transport: 'http',
-        headers: secrets,
-        ...(signIn ? { credential: signIn } : {})
-      }
+    ? { name: draft.name, url: draft.url, transport: 'http', headers: secrets }
     : { name: draft.name, command: draft.command, args: draft.args, env: secrets }
 }

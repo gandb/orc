@@ -1,5 +1,4 @@
 import type { OrchestrationMailMessage } from '../../journal/agent-session-message-source'
-import { collapseRepeatedReplyPrefixes } from '../../../orchestration/mailbox/reply-subject'
 
 function fencedPayload(text: string): string {
   let length = 3
@@ -35,7 +34,7 @@ function historicalMailText(text: string, mail: OrchestrationMailMessage): strin
   if (match?.[1] !== mail.messageId || replyStart < headerEnd + 10) {
     return undefined
   }
-  return collapseRepeatedReplyPrefixes(text.slice(headerEnd + 1 + 'Subject: '.length, replyStart))
+  return text.slice(headerEnd + 1 + 'Subject: '.length, replyStart)
 }
 
 export function orchestrationMailDisplayText(
@@ -68,8 +67,7 @@ export function orchestrationMailDisplayText(
     if (start >= limit) {
       continue
     }
-    const fieldText = text.slice(start, Math.min(end, limit))
-    const value = field === 'subject' ? collapseRepeatedReplyPrefixes(fieldText) : fieldText
+    const value = text.slice(start, Math.min(end, limit))
     if (value) {
       parts.push(field === 'payload' ? fencedPayload(value) : value)
     }

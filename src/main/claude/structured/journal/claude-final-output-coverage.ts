@@ -13,12 +13,11 @@ export function createClaudeFinalOutputCoverage(target: StructuredAgentSessionEv
   const append: NonNullable<StructuredAgentSessionEventSink['tryAppendItem']> = (
     identity,
     body,
-    options,
-    onCommitted
+    options
   ) => {
-    const result = target.tryAppendItem?.(identity, body, options, onCommitted)
+    const result = target.tryAppendItem?.(identity, body, options)
     if (result === undefined) {
-      target.appendItem(identity, body, options, onCommitted)
+      target.appendItem(identity, body, options)
     }
     const admission = result ?? { accepted: true }
     return options.lifecycle ? record(admission) : admission
@@ -27,11 +26,11 @@ export function createClaudeFinalOutputCoverage(target: StructuredAgentSessionEv
   const reviseAndPublish = target.tryReviseResolvedItemAndPublish
   const sink: StructuredAgentSessionEventSink = {
     ...target,
-    appendItem: (identity, body, options, onCommitted) => {
+    appendItem: (identity, body, options) => {
       if (options.lifecycle) {
-        append(identity, body, options, onCommitted)
+        append(identity, body, options)
       } else {
-        target.appendItem(identity, body, options, onCommitted)
+        target.appendItem(identity, body, options)
       }
     },
     tryAppendItem: append,

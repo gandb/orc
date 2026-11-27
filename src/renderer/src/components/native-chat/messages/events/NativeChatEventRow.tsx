@@ -1,4 +1,4 @@
-import { Children, useContext, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
+import { useContext, useId, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { ChevronRight, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -12,16 +12,13 @@ import { NativeChatToolRunWindowContext } from '../../tools/runs/native-chat-too
 
 /** Hidden until the row is hovered or holds keyboard focus; kept on touch, where nothing hovers.
  *  Same reveal as a message's time and copy, so nothing shifts when it shows. */
-const REVEAL_OPACITY =
-  'transition-opacity can-hover:opacity-0 group-hover/event-row:opacity-100 group-has-[:focus-visible]/event-row:opacity-100'
-const REVEAL_POINTER =
-  'can-hover:pointer-events-none group-hover/event-row:pointer-events-auto group-has-[:focus-visible]/event-row:pointer-events-auto'
-export const NATIVE_CHAT_EVENT_ROW_REVEAL = `${REVEAL_OPACITY} ${REVEAL_POINTER}`
+export const NATIVE_CHAT_EVENT_ROW_REVEAL =
+  'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover/event-row:pointer-events-auto group-hover/event-row:opacity-100 group-has-[:focus-visible]/event-row:pointer-events-auto group-has-[:focus-visible]/event-row:opacity-100'
 
 export type NativeChatEventBadge = 'running' | 'failed'
 
 /** The row's 14px mark with its state in a badge at the bottom right: a spinner while it runs, a red ✕ when it failed. */
-export function NativeChatEventIcon({
+function NativeChatEventIcon({
   children,
   badge
 }: {
@@ -47,19 +44,16 @@ export function NativeChatEventIcon({
 }
 
 /** Details cut at about four lines, with Show more, in the quiet fill comments use. */
-export function NativeChatEventDetails({
+function EventDetails({
   id,
   clamp,
   findActive,
-  rows,
   children
 }: {
   id: string
   clamp: boolean
   /** Find reads drawn text, so a search shows the details whole. */
   findActive: boolean
-  /** Details that are rows themselves: indented without the fill, whose color would show behind their controls. */
-  rows: boolean
   children: React.ReactNode
 }) {
   const t = useTranslate()
@@ -69,7 +63,7 @@ export function NativeChatEventDetails({
   const full = chosenFull || findActive
   useLayoutEffect(() => {
     const node = body.current
-    if (!node || full || rows) {
+    if (!node || full) {
       return
     }
     const measure = () => setCut(node.scrollHeight > node.clientHeight + 1)
@@ -81,14 +75,7 @@ export function NativeChatEventDetails({
       observer.observe(child)
     }
     return () => observer.disconnect()
-  }, [children, full, rows])
-  if (rows) {
-    return (
-      <div id={id} className="mt-1 ml-5">
-        {children}
-      </div>
-    )
-  }
+  }, [children, full])
   return (
     <div
       id={id}
@@ -120,29 +107,6 @@ export function NativeChatEventDetails({
   )
 }
 
-/** The row's words as pieces of its one line: a bare text run becomes its own piece, which cuts
- *  short with an ellipsis and shows whole on hover (a flex row can't shrink bare text). */
-function rowParts(children: React.ReactNode): React.ReactNode[] {
-  const seen = new Map<string, number>()
-  return Children.toArray(children).flatMap((child): React.ReactNode[] => {
-    if (typeof child !== 'string' && typeof child !== 'number') {
-      return [child]
-    }
-    const text = String(child).trim()
-    if (!text) {
-      return []
-    }
-    // Keyed by its words, so a row whose parts change keeps each text piece its own.
-    const repeat = seen.get(text) ?? 0
-    seen.set(text, repeat + 1)
-    return [
-      <span key={`text:${text}:${repeat}`} className="min-w-0 truncate" title={text}>
-        {text}
-      </span>
-    ]
-  })
-}
-
 /**
  * One status line in the transcript: icon · text, then on hover or keyboard focus its action, a chevron
  * and the time. With details the whole row is the button that opens them; links, chips and the action
@@ -163,7 +127,6 @@ export function NativeChatEventRow({
   onOpenChange,
   buttonRef,
   clampDetails = true,
-  detailsAreRows = false,
   className
 }: {
   icon: React.ReactNode
@@ -186,7 +149,6 @@ export function NativeChatEventRow({
   buttonRef?: Ref<HTMLButtonElement>
   /** Reports cut at about four lines; a short list of links shows whole. */
   clampDetails?: boolean
-  detailsAreRows?: boolean
   className?: string
 }): React.JSX.Element {
   const disclosure = useNativeChatDisclosure(disclosureKey, defaultOpen)
@@ -215,8 +177,6 @@ export function NativeChatEventRow({
             aria-expanded={shown}
             aria-controls={shown ? detailsId : undefined}
             aria-label={[label, state, time].filter(Boolean).join(', ') || undefined}
-            // The words take no pointer, so a name cut short shows whole here.
-            title={label}
             className="absolute -inset-x-1 -inset-y-0.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             onClick={() => {
               if (openProp === undefined) {
@@ -235,42 +195,27 @@ export function NativeChatEventRow({
         >
           <NativeChatEventIcon badge={badge}>{icon}</NativeChatEventIcon>
         </span>
-        {/* Always one line: its parts sit side by side and the ones that can shrink (chips, names)
-            cut short with an ellipsis; clipping only sideways keeps chip focus rings whole. */}
         <span
           className={cn(
-            'relative flex min-w-0 items-center gap-x-1 overflow-x-clip whitespace-nowrap [&>*]:min-w-0 [&>*]:overflow-x-clip [&>*]:text-ellipsis',
+            'relative min-w-0 line-clamp-2',
             toggles &&
               'pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto'
           )}
         >
           {/* A row with no button says its state in its own text. */}
           {state && !toggles ? <span className="sr-only">{state}, </span> : null}
-          {rowParts(children)}
+          {children}
         </span>
-        {/* With a pointer the controls lie over the row's end and take no width until shown; touch keeps them in line.
-            Over a row button, clicks on the chevron and time fall through to it; only the action takes them. */}
+        {/* With a pointer the controls lie over the row's end and take no width until shown; touch keeps them in line. */}
         {action || toggles || hasTime ? (
           <span
             className={cn(
               'relative ml-auto flex h-6 shrink-0 items-center gap-1.5 pl-2',
               "can-hover:absolute can-hover:top-0 can-hover:right-0 can-hover:bg-chat-pane can-hover:before:pointer-events-none can-hover:before:absolute can-hover:before:inset-y-0 can-hover:before:right-full can-hover:before:w-4 can-hover:before:bg-linear-to-r can-hover:before:from-transparent can-hover:before:to-chat-pane can-hover:before:content-['']",
-              toggles
-                ? cn('pointer-events-none', !shown && REVEAL_OPACITY)
-                : !shown && NATIVE_CHAT_EVENT_ROW_REVEAL
+              !shown && NATIVE_CHAT_EVENT_ROW_REVEAL
             )}
           >
-            {action ? (
-              <span
-                className={cn(
-                  'flex',
-                  toggles && 'pointer-events-auto',
-                  toggles && !shown && REVEAL_POINTER
-                )}
-              >
-                {action}
-              </span>
-            ) : null}
+            {action ? <span className="flex">{action}</span> : null}
             {toggles ? (
               <ChevronRight
                 aria-hidden
@@ -290,14 +235,9 @@ export function NativeChatEventRow({
         ) : null}
       </div>
       {toggles && shown ? (
-        <NativeChatEventDetails
-          id={detailsId}
-          clamp={clampDetails}
-          findActive={findActive}
-          rows={detailsAreRows}
-        >
+        <EventDetails id={detailsId} clamp={clampDetails} findActive={findActive}>
           {details}
-        </NativeChatEventDetails>
+        </EventDetails>
       ) : null}
     </div>
   )

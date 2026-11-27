@@ -173,17 +173,12 @@ export async function performSend(
       fence: ctx.fence,
       handoverRecorded: true as const
     }
-    const sending = ctx.journal.holdSending()
-    try {
-      await (ctx.forkInstall
-        ? ctx.journal.write({ kind: 'submission', input: submission }, () => ({
-            receipt: ctx.operationReceipt,
-            forkInstall: ctx.forkInstall
-          }))
-        : ctx.journal.appendSubmission(submission, undefined, ctx.operationReceipt))
-    } finally {
-      sending()
-    }
+    await (ctx.forkInstall
+      ? ctx.journal.write({ kind: 'submission', input: submission }, () => ({
+          receipt: ctx.operationReceipt,
+          forkInstall: ctx.forkInstall
+        }))
+      : ctx.journal.appendSubmission(submission, undefined, ctx.operationReceipt))
   } catch (error) {
     forgetNativeChatPrompt(ctx.journal, input.clientMessageId)
     return agentSessionAdmissionWriteRefusal(ctx, error)

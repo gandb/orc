@@ -33,18 +33,28 @@ import {
 import { resolveTerminalOrphanInventory } from './inventory/web-session-terminal-orphan-recovery-inventory'
 import { suppressCancelledStructuredSessionTabs } from '../../native-chat/tab-retirement/structured-agent-session-tab-retirement'
 import { resolvePersistedTerminalSurfaces } from './panes/web-session-terminal-orphan-recovery-pane'
-import { clearSurfaceInventoryAbsence } from './evidence/web-session-terminal-orphan-recovery-cache'
 import {
+  clearCachedSurfaceResolutions,
+  clearSurfaceInventoryAbsence
+} from './evidence/web-session-terminal-orphan-recovery-cache'
+import {
+  clearTerminalRecoveryQueues,
   enqueueLatestTerminalRecovery,
   supersedeTerminalRecovery
 } from './scheduling/web-session-terminal-orphan-recovery-queue'
-import { runInTerminalRecoveryRpcLane } from './scheduling/web-session-terminal-orphan-recovery-rpc-lane'
+import {
+  clearTerminalRecoveryRpcLaneForTests,
+  runInTerminalRecoveryRpcLane
+} from './scheduling/web-session-terminal-orphan-recovery-rpc-lane'
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
 } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { buildWebTerminalOrphanTopologyProposal } from './surfaces/web-session-terminal-orphan-topology'
-import { mergeRetainedTerminalRetirementProofs } from './evidence/web-session-terminal-retirement-proof-ledger'
+import {
+  clearRetainedTerminalRetirementProofsForTests,
+  mergeRetainedTerminalRetirementProofs
+} from './evidence/web-session-terminal-retirement-proof-ledger'
 
 function recoveryKey(
   environmentId: string,
@@ -291,4 +301,11 @@ export function recoverWebSessionTerminalOrphansBeforeApply(
       options.getCurrentState
     )
   )
+}
+
+export function clearWebSessionTerminalOrphanRecoveryForTests(): void {
+  clearTerminalRecoveryQueues()
+  clearCachedSurfaceResolutions()
+  clearTerminalRecoveryRpcLaneForTests()
+  clearRetainedTerminalRetirementProofsForTests()
 }

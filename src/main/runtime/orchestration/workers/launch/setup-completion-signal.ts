@@ -4,10 +4,9 @@ import {
   type SetupRunnerCommandPlatform,
   type SetupRunnerShell
 } from '../../../../../shared/agent-launch/startup/setup-runner-command'
-import { setupCompletionMarkerPrefix } from '../../../../../shared/agent-launch/startup/setup-completion-marker'
 
-// Room for the prefix, a token and the status.
-const SETUP_COMPLETION_CARRY_LENGTH = setupCompletionMarkerPrefix('').length + 96
+const SETUP_COMPLETION_PREFIX = '__ORCA_SETUP_COMPLETE__:'
+const SETUP_COMPLETION_CARRY_LENGTH = SETUP_COMPLETION_PREFIX.length + 96
 const WINDOWS_SETUP_RUNNER_ENV = 'ORCA_SETUP_RUNNER_PATH'
 
 export function buildObservedSetupCommand(
@@ -25,7 +24,7 @@ export function buildObservedSetupCommand(
       '$succeeded = $?',
       '$status = $LASTEXITCODE',
       'if ($null -eq $status) { $status = if ($succeeded) { 0 } else { 1 } }',
-      `Write-Output ('${setupCompletionMarkerPrefix(completionToken)}' + $status)`,
+      `Write-Output ('${completionPrefix(completionToken)}' + $status)`,
       'exit $status'
     ].join('; ')
     return {
@@ -41,7 +40,7 @@ export function buildObservedSetupCommand(
   const script = [
     resolution.command,
     'status=$?',
-    `printf '\\n${setupCompletionMarkerPrefix(completionToken)}%s\\n' "$status"`,
+    `printf '\\n${completionPrefix(completionToken)}%s\\n' "$status"`,
     'exit "$status"'
   ].join('; ')
   return { command: `bash -lc ${quotePosixShell(script)}` }
@@ -53,7 +52,7 @@ export function createSetupCompletionScanner(
 ): {
   scan: (data: string) => void
 } {
-  const expectedPrefix = setupCompletionMarkerPrefix(completionToken)
+  const expectedPrefix = completionPrefix(completionToken)
   let carry = ''
   let completed = false
   return {
@@ -75,4 +74,8 @@ export function createSetupCompletionScanner(
       carry = combined.slice(-SETUP_COMPLETION_CARRY_LENGTH)
     }
   }
+}
+
+function completionPrefix(completionToken: string): string {
+  return `${SETUP_COMPLETION_PREFIX}${completionToken}:`
 }

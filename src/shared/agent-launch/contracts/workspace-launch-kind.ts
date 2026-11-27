@@ -3,6 +3,7 @@
 import type { AgentLaunchTarget } from './agent-launch-intent'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../workspace/identity/floating-workspace-id'
 import { parseWorkspaceKey } from '../../workspace/identity/workspace-scope'
+import { directoryFromConversationSelector } from '../../workspace/identity/directory-conversation-id'
 
 export type WorkspaceLaunchKind = 'git-worktree' | 'folder' | 'floating'
 
@@ -10,7 +11,10 @@ export function workspaceKindForWorktreeId(worktreeId: string): WorkspaceLaunchK
   if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
     return 'floating'
   }
-  return parseWorkspaceKey(worktreeId)?.type === 'folder' ? 'folder' : 'git-worktree'
+  return parseWorkspaceKey(worktreeId)?.type === 'folder' ||
+    directoryFromConversationSelector(worktreeId) !== null
+    ? 'folder'
+    : 'git-worktree'
 }
 
 /** Derive existing kind from the resolved ID, never a selector; create kind describes the workspace being created. */

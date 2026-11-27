@@ -101,14 +101,7 @@ export function useSharedNow(intervalMs = 30_000): number {
 
 const readNow = (now: number): number => now
 
-// A disabled caller reads the clock's last time without keeping its timer running.
-const subscribeWhileDisabled = (): (() => void) => () => {}
-
-export function useSharedNowSnapshot<T>(
-  intervalMs: number,
-  select: (now: number) => T,
-  enabled = true
-): T {
+export function useSharedNowSnapshot<T>(intervalMs: number, select: (now: number) => T): T {
   const clock = sharedClock(intervalMs)
   const subscribe = useCallback(
     (listener: () => void) => {
@@ -143,5 +136,5 @@ export function useSharedNowSnapshot<T>(
     [clock, intervalMs]
   )
   const read = useCallback(() => select(clock.now), [clock, select])
-  return useSyncExternalStore(enabled ? subscribe : subscribeWhileDisabled, read, read)
+  return useSyncExternalStore(subscribe, read, read)
 }

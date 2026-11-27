@@ -68,7 +68,7 @@ export async function listMcpIssues(
   const pagination = resolveIssueListCursor(request)
   const limit = resolveLimit(request.limit)
   const orderBy = request.orderBy ?? 'updatedAt'
-  const { entries, failures: entryFailures } = await getIssueListEntries(pagination.workspaceId)
+  const { entries, failures: entryFailures } = getIssueListEntries(pagination.workspaceId)
   if (entries.length === 0) {
     if (entryFailures[0]) {
       throw entryFailures[0].error
@@ -120,17 +120,17 @@ export async function listMcpIssues(
   }
 }
 
-async function getIssueListEntries(workspaceId?: (string & {}) | 'all'): Promise<{
+function getIssueListEntries(workspaceId?: (string & {}) | 'all'): {
   entries: LinearClientForWorkspace[]
   failures: WorkspaceReadFailure[]
-}> {
+} {
   if (workspaceId === 'all') {
     return getFanoutClientEntries()
   }
   if (workspaceId) {
-    resolveWorkspaceSelector({ workspaceId }, (await getStatus()).workspaces ?? [])
+    resolveWorkspaceSelector({ workspaceId }, getStatus().workspaces ?? [])
   }
-  return { entries: await getClients(workspaceId), failures: [] }
+  return { entries: getClients(workspaceId), failures: [] }
 }
 
 async function readIssueListWorkspaces(

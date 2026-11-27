@@ -47,12 +47,7 @@ function writingOnly<T>(
   hostIds: readonly ExecutionHostId[],
   mutate: () => DurableProfileStateMutation<T>
 ): () => DurableProfileStateMutation<T> {
-  return () => {
-    const result = mutate()
-    // A refusal reports no workspaces and writes nothing.
-    const refused = result.persist === false && !result.writtenWorkspaces
-    return { ...result, writtenHostIds: refused ? [] : hostIds }
-  }
+  return () => ({ ...mutate(), writtenHostIds: hostIds })
 }
 
 type LayoutCommandRuntime = Pick<

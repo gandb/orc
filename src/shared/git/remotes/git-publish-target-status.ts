@@ -1,4 +1,3 @@
-import type { DivergedUpstreamProbe } from './git-upstream-status'
 import type { GitUpstreamStatus } from '../status/git-status-types'
 import type { GitPushTarget } from '../../worktree/types'
 import { parseGitRevListAheadBehindCounts } from '../refs/git-rev-list-output'
@@ -28,7 +27,7 @@ function isMissingRemoteTrackingRefError(error: unknown): boolean {
 export async function getPublishTargetStatus(
   runGit: GitCommandRunner,
   target: GitPushTarget,
-  probeDivergedUpstream?: (upstreamName: string) => Promise<DivergedUpstreamProbe>
+  getBehindCommitsArePatchEquivalent?: (upstreamName: string) => Promise<boolean>
 ): Promise<GitUpstreamStatus> {
   const upstreamName = getPublishTargetDisplayName(target)
   const remoteRef = getPublishTargetRemoteRef(target)
@@ -57,9 +56,9 @@ export async function getPublishTargetStatus(
     throw new Error(`Unparseable git rev-list counts: ${JSON.stringify(stdout)}`)
   }
 
-  const diverged =
-    counts.ahead > 0 && counts.behind > 0 && probeDivergedUpstream
-      ? await probeDivergedUpstream(remoteRef)
+  const behindCommitsArePatchEquivalent =
+    counts.ahead > 0 && counts.behind > 0 && getBehindCommitsArePatchEquivalent
+      ? await getBehindCommitsArePatchEquivalent(remoteRef)
       : undefined
 
   return {
@@ -67,11 +66,6 @@ export async function getPublishTargetStatus(
     upstreamName,
     ahead: counts.ahead,
     behind: counts.behind,
-    ...(diverged
-      ? {
-          behindCommitsArePatchEquivalent: diverged.behindCommitsArePatchEquivalent,
-          ...(diverged.upstreamOid ? { upstreamOid: diverged.upstreamOid } : {})
-        }
-      : {})
+    ...(behindCommitsArePatchEquivalent !== undefined ? { behindCommitsArePatchEquivalent } : {})
   }
 }

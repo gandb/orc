@@ -1,4 +1,3 @@
-import { providerRelayRunOutlivesQuit } from '../../../provider-relay/app-provider-relays'
 import { settleCodexRequestEndWaiters } from '../turns/codex-request-end-wait'
 import {
   agentSessionFailureFact,
@@ -66,11 +65,7 @@ export function handleCodexSessionExit(input: {
   session.events?.observeExit?.(session.dispatchEchoes.heldSends(), session.exitObservedAt, event)
   // Refused terminal rows use host settlement fallback; the observed child exit remains proven.
   const admission = session.translator?.handle(event) ?? { accepted: true }
-  // A quit's hand-off ends the session after its sink closed; the agent runs on, nothing was lost.
-  if (
-    !admission.accepted &&
-    !providerRelayRunOutlivesQuit(input.connection?.relay ? 'relayed' : 'direct')
-  ) {
+  if (!admission.accepted) {
     input.logger?.warn("Codex's final rows were refused; the host settles the turn instead", {
       scope: 'codex-exit-rows',
       sessionId: input.sessionId,

@@ -44,8 +44,8 @@ export type RuntimeReviewCommandSurface = {} & Pick<RuntimeGitLabQueryCommands, 
   Pick<RuntimeGitHubProjectCommands, GitHubProjectName>
 
 type RuntimeReviewCommandOwners = {
-  gitLabQueries: Pick<RuntimeGitLabQueryCommands, GitLabQueryName>
-  gitLabMutations: Pick<RuntimeGitLabMutationCommands, GitLabMutationName>
+  gitLabQueries: RuntimeGitLabQueryCommands
+  gitLabMutations: RuntimeGitLabMutationCommands
   gitHubReviewQueries: RuntimeGitHubReviewQueryCommands
   gitHubReviewMutations: RuntimeGitHubReviewMutationCommands
   gitHubIssueComments: RuntimeGitHubIssueCommentCommands

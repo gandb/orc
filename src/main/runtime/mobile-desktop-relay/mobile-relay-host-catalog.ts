@@ -9,28 +9,17 @@ import type {
   MobileRelayHostWorktreesResult,
   MobileRelayServerWorktreeRow
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { getPairedDeviceIdsByEnvironment } from '../../../shared/workspace-view/workspace-creator-visibility'
-import { stampDesktopSidebarView, stampRecipeEnvironment } from './mobile-relay-row-stamping'
+import {
+  getPairedDeviceIdsByEnvironment,
+  isWorkspaceOwnedBySomeoneElse
+} from '../../../shared/workspace-view/workspace-creator-visibility'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
 import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import { SERVER_FETCH_TIMEOUT_MS } from './server-worktree-fetch'
 import { normalizePairedServerRow } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
-import type {
-  MobileDesktopRelayHosts,
-  MobileDesktopRelayListing
-} from './mobile-desktop-relay-hosts'
-import {
-  describeRelayHost,
-  describeRelayHosts,
-  relayHostFence,
-  type DescribedRelayHost
-} from './mobile-relay-host-descriptions'
-import {
-  RelayHostRowsAnnouncer,
-  relayHostRowsSources,
-  type RelayPhoneReader
-} from './mobile-relay-host-rows-announcer'
+import type { MobileDesktopRelayHosts } from './mobile-desktop-relay-hosts'
+import { describeRelayHosts, relayHostFence } from './mobile-relay-host-descriptions'
 import {
   RelayHostListAnnouncer,
   type RelayHostListAnnouncerSources
@@ -46,12 +35,9 @@ export type MobileRelayRecipeEnvironmentLookup = (
 
 /** Sidebar live rows or per-phone-request fetches, always read as the desktop. */
 export type ServerWorktreeRows = {
-  sync: (listing?: MobileDesktopRelayListing) => void | Promise<void>
-  /** Fetch now or join the in-flight fetch; may return the post-fetch host listing it verified. */
-  refresh: (
-    environmentId: string,
-    host?: DescribedRelayHost
-  ) => Promise<MobileDesktopRelayListing | void>
+  sync: () => void | Promise<void>
+  /** Fetch now or join the in-flight fetch. */
+  refresh: (environmentId: string) => Promise<void>
   /** Last-fetched rows under this pairing; null before a successful fetch. */
   rows: (environmentId: string, fence: string) => readonly MobileRelayServerWorktreeRow[] | null
 }
@@ -100,13 +86,14 @@ export class MobileRelayHostCatalog {
       return null
     }
     const { environmentId } = parsed
-    const initialListing = await this.options.hosts.list()
-    await this.options.serverRows.sync(initialListing)
-    const cached = this.cachedWorkspaceContext(initialListing, hostId, environmentId, worktreeId)
+    await this.options.serverRows.sync()
+    const cached = await this.cachedWorkspaceContext(hostId, environmentId, worktreeId)
     if (cached !== undefined && cached !== null) {
       return cached
     }
-    const host = describeRelayHost(initialListing, environmentId)
+    const host = (await describeRelayHosts(this.options.hosts)).find(
+      (entry) => entry.environmentId === environmentId
+    )
     if (host?.health !== 'available') {
       return null
     }
@@ -120,13 +107,11 @@ export class MobileRelayHostCatalog {
       this.contextMissFetchedAt.clear()
     }
     this.contextMissFetchedAt.set(missKey, now)
-    const refreshedListing = await withinFetchBound(
-      this.options.serverRows.refresh(environmentId, host).catch(() => undefined),
+    await withinFetchBound(
+      this.options.serverRows.refresh(environmentId).catch(() => {}),
       PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS
     )
-    const postListing = refreshedListing ?? (await this.options.hosts.list())
-    const fetched =
-      this.cachedWorkspaceContext(postListing, hostId, environmentId, worktreeId) ?? null
+    const fetched = (await this.cachedWorkspaceContext(hostId, environmentId, worktreeId)) ?? null
     if (fetched) {
       this.contextMissFetchedAt.delete(missKey)
     }
@@ -134,13 +119,14 @@ export class MobileRelayHostCatalog {
   }
 
   /** undefined: no rows under the current pairing; null: rows hold no such workspace. */
-  private cachedWorkspaceContext(
-    listing: MobileDesktopRelayListing,
+  private async cachedWorkspaceContext(
     hostId: ExecutionHostId,
     environmentId: string,
     worktreeId: string
-  ): PairedWorkspaceContext | null | undefined {
-    const current = listing.environments.find((environment) => environment.id === environmentId)
+  ): Promise<PairedWorkspaceContext | null | undefined> {
+    const current = (await this.options.hosts.list()).environments.find(
+      (environment) => environment.id === environmentId
+    )
     const rows = current
       ? this.options.serverRows.rows(environmentId, relayHostFence(current))
       : null
@@ -169,17 +155,10 @@ export class MobileRelayHostCatalog {
 
   private announcer: RelayHostListAnnouncer | null = null
 
-  async list(reader?: RelayPhoneReader): Promise<MobileRelayHostsListResult> {
+  async list(): Promise<MobileRelayHostsListResult> {
     const result = await this.describe()
-    this.announcer?.listed(result, reader)
+    this.announcer?.listed(result)
     return result
-  }
-
-  /** Whether a phone can reach this server through the desktop now, without announcing a list. */
-  async relayReady(hostId: ExecutionHostId): Promise<boolean> {
-    return (await this.describe()).hosts.some(
-      (host) => host.hostId === hostId && host.relay === 'ready'
-    )
   }
 
   /** Calls `changed` whenever list() would answer differently, so phones need not poll it. */
@@ -208,8 +187,7 @@ export class MobileRelayHostCatalog {
           relay,
           stoppedOnDesktop,
           unavailableOnDesktop,
-          installationId,
-          rowChanges
+          installationId
         }) => ({
           hostId,
           label,
@@ -217,51 +195,32 @@ export class MobileRelayHostCatalog {
           relay,
           ...(stoppedOnDesktop ? { stoppedOnDesktop } : {}),
           ...(unavailableOnDesktop ? { unavailableOnDesktop } : {}),
-          ...(installationId ? { installationId } : {}),
-          ...(rowChanges ? { rowChanges } : {})
+          ...(installationId ? { installationId } : {})
         })
       )
     }
   }
 
-  private rowsAnnouncer: RelayHostRowsAnnouncer | null = null
-
-  /** Calls `changed` when a server a connected phone read has new agent rows, so phones need not poll them. */
-  publishRowChanges(changed: (hostId: `runtime:${string}`) => void): () => void {
-    const announcer = new RelayHostRowsAnnouncer(relayHostRowsSources(this.options.hosts), changed)
-    this.rowsAnnouncer = announcer
-    return () => announcer.dispose()
-  }
-
-  /** Releases all server row watches held by a phone connection that navigated away from row views. */
-  releaseRowHolds(connectionId: string): void {
-    this.rowsAnnouncer?.release(connectionId)
-  }
-
-  /** `by` is the phone connection reading, so the server stays watched for it. */
-  async worktrees(hostId: string, by?: RelayPhoneReader): Promise<MobileRelayHostWorktreesResult> {
+  async worktrees(hostId: string): Promise<MobileRelayHostWorktreesResult> {
     const parsed = parseExecutionHostId(hostId)
-    if (parsed?.kind !== 'runtime') {
-      return { worktrees: null }
-    }
-    // One host listing serves sync and host lookup; re-pairing since status publication must fetch under the new identity.
-    const initialListing = await this.options.hosts.list()
-    await this.options.serverRows.sync(initialListing)
-    const host = describeRelayHost(initialListing, parsed.environmentId)
+    // Re-pairing since status publication must fetch under the new identity.
+    await this.options.serverRows.sync()
+    const host =
+      parsed?.kind === 'runtime'
+        ? (await describeRelayHosts(this.options.hosts)).find(
+            (entry) => entry.environmentId === parsed.environmentId
+          )
+        : undefined
     if (!host) {
       return { worktrees: null }
     }
-    let postListing = initialListing
     if (host.health === 'available') {
-      this.rowsAnnouncer?.hold(host, by)
-      const refreshedListing = await withinFetchBound(
-        this.options.serverRows.refresh(host.environmentId, host),
+      await withinFetchBound(
+        this.options.serverRows.refresh(host.environmentId),
         SERVER_FETCH_TIMEOUT_MS
       )
-      this.rowsAnnouncer?.refreshed(host.environmentId)
-      postListing = refreshedListing ?? (await this.options.hosts.list())
     }
-    const { environments, statusByEnvironmentId } = postListing
+    const { environments, statusByEnvironmentId } = await this.options.hosts.list()
     const current = environments.find((environment) => environment.id === host.environmentId)
     // The request belongs to the pairing that admitted its fetch.
     if (!current || relayHostFence(current) !== relayHostFence(host.identity)) {
@@ -303,15 +262,56 @@ export class MobileRelayHostCatalog {
   }
 }
 
+/** Only this desktop knows which workspaces live on VMs it created; the server's rows can't say. */
+function stampRecipeEnvironment(
+  row: MobileRelayServerWorktreeRow,
+  recipeEnvironments: ReadonlyMap<string, RecipeEnvironmentDescription> | undefined
+): MobileRelayServerWorktreeRow {
+  const environment =
+    typeof row.worktreeId === 'string' ? recipeEnvironments?.get(row.worktreeId) : undefined
+  if (environment) {
+    return { ...row, recipeEnvironment: environment }
+  }
+  // Only this desktop may say a row's VM is its own; drop the field if the server sent one.
+  if ('recipeEnvironment' in row) {
+    const { recipeEnvironment: _serverClaim, ...rest } = row
+    return { ...rest, hostId: row.hostId }
+  }
+  return row
+}
+
 /** Bound waiting even while the call sits in the desktop queue, before its own timeout starts. */
-async function withinFetchBound<T>(refresh: Promise<T>, timeoutMs: number): Promise<T | undefined> {
+async function withinFetchBound(refresh: Promise<void>, timeoutMs: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
-  const bound = new Promise<undefined>((resolve) => {
-    timer = setTimeout(() => resolve(undefined), timeoutMs)
+  const bound = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, timeoutMs)
   })
   try {
     return await Promise.race([refresh, bound])
   } finally {
     clearTimeout(timer)
+  }
+}
+
+/** Stamp desktop-only knowledge: mark other-client rows without dropping them, and include browser/chat activity. */
+function stampDesktopSidebarView(
+  row: MobileRelayServerWorktreeRow,
+  environmentId: string,
+  desktopDeviceIds: ReadonlyMap<string, string>,
+  sessionActivity: ReadonlySet<string>
+): MobileRelayServerWorktreeRow {
+  const otherClient = isWorkspaceOwnedBySomeoneElse(
+    { creatorProvenance: row.creatorProvenance, runtimeOwnerEnvironmentId: environmentId },
+    desktopDeviceIds
+  )
+  const active =
+    typeof row.worktreeId === 'string' && sessionActivity.has(worktreeIdentityKey(row.worktreeId))
+  if (!otherClient && !active) {
+    return row
+  }
+  return {
+    ...row,
+    ...(otherClient ? { desktopOtherClient: true } : {}),
+    ...(active ? { hasHostSidebarActivity: true } : {})
   }
 }

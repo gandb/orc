@@ -15,7 +15,8 @@ import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execu
 import { resolveLocalProjectRuntimeForWorktreeId } from '../../../workspaces/execution-host/local-project-runtime-resolution'
 import type { AgentDetectionHost } from '../../../preflight/workspace-agent-detection'
 import { resolveRuntimeAgentDetectionHost } from '../../workspaces/catalog/runtime-agent-detection-host'
-import { resolveRuntimeTerminalOrchestrationCliTarget } from '../../orchestration/workers/launch/orchestration-cli-command'
+import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
+import { resolveRuntimeTerminalOrchestrationCliCommand } from '../../orchestration/workers/launch/orchestration-cli-command'
 import {
   readAgentOrchestrationProjectionRecords,
   readCapturedOrchestrationFleetAgentStatusSnapshot
@@ -25,6 +26,10 @@ import { matchesProcessIncarnation } from '../../orchestration/terminal-authorit
 import { claimIdleShellPrompt } from '../input/idle-shell-prompt-claim'
 
 export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends OrcaRuntimeWithVerifyOrchestrationCompatibilityCaller {
+  protected abstract issueHandle(
+    leaf: RuntimeLeafRecord,
+    context?: TerminalIdentityReadContext
+  ): string
   protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
   getTerminalProcessIncarnation(
     handle: string,
@@ -174,21 +179,15 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     }
   }
 
-  /** `confirmedExit`: a command mark finished the launched command (whether its agent quit or
-   *  stopped is the host's proof to tell); undefined when the PTY exited. */
-  protected retirePtyAgentLaunchAuthority(ptyId: string, confirmedExit?: boolean): void {
-    const finishedBefore = this.ptysById.get(ptyId)?.launchEvidence?.kind === 'gone'
+  protected retirePtyAgentLaunchAuthority(ptyId: string): void {
     const pty = this.retireHeldLaunch(ptyId)
-    const receipt = this.restoredOrchestrationAuthorityByPtyId.get(ptyId)
-    const launch = pty && (pty.launchToken || pty.launchAgent || pty.launchCommandAgent)
-    // A restored receipt whose launch already finished retires nothing; an agent typed since is
-    // the launchless mark's to prove.
-    if (!pty || (!launch && (!receipt || finishedBefore))) {
-      this.restoredOrchestrationAuthorityByPtyId.delete(ptyId)
-      this.noticeLaunchlessCommandMark(ptyId, confirmedExit)
+    if (!pty) {
       return
     }
-    const exited = confirmedExit === true && Boolean(launch || receipt)
+    const receipt = this.restoredOrchestrationAuthorityByPtyId.get(ptyId)
+    if (!pty.launchToken && !receipt && !pty.launchAgent && !pty.launchCommandAgent) {
+      return
+    }
     // Why: collect before the delete below, which drops the restored-authority receipt a
     // receipt-only pane's key comes from.
     const paneKeys = this.collectPaneKeysForPty(ptyId)
@@ -199,7 +198,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     pty.launchAgent = null
     pty.launchCommandAgent = null
     for (const paneKey of paneKeys) {
-      this.retireAgentHookCompatibilityAuthorityFn?.(paneKey, { confirmedExit: exited })
+      this.retireAgentHookCompatibilityAuthorityFn?.(paneKey)
     }
     if (changed) {
       void this.refreshAgentSenderAssociations().catch(console.warn)
@@ -262,10 +261,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     )
   }
 
-  getOrchestrationFleetAgentStatusSnapshot(
-    context?: TerminalIdentityReadContext,
-    rows = this.getAgentStatusSnapshotFn?.() ?? []
-  ) {
+  getOrchestrationFleetAgentStatusSnapshot(context?: TerminalIdentityReadContext) {
     // One facts view per fleet read; per-pane raw lookups refreshed the facts source each pane.
     const dependencies = context
       ? this.agentOrchestrationDependencies({
@@ -281,7 +277,7 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
       : this.agentOrchestrationDependencies()
     return readCapturedOrchestrationFleetAgentStatusSnapshot(
       {
-        getAgentStatusSnapshotFn: () => rows,
+        getAgentStatusSnapshotFn: this.getAgentStatusSnapshotFn,
         readObservedAgentStatusPaneIdentityFn: (pane) =>
           this.readObservedAgentStatusPaneIdentityFn(pane),
         getAgentStatusTerminalHandleForPaneKey: (pane) =>
@@ -293,8 +289,8 @@ export abstract class OrcaRuntimeWithGetOrchestrationDispatchAuthority extends O
     )
   }
 
-  getTerminalOrchestrationCliTarget(handle: string) {
-    return resolveRuntimeTerminalOrchestrationCliTarget(handle, {
+  getTerminalOrchestrationCliCommand(handle: string) {
+    return resolveRuntimeTerminalOrchestrationCliCommand(handle, {
       resolvePtyId: (handle) => this.resolveLeafForHandle(handle)?.ptyId,
       getPty: (ptyId) => this.ptysById.get(ptyId),
       getProjectRuntime: (pty) =>

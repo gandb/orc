@@ -1,5 +1,6 @@
-import { createLowlight } from 'lowlight'
-import { MARKDOWN_CODE_LANGUAGES } from '@/lib/markdown/markdown-code-languages'
+import { createLowlight, common } from 'lowlight'
+import powershell from 'highlight.js/lib/languages/powershell'
 import { createCachedLowlight } from './rich-markdown-lowlight-cache'
 
-export const richMarkdownLowlight = createCachedLowlight(createLowlight(MARKDOWN_CODE_LANGUAGES))
+// The picker offers PowerShell, which lowlight's common set omits.
+export const richMarkdownLowlight = createCachedLowlight(createLowlight({ ...common, powershell }))

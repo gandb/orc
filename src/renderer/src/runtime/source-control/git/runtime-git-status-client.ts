@@ -261,8 +261,7 @@ export async function getRuntimeGitHistory(
 }
 
 export async function getRuntimeGitConflictOperation(
-  context: RuntimeGitContext,
-  options?: { background?: boolean }
+  context: RuntimeGitContext
 ): Promise<GitConflictOperation> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -275,7 +274,7 @@ export async function getRuntimeGitConflictOperation(
     target,
     'git.conflictOperation',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
-    { timeoutMs: 15_000, background: options?.background }
+    { timeoutMs: 15_000 }
   )
 }
 

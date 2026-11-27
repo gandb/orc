@@ -22,8 +22,7 @@ const JUSTIFY: Readonly<Record<string, string>> = {
   between: 'justify-between'
 }
 const OVERFLOW: Readonly<Record<string, string>> = {
-  // Why: `clip` clips only the x axis for every template box, so a dense label's taller line box can paint past its row instead of cropping CJK glyphs.
-  clip: 'overflow-x-clip',
+  clip: 'overflow-hidden',
   visible: 'overflow-visible'
 }
 // Markers Orca's own code and tests select on; a template may only reuse these.

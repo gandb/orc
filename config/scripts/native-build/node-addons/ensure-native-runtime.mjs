@@ -14,7 +14,7 @@ import {
 } from '../windows/windows-process-tree-gyp-rebuild.mjs'
 import { runProcessSync } from '@orca/process-host'
 import { describeProcessFailure } from '../../tool-invocation/process-failure-message.mjs'
-import { ensureUnpackagedProviderExec } from '../posix/unpackaged-provider-exec.mjs'
+import { buildHostProviderExec } from '../posix/build-provider-exec.mjs'
 import {
   nativeRuntimeModules,
   isSharedNativePackage,
@@ -56,7 +56,7 @@ if (process.argv.includes(CHILD_CHECK_FLAG)) {
 }
 
 if ((runtime === 'node' || runtime === 'electron') && process.platform !== 'win32') {
-  ensureUnpackagedProviderExec()
+  buildHostProviderExec()
 }
 
 if (runtime === 'node') {
@@ -313,12 +313,7 @@ function collectNativeModuleFailures() {
 function loadNativeModule(moduleName) {
   if (moduleName === '@vscode/windows-process-tree') {
     // Loadable node-addon-api prebuild can still read foreign command lines/ignore CreationTime; verify patched binary on both counts.
-    const windowsProcessTree = require(moduleName)
-    assertWindowsProcessTreeCreationTime({ module: windowsProcessTree })
-    // A stale build that still loads lacks the job exports shared Codex servers use.
-    if (typeof windowsProcessTree.createKillOnCloseJob !== 'function') {
-      throw new Error('stale build without the kill-on-close job exports; rebuild it')
-    }
+    assertWindowsProcessTreeCreationTime({ module: require(moduleName) })
     if (inspectWindowsProcessTreeAddon(windowsProcessTreeAddonPath()) === 'unpatched') {
       throw new Error(
         'the loaded addon still calls ReadProcessMemory, so it was not built from the patched ' +
@@ -340,7 +335,7 @@ function loadNativeModule(moduleName) {
   if (moduleName === '@orca/windows-security') {
     const security = require(moduleName)
     // currentUserSid loads the addon; a stale build that still loads lacks the newest export.
-    if (!security.currentUserSid() || !security.hasNativeExport('tcpClientOwnerAsync')) {
+    if (!security.currentUserSid() || !security.hasNativeExport('isolatedSpawnBreaksAwayFromJob')) {
       throw new Error('stale build without the newest export; rebuild it')
     }
     return

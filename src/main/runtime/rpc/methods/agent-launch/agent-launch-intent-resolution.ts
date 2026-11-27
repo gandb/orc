@@ -97,7 +97,7 @@ export async function resolveUnlaunchedIntent(
       ? await resolveAgentLaunchModeOnHost(
           runtime,
           preflight,
-          { worktreeId: intent.target.worktree },
+          intent.target.worktree,
           intent.agent,
           undefined,
           {

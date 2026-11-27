@@ -1,10 +1,7 @@
 // One Google sign-in, run on the host that will keep the grant: PKCE S256 and `state` are made and
 // checked here, and the code is exchanged here. The browser comes back to a loopback port on this
 // host, to one the calling client owns (a paired desktop), or as an address pasted back.
-import {
-  GOOGLE_SIGN_IN_EXPIRED,
-  type GoogleSignInPrompt
-} from '../../shared/google/google-connect-types'
+import type { GoogleSignInPrompt } from '../../shared/google/google-connect-types'
 import {
   googleChoices,
   googleSignInScopes,
@@ -18,8 +15,6 @@ import {
   type HeldLoopbackReturn
 } from '../orca-profiles/cloud-auth/loopback-callback'
 import { createOrcaCloudPkceSecrets } from '../orca-profiles/cloud-auth/profile-cloud-pkce'
-import { checkGoogleClientKey } from './google-client-check'
-import { exchangeFailureCategory, signInFailure } from './google-sign-in-failures'
 import { checkGoogleServices } from './google-readiness'
 import {
   readGoogleAccount,
@@ -36,7 +31,6 @@ import {
   GOOGLE_CALLBACK_PATH,
   GOOGLE_RETURN_HOLD,
   GOOGLE_RETURN_PAGES,
-  googleFailedReturnPage,
   googleRedirectUri,
   isGoogleReturnFor,
   readGoogleCallback,
@@ -52,7 +46,7 @@ export const NO_GOOGLE_CLIENT =
 export type GoogleSignInDeps = {
   http: GoogleHttp
   now: () => number
-  client: () => GoogleClientConfig | null | Promise<GoogleClientConfig | null>
+  client: () => GoogleClientConfig | null
   /** Absent on a host with no browser of its own (orca serve). */
   openBrowser?: (url: string) => Promise<void>
 }
@@ -60,43 +54,16 @@ export type GoogleSignInDeps = {
 export type GoogleSignInOptions = {
   /** A loopback port on the calling client; its browser returns there and the client relays the address. */
   callerLoopbackPort?: number
-  /** Pre-selects the account, e.g. for Reconnect; a saved one signs in through its own app. */
+  /** Pre-selects the account, e.g. for Reconnect. */
   loginHint?: string
   /** The services asked for; the base set (who signed in, name lookup) always comes too. */
   choices: readonly GoogleServiceChoice[]
   /** The person is at this host, so its browser opens. */
   openBrowser: boolean
-  /** Signs a saved account in through this computer's app too, as a setup that just made it does. */
-  currentApp?: boolean
-}
-
-/** The app a sign-in goes through: its id and secret, and the Cloud project its APIs are checked in. */
-type GoogleSignInClient = Pick<GoogleClientConfig, 'clientId' | 'clientSecret' | 'projectId'>
-
-/**
- * A saved account signs in again through the app it signed in with, which may not be this
- * computer's app now (Google can refuse the account there); a new account uses this computer's.
- */
-async function signInClient(
-  deps: GoogleSignInDeps,
-  options: GoogleSignInOptions,
-  signal: AbortSignal
-): Promise<GoogleSignInClient | null> {
-  const saved =
-    options.loginHint && !options.currentApp ? await readGoogleAccount(options.loginHint) : null
-  const current = await deps.client()
-  if (!saved || saved.client.clientId === current?.clientId) {
-    return current
-  }
-  // An app Google no longer knows can't sign the account in again.
-  if (current && (await checkGoogleClientKey(deps.http, saved.client, signal)) === 'gone') {
-    return current
-  }
-  return { ...saved.client, ...(saved.projectId ? { projectId: saved.projectId } : {}) }
 }
 
 function authorizeUrl(
-  client: GoogleSignInClient,
+  client: GoogleClientConfig,
   args: {
     redirectUri: string
     state: string
@@ -115,9 +82,9 @@ function authorizeUrl(
   url.searchParams.set('state', args.state)
   url.searchParams.set('code_challenge', args.codeChallenge)
   url.searchParams.set('code_challenge_method', 'S256')
-  // A refresh token every time, so Reconnect always yields one; the chooser lets them add another account.
+  // A refresh token every time, so Reconnect always yields one.
   url.searchParams.set('access_type', 'offline')
-  url.searchParams.set('prompt', 'select_account consent')
+  url.searchParams.set('prompt', 'consent')
   if (args.loginHint) {
     url.searchParams.set('login_hint', args.loginHint)
   }
@@ -133,20 +100,15 @@ export async function runGoogleSignIn(
   options: GoogleSignInOptions,
   channel: CallerOwnedSignInChannel<GoogleSignInPrompt, string>
 ): Promise<GoogleAccountRecord> {
-  const client = await signInClient(deps, options, channel.signal)
+  const client = deps.client()
   if (!client) {
     throw new Error(NO_GOOGLE_CLIENT)
   }
-  channel.signal.throwIfAborted()
   const { codeVerifier, codeChallenge, state } = createOrcaCloudPkceSecrets()
   const expiresAt = deps.now() + GOOGLE_SIGN_IN_TTL_MS
   const expected: { current: GoogleSignInExpectation | null } = { current: null }
 
   const prompt = async (redirectUri: string): Promise<void> => {
-    // A sign-in cancelled while its app was being chosen opens nothing.
-    if (channel.signal.aborted) {
-      return
-    }
     expected.current = { state, redirectUri, expiresAt }
     const url = authorizeUrl(client, {
       redirectUri,
@@ -174,7 +136,10 @@ export async function runGoogleSignIn(
   try {
     const pasted = channel.nextCode()
     const expired = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(GOOGLE_SIGN_IN_EXPIRED)), GOOGLE_SIGN_IN_TTL_MS)
+      timer = setTimeout(
+        () => reject(new Error('The Google sign-in expired. Start again in Orca.')),
+        GOOGLE_SIGN_IN_TTL_MS
+      )
     })
     expired.catch(() => {})
     if (options.callerLoopbackPort !== undefined) {
@@ -187,7 +152,7 @@ export async function runGoogleSignIn(
         signal: listener.signal,
         hold: GOOGLE_RETURN_HOLD,
         errors: {
-          timeout: GOOGLE_SIGN_IN_EXPIRED,
+          timeout: 'The Google sign-in expired. Start again in Orca.',
           cancelled: 'The Google sign-in was cancelled.',
           unavailable: "Orca couldn't open a local port for Google to return to.",
           failed: 'The Google sign-in failed. Start again in Orca.'
@@ -234,54 +199,36 @@ export async function runGoogleSignIn(
       code,
       codeVerifier,
       redirectUri: expectation.redirectUri,
-      signal: channel.signal,
-      stopped: channel.stopped
+      signal: channel.signal
     })
     tab.held?.answer(GOOGLE_RETURN_PAGES.signedIn)
     return record
   } catch (error) {
-    tab.held?.answer(googleFailedReturnPage(channel.stopped(), error))
+    tab.held?.answer(GOOGLE_RETURN_PAGES.notSignedIn)
     throw error
   }
 }
 
 async function finishGoogleSignIn(
   deps: GoogleSignInDeps,
-  client: GoogleSignInClient,
+  client: GoogleClientConfig,
   asked: readonly GoogleServiceChoice[],
-  args: {
-    code: string
-    codeVerifier: string
-    redirectUri: string
-    signal: AbortSignal
-    stopped: CallerOwnedSignInChannel<GoogleSignInPrompt, string>['stopped']
-  }
+  args: { code: string; codeVerifier: string; redirectUri: string; signal: AbortSignal }
 ): Promise<GoogleAccountRecord> {
-  const tokens = await exchangeGoogleCode(deps.http, client, args, args.signal).catch(
-    (error: unknown) => {
-      // A cancel aborts the request too; it is not a failure to explain.
-      if (args.stopped() === 'cancelled') {
-        throw error
-      }
-      throw signInFailure(
-        'token exchange',
-        args.stopped() === 'silent' ? 'owner_silent' : exchangeFailureCategory(error)
-      )
-    }
-  )
+  const tokens = await exchangeGoogleCode(deps.http, client, args, args.signal)
   const account = accountFromIdToken(tokens.idToken)
   if (!account) {
-    throw signInFailure('account', 'no_account')
+    throw new Error("Google didn't say which account signed in. Try again.")
   }
   if (!tokens.refreshToken) {
-    throw signInFailure('account', 'no_refresh_token')
+    throw new Error("Google didn't return a lasting sign-in. Try again.")
   }
   const grantedScopes = tokens.scope?.split(' ') ?? []
   const now = deps.now()
   // A reconnect keeps what was picked before, whichever account the browser signed in to.
   const choices = googleChoices([
     ...asked,
-    ...((await readGoogleAccount(account.email))?.choices ?? []),
+    ...(readGoogleAccount(account.email)?.choices ?? []),
     ...grantedGoogleChoices(grantedScopes)
   ])
   const services = await checkGoogleServices({
@@ -306,8 +253,6 @@ async function finishGoogleSignIn(
     checkedAt: now,
     connectedAt: now
   }
-  await saveGoogleAccount(record).catch(() => {
-    throw signInFailure('save', 'save_failed')
-  })
+  saveGoogleAccount(record)
   return record
 }

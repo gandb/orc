@@ -26,6 +26,8 @@ export function browserMountAdapters(
       let busy = false
       let error: string | null = null
       let dialog: { dialogType: string; message: string } | null = null
+      let keyboardValue = 'hello'
+      let pointerModifiers: string[] = []
       const setter =
         <T>(read: () => T, write: (value: T) => void): Dispatch<SetStateAction<T>> =>
         (next) =>
@@ -56,9 +58,11 @@ export function browserMountAdapters(
         commands = useCommands({
           client,
           frameMetadataRef: { current: FRAME_METADATA },
+          keyboardValue,
           layoutRef: { current: LAYOUT },
           onToast: (message: string) => effect('toast', { message }),
           pageParams,
+          pointerModifiers,
           sendBrowserRequest,
           setDialog: setter(
             () => dialog,
@@ -72,6 +76,18 @@ export function browserMountAdapters(
               error = value
             }
           ),
+          setKeyboardValue: setter(
+            () => keyboardValue,
+            (value) => {
+              keyboardValue = value
+            }
+          ),
+          setPointerModifiers: setter(
+            () => pointerModifiers,
+            (value) => {
+              pointerModifiers = value
+            }
+          ),
           zoomRef: { current: { scale: 1, offsetX: 0, offsetY: 0 } }
         } as unknown as Parameters<typeof useCommands>[0])
       })
@@ -81,12 +97,10 @@ export function browserMountAdapters(
             return hook.mount()
           }
           if (name === 'keyboard-text') {
-            return performHookAction(() => commands.pageInput.queue([{ text: 'hello' }]))
+            return performHookAction(() => commands.sendKeyboardText())
           }
           if (name === 'keypress') {
-            return performHookAction(() =>
-              commands.pageInput.queue([{ key: String(args.key ?? 'Enter') }])
-            )
+            return performHookAction(() => commands.sendKeypress(String(args.key ?? 'Enter')))
           }
           if (name === 'wheel') {
             return performHookAction(() => commands.sendWheel({ x: 40, y: 80 }, 0, 120, 1))
@@ -104,7 +118,9 @@ export function browserMountAdapters(
         state: () => ({
           busy,
           error,
-          dialog
+          dialog,
+          keyboardValue,
+          pointerModifiers: [...pointerModifiers]
         }),
         dispose: hook.unmount
       }

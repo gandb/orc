@@ -70,8 +70,7 @@ export function useAddRepoNestedReviewController({
     nestedGroupName: review.nestedGroupName,
     nestedImportScanId: review.nestedImportScanId,
     nestedRuntimeEnvironmentId: review.nestedRuntimeEnvironmentId,
-    getNestedRepoRuntimeKind: review.getNestedRepoRuntimeKind,
-    takeNestedProjectReporter: review.takeNestedProjectReporter
+    getNestedRepoRuntimeKind: review.getNestedRepoRuntimeKind
   })
   return { ...review, ...imports }
 }

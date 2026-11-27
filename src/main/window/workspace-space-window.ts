@@ -7,7 +7,7 @@ import {
 } from './activation/foreground-activation-policy'
 import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
 import { sendToTrustedUIRenderer } from '../ipc/ui'
-import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
+import type { Store } from '../persistence/loading-store/store'
 import {
   stepUIZoomLevel,
   type UIZoomDirection
@@ -36,9 +36,7 @@ export function zoomWorkspaceSpaceWindowIfFocused(direction: UIZoomDirection): b
   return true
 }
 
-export function createOrFocusWorkspaceSpaceWindow(
-  nativeSettings: NativeSettingsProjection
-): BrowserWindow {
+export function createOrFocusWorkspaceSpaceWindow(store: Store): BrowserWindow {
   const existing = getWorkspaceSpaceWindow()
   if (existing) {
     if (existing.webContents.isCrashed()) {
@@ -80,11 +78,11 @@ export function createOrFocusWorkspaceSpaceWindow(
   window.webContents.session.setPermissionCheckHandler(() => false)
   window.webContents.on('dom-ready', () => {
     if (!window.isDestroyed()) {
-      window.webContents.setZoomLevel(nativeSettings.getUI().uiZoomLevel ?? 0)
+      window.webContents.setZoomLevel(store.getUI().uiZoomLevel ?? 0)
     }
   })
-  let lastFollowedZoomLevel = nativeSettings.getUI().uiZoomLevel ?? 0
-  const offUIChanged = nativeSettings.onUIChanged((ui) => {
+  let lastFollowedZoomLevel = store.getUI().uiZoomLevel ?? 0
+  const offUIChanged = store.onUIChanged((ui) => {
     const level = ui.uiZoomLevel ?? 0
     if (level !== lastFollowedZoomLevel && !window.isDestroyed()) {
       lastFollowedZoomLevel = level

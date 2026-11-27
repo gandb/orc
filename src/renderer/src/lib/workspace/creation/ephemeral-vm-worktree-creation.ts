@@ -177,9 +177,7 @@ export async function attachEphemeralVmRuntimeToWorkspace(
     if (request.ephemeralVmRuntimeEnvironmentId) {
       void useAppStore
         .getState()
-        .refreshRuntimeEnvironmentStatus(request.ephemeralVmRuntimeEnvironmentId, undefined, {
-          force: true
-        })
+        .refreshRuntimeEnvironmentStatus(request.ephemeralVmRuntimeEnvironmentId)
     }
   } catch (error) {
     console.error('Failed to attach ephemeral VM runtime to workspace:', error)

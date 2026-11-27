@@ -1,26 +1,18 @@
-import { Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { usePendingWebhookSummary } from './use-webhook-data'
 import { useWebhookKey } from './use-webhook-key'
 
-/** Copies the hook's whole URL, key included, fetched from its host on click and never shown. With
- *  `onCopied` the caller confirms the copy (`copied`), so no toast. */
+/** Copies the hook's whole URL, key included, fetched from its host on click and never shown. */
 export function WebhookCopyUrlButton({
   target,
   hookId,
-  botName,
-  variant = 'outline',
-  copied = false,
-  onCopied
+  botName
 }: {
   target: RuntimeClientTarget
   hookId: string
   botName: string
-  variant?: 'outline' | 'default'
-  copied?: boolean
-  onCopied?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const key = useWebhookKey({ target, hookId, botName })
@@ -31,27 +23,14 @@ export function WebhookCopyUrlButton({
   return (
     <Button
       type="button"
-      variant={variant}
+      variant="outline"
       size="xs"
       disabled={pending || key.busy}
-      onClick={() =>
-        void key.copy('url', { quiet: onCopied !== undefined }).then((done) => {
-          if (done) {
-            onCopied?.()
-          }
-        })
-      }
+      onClick={() => key.copy('url')}
     >
-      {pending ? (
-        t('components.native-chat.automationSaved.gettingUrl', 'Getting the URL…')
-      ) : copied ? (
-        <>
-          <Check aria-hidden />
-          {t('bots.webhooks.copied', 'Copied')}
-        </>
-      ) : (
-        t('bots.webhooks.copyUrl', 'Copy URL')
-      )}
+      {pending
+        ? t('components.native-chat.automationSaved.gettingUrl', 'Getting the URL…')
+        : t('bots.webhooks.copyUrl', 'Copy URL')}
     </Button>
   )
 }

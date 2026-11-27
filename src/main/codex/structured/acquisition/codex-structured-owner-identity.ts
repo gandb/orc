@@ -16,25 +16,18 @@ export function codexSpawnedProcessIdentity(
     spawnToken: string
     onSpawned?: (process: AgentSessionProcessIdentity) => Promise<void>
   },
-  {
-    readProcessStartTime: readStartTime = readProcessStartTimeMs
-  }: {
-    readProcessStartTime?: (pid: number) => Promise<number | null>
-  },
-  /** A shared server outlives the chat; without a start time recovery never signals it. */
-  sharedServer: () => boolean = () => false
+  readStartTime?: (pid: number) => Promise<number | null>
 ): {
   onSpawned: (pid: number) => Promise<void>
   read: (pid: number | undefined) => Promise<AgentSessionProcessIdentity>
 } {
   let spawned: Promise<AgentSessionProcessIdentity> | undefined
-  const startTime = async (pid: number) => (sharedServer() ? null : readStartTime(pid))
   return {
     onSpawned: async (pid) => {
-      spawned = codexProcessIdentity({ ...input, pid }, startTime)
+      spawned = codexProcessIdentity({ ...input, pid }, readStartTime)
       await input.onSpawned?.(await spawned)
     },
-    read: (pid) => spawned ?? codexProcessIdentity({ ...input, pid }, startTime)
+    read: (pid) => spawned ?? codexProcessIdentity({ ...input, pid }, readStartTime)
   }
 }
 

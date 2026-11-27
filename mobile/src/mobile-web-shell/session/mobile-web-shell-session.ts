@@ -72,8 +72,6 @@ export function createMobileWebShellSession(
     requestedBuildId: null,
     requestedCompat: null,
     verdicted: false,
-    manifestFirst: false,
-    pageFaultBuildId: null,
     flow: 0
   }
 }
@@ -111,34 +109,34 @@ function onCacheRead(
   if (gates === null) {
     return step(session, { cached: generation })
   }
-  // Only this read honors Try again's ask-first; a later flow opens cache as usual.
-  const patch = { cached: generation, manifestFirst: false }
   const verdict = gateVerdict(gates)
   if (verdict.kind === 'open') {
     // A reachable host judges cache before it shows; bytes outside its window or routes let the manifest decide, as without cache.
     if (
       generation !== null &&
-      !session.manifestFirst &&
       shellRunsGeneration(generation.compat) &&
       cachedGenerationWall(verdict, gates, generation.compat) === null
     ) {
-      const opened = openByOwnRoutes(session, generation, { unclaimed: CHECKING, patch })
+      const opened = openByOwnRoutes(session, generation, {
+        unclaimed: CHECKING,
+        patch: { cached: generation }
+      })
       if (opened.session.state.kind === 'activating') {
         return opened
       }
     }
-    return step(session, { ...patch, state: CHECKING }, [{ kind: 'read-manifest' }])
+    return step(session, { cached: generation, state: CHECKING }, [{ kind: 'read-manifest' }])
   }
   if (generation === null || !shellRunsGeneration(generation.compat)) {
     // Nothing to show yet: offline says so unless the dial is still retrying; dialling and pending wait for the host.
     const settledOffline = verdict.kind === 'offline' && gates.retrying !== true
-    return step(session, { ...patch, ...(settledOffline ? { state: OFFLINE } : {}) })
+    return step(session, { cached: generation, ...(settledOffline ? { state: OFFLINE } : {}) })
   }
   // Render before the verdict: the bridge holds every desktop-bound frame until this connection's status opens it.
   // An absent route offline means offline, not evidence the unreachable desktop is outdated.
   return openByOwnRoutes(session, generation, {
     unclaimed: verdict.kind === 'offline' ? OFFLINE : CHECKING,
-    patch
+    patch: { cached: generation }
   })
 }
 
@@ -168,12 +166,11 @@ function onManifestRead(
   }
   if (!rendersRoute(view.pageRoutes, session.routePathname)) {
     // Keep route facts so a later layout flip can restart a newly servable screen.
-    // An unlisted catch-all route may be a stale link, but one the host lists and this shell cannot grant means this app is behind.
-    const refusal = pageRouteRefusalVerdict(manifest.routes, session.routePathname, session.wide)
+    const refusal = session.appNamesRoute
+      ? pageRouteRefusalVerdict(manifest.routes, session.routePathname, session.wide)
+      : null
     const state =
-      refusal !== null && (session.appNamesRoute || refusal.reason === 'page-route-grant-missing')
-        ? ({ kind: 'wall', verdict: refusal } as const)
-        : ROUTE_UNAVAILABLE
+      refusal === null ? ROUTE_UNAVAILABLE : ({ kind: 'wall', verdict: refusal } as const)
     return step(session, { ...view, state })
   }
   // Build ids digest assets, so matching ids can open cached bytes unchanged.

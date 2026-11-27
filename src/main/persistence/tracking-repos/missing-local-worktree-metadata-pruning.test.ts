@@ -58,14 +58,15 @@ function capture(state: PersistedState, repo = state.repos[0]!) {
 function pruneCaptured(
   state: PersistedState,
   scan: ReturnType<typeof capture>,
-  ids: readonly string[]
+  ids: readonly string[],
+  platform?: NodeJS.Platform
 ): string[] {
   const wanted = new Set(ids)
   return pruneSessionlessMissingLocalWorktreeMetadataForRepo(
     state,
     scan,
     scan.metadata.filter(({ worktreeId }) => wanted.has(worktreeId)),
-    'linux'
+    platform
   )
 }
 

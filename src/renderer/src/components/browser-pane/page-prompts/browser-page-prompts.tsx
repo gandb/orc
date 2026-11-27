@@ -9,6 +9,10 @@ import {
   useConfirmationDialog,
   type ConfirmationDialogContextValue
 } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { externalAppPrompt } from './browser-external-app-prompt'
+import { httpAuthPrompt } from './browser-http-auth-prompt'
+import { javaScriptDialogPrompt } from './browser-javascript-dialog-prompt'
+import { sitePermissionPrompt } from './browser-site-permission-prompt'
 
 /** How the window asks one kind of page prompt. */
 export type BrowserPagePromptHandler<K extends BrowserPagePromptKind> = {
@@ -22,47 +26,11 @@ export type BrowserPagePromptHandler<K extends BrowserPagePromptKind> = {
   onFailed?: (details: BrowserPagePromptDetails<K>) => void
 }
 
-type BrowserPagePromptHandlers = {
-  [K in BrowserPagePromptKind]: BrowserPagePromptHandler<K>
-}
-
-let promptHandlersPromise: Promise<BrowserPagePromptHandlers> | null = null
-
-function loadBrowserPagePromptHandlers(): Promise<BrowserPagePromptHandlers> {
-  if (!promptHandlersPromise) {
-    promptHandlersPromise = import('./browser-page-prompt-handlers')
-      .then((module) => module.BROWSER_PAGE_PROMPT_HANDLERS)
-      .catch((error: unknown) => {
-        promptHandlersPromise = null
-        throw error
-      })
-  }
-  return promptHandlersPromise
-}
-
-/** Asks a page prompt the way this window does; streamed server pages ask through it too. */
-export async function askBrowserPagePrompt<K extends BrowserPagePromptKind>(
-  confirm: ConfirmationDialogContextValue,
-  request: BrowserPagePromptRequest<K>,
-  signal: AbortSignal
-): Promise<BrowserPagePromptAnswer<K> | null> {
-  const handlers = await loadBrowserPagePromptHandlers()
-  if (signal.aborted) {
-    return null
-  }
-  const handler: BrowserPagePromptHandler<K> = handlers[request.kind]
-  return handler.ask(confirm, request.details, signal)
-}
-
-export function reportBrowserPagePromptFailed<K extends BrowserPagePromptKind>(
-  request: BrowserPagePromptRequest<K>
-): void {
-  void loadBrowserPagePromptHandlers()
-    .then((handlers) => {
-      const handler: BrowserPagePromptHandler<K> = handlers[request.kind]
-      handler.onFailed?.(request.details)
-    })
-    .catch(() => {})
+const PROMPT_HANDLERS: { [K in BrowserPagePromptKind]: BrowserPagePromptHandler<K> } = {
+  'external-app': externalAppPrompt,
+  'http-auth': httpAuthPrompt,
+  'javascript-dialog': javaScriptDialogPrompt,
+  'site-permission': sitePermissionPrompt
 }
 
 async function answerPrompt<K extends BrowserPagePromptKind>(
@@ -70,7 +38,8 @@ async function answerPrompt<K extends BrowserPagePromptKind>(
   request: BrowserPagePromptRequest<K>,
   signal: AbortSignal
 ): Promise<void> {
-  const answer = await askBrowserPagePrompt(confirm, request, signal)
+  const handler: BrowserPagePromptHandler<K> = PROMPT_HANDLERS[request.kind]
+  const answer = await handler.ask(confirm, request.details, signal)
   if (signal.aborted) {
     return
   }
@@ -79,7 +48,7 @@ async function answerPrompt<K extends BrowserPagePromptKind>(
     answer
   })
   if (result === 'failed') {
-    reportBrowserPagePromptFailed(request)
+    handler.onFailed?.(request.details)
   }
 }
 

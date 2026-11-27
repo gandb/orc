@@ -8,8 +8,6 @@ import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook
 import { reconcileCodexHooksForLaunch } from '../../hooks/reconciliation/codex-hook-reconcile'
 import { grantCodexSandboxReadOnManagedHome } from './codex-windows-sandbox-read-grant'
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
-import type { CodexSettingsPromotionHomes } from '../settings/config-settings-promotion'
-import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
 
 export function createCodexRuntimeHomeLaunchPreparation(deps: {
   getRuntimeHome: () => Pick<CodexRuntimeHomeService, 'prepareForCodexLaunchAsync'> | null
@@ -24,21 +22,17 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
     if (!runtimeHome) {
       throw new Error('Codex runtime home service is not initialized')
     }
-    let mirrorHomes: CodexSettingsPromotionHomes | undefined
+    let syncConfig: (() => boolean) | undefined
     let configComplete = false
     let configResult: { value: boolean } | { error: unknown } | undefined
     const configPreparation: CodexLaunchConfigPreparation = {
-      pendingMirror: () => (mirrorHomes && !configResult ? mirrorHomes : null),
-      settle: (result) => {
-        configResult ??= result
-      },
       run: () => {
-        if (!mirrorHomes) {
+        if (!syncConfig) {
           return true
         }
         if (!configResult) {
           try {
-            configResult = { value: syncSystemConfigIntoManagedCodexHome(mirrorHomes) }
+            configResult = { value: syncConfig() }
           } catch (error) {
             configResult = { error }
           }
@@ -57,8 +51,8 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
       // Propagate home failures: null selects the system account, which could launch the wrong identity (STA-4422).
       const runtimeHomePath = await runtimeHome.prepareForCodexLaunchAsync(target, launchEnv, {
         unavailableManagedHomePath: launchContext?.unavailableManagedHomePath,
-        deferConfigSync: (homes) => {
-          mirrorHomes = homes
+        deferConfigSync: (prepare) => {
+          syncConfig = prepare
         }
       })
       const launchesCodex = launchContext?.launchesCodex === true
@@ -87,7 +81,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           hookTarget,
           isHooksEnabled,
           launchesCodex,
-          mirrorHomes ? configPreparation : undefined
+          syncConfig ? configPreparation : undefined
         )
         if (status.state === 'error') {
           console.warn(

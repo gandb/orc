@@ -1,7 +1,5 @@
-import type { PluginBlockNotice } from './catalog/plugin-kill-list'
 import type { PluginCatalogType } from './catalog/plugin-catalog-types'
 import type { PluginExecutionProfile } from './contributions/plugin-execution-profile'
-import type { ResolvedPluginPanelPathIcon } from './contributions/plugin-panel-path-icon'
 import type { PluginHostImages } from './images/plugin-image-url'
 import type { PluginStatusBarItemContribution } from './contributions/plugin-status-bar-item-contribution'
 
@@ -13,9 +11,6 @@ export type PluginHostPanel = {
   title: string
   /** Lucide icon name declared in the plugin manifest. */
   icon?: string
-  /** Inline SVG path icon, defaults applied. Absent on older hosts; older clients ignore it and
-   *  show `puzzle`, which is why it does not reuse `icon`. */
-  iconPath?: ResolvedPluginPanelPathIcon
   tabKey: `plugin:${string}`
 }
 
@@ -69,7 +64,6 @@ export type PluginHostListEntry = {
   name: string
   version: string
   publisher: string
-  managedByTeams?: string[]
   description?: string
   /** The verified execution profile from the installed manifest; absent for invalid entries and
    *  on hosts that predate it. Never infer it from the plugin's contents. */
@@ -84,7 +78,6 @@ export type PluginHostListEntry = {
   repository?: string
   status: PluginHostStatus
   needsReconsent: boolean
-  requiredByTeam?: true
   error?: string
   isDev: boolean
   /** Dev folders: file changes the host had seen when it last loaded the folder, so a client can
@@ -118,8 +111,6 @@ export type PluginHostListEntry = {
    *  hosts. */
   hooks?: string[]
   hasWorker: boolean
-  /** The MCP servers its manifest adds, each with its URL or command line. Absent on older hosts. */
-  mcpServers?: { name: string; detail: string }[]
   vmRecipes?: {
     id: string
     name: string
@@ -130,7 +121,7 @@ export type PluginHostListEntry = {
     }[]
   }[]
   restarts: number
-  blockedByKillList?: PluginBlockNotice
+  blockedByKillList?: { reason: string; advisoryUrl?: string }
   source?: {
     kind: 'local-path' | 'git' | 'marketplace' | 'bundled'
     reference: string

@@ -36,7 +36,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     params: UsageCredentialApiKeyParams,
     handler: async ({ apiKey }, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
-      await assertMiniMaxCredentialOpensHere('apiKey')
+      assertMiniMaxCredentialOpensHere('apiKey')
       return saveMiniMaxApiKeyCredential(rateLimits, apiKey)
     }
   }),
@@ -55,7 +55,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     params: UsageCredentialSessionCookieParams,
     handler: async ({ cookie }, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
-      await assertMiniMaxCredentialOpensHere('cookie')
+      assertMiniMaxCredentialOpensHere('cookie')
       return saveMiniMaxSessionCookieCredential(rateLimits, cookie)
     }
   }),
@@ -83,7 +83,7 @@ export const USAGE_CREDENTIAL_METHODS = [
     params: UsageCredentialApiKeyParams,
     handler: async ({ apiKey }, { runtime }) => {
       const rateLimits = runtime.requireUsageRateLimits()
-      await assertZcodePlanApiKeyOpensHere()
+      assertZcodePlanApiKeyOpensHere()
       return saveZcodePlanApiKeyCredential(rateLimits, apiKey)
     }
   }),

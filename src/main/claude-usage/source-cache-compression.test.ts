@@ -15,7 +15,8 @@ const source = {
 const ref = () => ({
   path: join(directory, 'sources.json'),
   schemaVersion: 7,
-  worktreeFingerprint: null
+  worktreeFingerprint: null,
+  reuse: true
 })
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'orca-claude-stream-'))

@@ -16,7 +16,7 @@ export async function savedAgentSessionCatalogModels(
     ?.read({ agent: provider, sessionId, savedOnly: true, verifiedOnly, ...scope })
     .catch(() => null)
   return listing && listing.origin !== 'unknown'
-    ? structuredAgentSessionCapabilityView(provider, listing, undefined).models
+    ? structuredAgentSessionCapabilityView(listing, undefined).models
     : undefined
 }
 

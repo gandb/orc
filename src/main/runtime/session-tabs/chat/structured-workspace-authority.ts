@@ -1,6 +1,8 @@
 import { dirname } from 'node:path'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredSessionRemovedWorkspaceKind } from '../../../../shared/agent-session/view/open-structured-agent-session'
+import type {
+  AgentSessionExecutionLocation,
+  AgentSessionWorkspaceKind
+} from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
@@ -8,6 +10,11 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { resolveQualifiedFolderWorkspaceResult } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
+import { directoryFromConversationSelector } from '../../../../shared/workspace/identity/directory-conversation-id'
+import {
+  isTrustedConversationDirectory,
+  resolveTrustedConversationDirectory
+} from '../../../ipc/worktrees/floating-workspace-directory'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -34,10 +41,30 @@ import type { RuntimeWorktreeScanResult } from '../../workspaces/catalog/repo-wo
 export class StructuredWorkspaceUnavailable extends Error {
   constructor(
     readonly reason: 'removed' | 'unknown' | 'obsolete',
-    readonly workspaceKind?: StructuredSessionRemovedWorkspaceKind
+    readonly workspaceKind?: AgentSessionWorkspaceKind
   ) {
     super('Chat workspace is unavailable')
   }
+}
+
+async function prepareDirectoryConversationAuthority(
+  store: RuntimeStore,
+  location: AgentSessionExecutionLocation,
+  directory: string
+) {
+  if (location.executionHostId !== LOCAL_EXECUTION_HOST_ID || location.workspaceKind !== 'folder') {
+    throw new StructuredWorkspaceUnavailable('unknown')
+  }
+  const path = await resolveTrustedConversationDirectory(directory, store.getSettings())
+  const release = beginWatcherInstall(path, undefined)
+  const current = () =>
+    release.isCurrent() && isTrustedConversationDirectory(path, store.getSettings())
+  const check = () => {
+    if (!current()) {
+      throw new StructuredWorkspaceUnavailable('obsolete')
+    }
+  }
+  return { current, check, release }
 }
 
 // A retained record addresses a resource; only that resource's owner can admit publication.
@@ -47,6 +74,10 @@ export async function prepareStructuredWorkspaceAuthority(
   scanRepo: (repo: Repo) => Promise<RuntimeWorktreeScanResult>
 ) {
   const { workspaceId, executionHostId } = location
+  const directory = directoryFromConversationSelector(workspaceId)
+  if (directory !== null) {
+    return prepareDirectoryConversationAuthority(store, location, directory)
+  }
   const folder = parseWorkspaceKey(workspaceId)
   let path: string
   let connectionId: string | undefined
@@ -97,16 +128,10 @@ export async function prepareStructuredWorkspaceAuthority(
     registered = () => store.getSettings().floatingTerminalCwd === configured
   } else {
     const parsed = splitWorktreeIdForFilesystem(workspaceId)
-    if (!parsed) {
-      throw new StructuredWorkspaceUnavailable('unknown')
-    }
-    const rows = store.getRepos().filter((row) => row.id === parsed.repoId)
-    // Disconnected hosts keep their persisted rows, so no row anywhere means the project was removed.
-    if (rows.length === 0) {
-      throw new StructuredWorkspaceUnavailable('removed', 'project')
-    }
-    const owners = rows.filter((row) => getRepoExecutionHostId(row) === executionHostId)
-    if (owners.length !== 1) {
+    const owners = store
+      .getRepos()
+      .filter((row) => row.id === parsed?.repoId && getRepoExecutionHostId(row) === executionHostId)
+    if (!parsed || owners.length !== 1) {
       throw new StructuredWorkspaceUnavailable('unknown')
     }
     repo = owners[0]

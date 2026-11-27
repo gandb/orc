@@ -17,8 +17,7 @@ import {
 } from '../senders/agent-message-relation'
 import { agentMessageSender, type SenderSnapshotResolver } from '../senders/agent-message-sender'
 import { answersConversationAsk } from '../senders/conversation-ask-answer'
-import { readMessageSenderDispatch } from '../../db/messages/message-sender-dispatch'
-import type { WorkerIdentity } from '../../workers/identity/worker-identity'
+import { importedRemoteDispatchId } from '../senders/sender-reported-dispatch'
 import type { OrchestrationCliCommand } from '../../workers/launch/orchestration-cli-command'
 import type { ReportFollowUpAction } from '../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import {
@@ -45,22 +44,22 @@ export function structuredMailSource(input: {
 }): AgentMessageSource & { orchestration: OrchestrationMailNotice } {
   const groups = new Map<
     string,
-    { message: MailSourceMessage; report: ReportFact; recorded: WorkerIdentity | null }[]
+    { message: MailSourceMessage; report: ReportFact; imported: string | undefined }[]
   >()
   for (const message of input.batch) {
-    // A reused terminal can send for several Dispatches; each is its own sender.
-    const recorded = recordedWorker(input.db, message)
+    // A server's reused terminal can send for several Dispatches; each is its own sender.
+    const imported = importedDispatch(input.db, message)
     const key = JSON.stringify([
       message.from_handle,
       message.answer_sender_snapshot ?? null,
-      recorded?.dispatchId ?? null
+      imported ?? null
     ])
     let group = groups.get(key)
     if (!group) {
       group = []
       groups.set(key, group)
     }
-    group.push({ message, report: reportFact(message), recorded })
+    group.push({ message, report: reportFact(message), imported })
   }
   const senders: AgentMessageSender[] = []
   for (const group of groups.values()) {
@@ -68,8 +67,6 @@ export function structuredMailSource(input: {
     const saved = readAnswerSenderSnapshot(group[0]!.message.answer_sender_snapshot)
     const accepted = saved?.party.address === address ? saved : undefined
     const reported = group.find(({ report }) => report.kind === 'valid')?.report
-    // Orca's record of the sending Dispatch proves lineage whatever that Dispatch's state at delivery.
-    const recordedDispatchId = group[0]!.recorded?.dispatchId
     const guardedAnswer = accepted
       ? undefined
       : historicalAnswerSender(group[0]!.message, input.db, input.senderSnapshot)
@@ -80,21 +77,14 @@ export function structuredMailSource(input: {
         address,
         input.db,
         input.senderSnapshot,
-        recordedDispatchId ?? (reported?.kind === 'valid' ? reported.dispatchId : undefined),
+        group[0]!.imported ?? (reported?.kind === 'valid' ? reported.dispatchId : undefined),
         // The oldest message decides, so mail sent before a rebind never takes the new coordinator.
-        group.map(({ message }) => message.created_at).toSorted()[0],
-        group[0]!.recorded
+        group.map(({ message }) => message.created_at).toSorted()[0]
       )
     const relations = new Map<string, Lineage | undefined>()
     const values = group.map(({ message, report }) => {
       // Sender and DB are fixed by this group/invocation; every varying evidence field is keyed.
-      const key = JSON.stringify([
-        input.mailboxHandle,
-        input.dispatchId,
-        message.run_id,
-        message.type,
-        report
-      ])
+      const key = JSON.stringify([input.mailboxHandle, input.dispatchId, message.run_id, report])
       if (!relations.has(key)) {
         relations.set(
           key,
@@ -105,10 +95,8 @@ export function structuredMailSource(input: {
                 sender: sender.party,
                 recipient: input.mailboxHandle,
                 runId: message.run_id,
-                reportedDispatchId:
-                  recordedDispatchId ?? (report.kind === 'valid' ? report.dispatchId : undefined),
-                recipientDispatchId: input.dispatchId,
-                messageType: message.type
+                reportedDispatchId: report.kind === 'valid' ? report.dispatchId : undefined,
+                recipientDispatchId: input.dispatchId
               })
         )
       }
@@ -164,18 +152,17 @@ export function structuredMailMessage(input: {
   conversationPlace?: (from: AgentMessageSource) => ChatMailPlace | null
 }): { body: AgentJournalMessageItem; whole: boolean } {
   const from = structuredMailSource({ ...input, batch: [input.message] })
-  const formatting = {
+  const formatted = formatMessageBannerWithContent(input.message, {
     cliCommand: input.cliCommand,
-    followUp: input.followUp,
-    peerMail: input.db
-  }
-  const formatted = formatMessageBannerWithContent(input.message, formatting)
+    followUp: input.followUp
+  })
   const whole = [{ type: 'text' as const, text: formatted.text }]
   // Whole or not is decided without the item line or note, as custody decides it; ones that won't fit are left off.
   if (!structuredAgentSessionBlocksTooLarge(whole)) {
     const guided = input.reportItem
       ? formatMessageBannerWithContent(input.message, {
-          ...formatting,
+          cliCommand: input.cliCommand,
+          followUp: input.followUp,
           reportItem: input.reportItem
         }).text
       : formatted.text
@@ -238,16 +225,16 @@ function withConversationNote(
   return [{ type: 'text', text: note ? `${text}\n\n${note}` : text }]
 }
 
-/** The worker this mail was recorded from when it was written. */
-function recordedWorker(
+/** The paired server's Dispatch the import recorded for this mail. */
+function importedDispatch(
   db: OrchestrationDb | null,
   message: MailSourceMessage
-): WorkerIdentity | null {
+): string | undefined {
   try {
-    return db ? readMessageSenderDispatch(db, message.id) : null
+    return db ? importedRemoteDispatchId(db, message.id) : undefined
   } catch {
     // Failure to resolve a label must not block delivery.
-    return null
+    return undefined
   }
 }
 

@@ -1,4 +1,4 @@
-import type { AgentTokenUsageDaily } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
+import type { AgentTokenUsage } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import type { UsageWorktreeRef } from './worktree-attribution/usage-worktree-metadata'
 
 export type UsageWorktreeCatalog = {
@@ -8,7 +8,7 @@ export type UsageWorktreeCatalog = {
 
 export type UsageTelemetryHost = {
   isEnabled(): Promise<boolean>
-  capture(totals: AgentTokenUsageDaily): Promise<boolean>
+  capture(snapshot: AgentTokenUsage): Promise<boolean>
 }
 
 export type UsageStoreHost = {

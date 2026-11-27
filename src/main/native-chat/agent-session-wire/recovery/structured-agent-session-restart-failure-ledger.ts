@@ -1,11 +1,9 @@
 // Keep actionable failures after offers are spent; retire on independent startup, a later accepted message, successful retry or dismissal.
 
 import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
-import {
-  NO_RECOVERY_DISMISSAL,
-  type AgentSessionResumeFailureInput,
-  type AgentSessionResumeFailureRecord,
-  type RecoveryDismissal
+import type {
+  AgentSessionResumeFailureInput,
+  AgentSessionResumeFailureRecord
 } from '../../../runtime/agent-session/records/agent-session-recovery-capsule-entries'
 import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type {
@@ -59,7 +57,7 @@ export type StructuredAgentSessionRestartFailureLedger = {
     sessionIds: readonly string[] | undefined,
     beforeClearAll: (audience?: StructuredAgentSessionRestartAudience) => void | Promise<void>,
     audience?: StructuredAgentSessionRestartAudience
-  ) => Promise<RecoveryDismissal>
+  ) => Promise<number>
 }
 
 export function continuationFailureOutcome(
@@ -234,18 +232,15 @@ export function createStructuredAgentSessionRestartFailureLedger(deps: {
             await beforeClearAll(audience)
           }
           // Process-local late writes serialize after dismissal, so this path needs no fence.
-          return (
-            (await deps.capsule?.dismiss(sessionIds ?? 'all', deps.now(), hidden)) ??
-            NO_RECOVERY_DISMISSAL
-          )
+          return (await deps.capsule?.dismiss(sessionIds ?? 'all', deps.now(), hidden)) ?? 0
         }
         if (sessionIds !== undefined) {
-          return (await deps.capsule?.dismiss(sessionIds, deps.now())) ?? NO_RECOVERY_DISMISSAL
+          return (await deps.capsule?.dismiss(sessionIds, deps.now())) ?? 0
         }
         await beforeClearAll()
         // Dismiss only shown records; newer chats belong to compatible builds.
         const keep = (marker: AgentSessionResumeMarker) => deps.savedByNewerOrca(marker.sessionId)
-        return (await deps.capsule?.clearAll(deps.now(), keep)) ?? NO_RECOVERY_DISMISSAL
+        return (await deps.capsule?.clearAll(deps.now(), keep)) ?? 0
       })
   }
 }

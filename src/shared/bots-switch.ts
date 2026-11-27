@@ -9,8 +9,8 @@ export const BOTS_DISABLED_MESSAGE =
 export class BotsDisabledError extends Error {
   readonly code = BOTS_DISABLED_CODE
 
-  constructor(message = BOTS_DISABLED_MESSAGE) {
-    super(message)
+  constructor() {
+    super(BOTS_DISABLED_MESSAGE)
     this.name = 'BotsDisabledError'
   }
 }

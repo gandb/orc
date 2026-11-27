@@ -574,8 +574,7 @@
             "customEditors",
             "newFiles",
             "settings",
-            "statusBarItems",
-            "mcpServers"
+            "statusBarItems"
           ],
           "description": "Contribution point.",
           "x-orca-since": "1.4.245",

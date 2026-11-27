@@ -44,11 +44,10 @@ export function refreshedWithoutIdToken(generation: number, refreshToken = 'refr
 
 export function harness(initial: string | null = credential('a')) {
   let native = initial
-  let signInHeld = false
   let vault: AntigravityAccountVault = { accounts: [], selectedAccountId: null }
   const store: AntigravityAccountStore = {
-    read: vi.fn(async () => structuredClone(vault)),
-    write: vi.fn(async (next) => {
+    read: vi.fn(() => structuredClone(vault)),
+    write: vi.fn((next) => {
       vault = structuredClone(next)
     })
   }
@@ -70,12 +69,7 @@ export function harness(initial: string | null = credential('a')) {
     store,
     backend,
     lookupIdentity,
-    service: new AntigravityAccountService(store, backend, Date.now, lookupIdentity, {
-      signInHoldsLogin: () => signInHeld
-    }),
-    setSignInHeld: (held: boolean) => {
-      signInHeld = held
-    },
+    service: new AntigravityAccountService(store, backend, Date.now, lookupIdentity),
     setNative: (contents: string | null) => {
       native = contents
     },

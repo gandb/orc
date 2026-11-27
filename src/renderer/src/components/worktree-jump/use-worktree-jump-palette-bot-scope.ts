@@ -163,13 +163,15 @@ export function useWorktreeJumpPaletteBotScope({
     (action: BotScopeActionItem['action']): void => {
       if (action === 'show-everything') {
         leaveBotScope(botScopeRecoveryText(query))
+      } else if (action === 'search-bots') {
+        enterBotScope(query.trim())
       } else {
         // The templates dialog takes over the modal slot and focus; the palette mustn't restore over it.
         skipRestoreFocusRef.current = true
         openBotTemplates()
       }
     },
-    [leaveBotScope, query, skipRestoreFocusRef]
+    [enterBotScope, leaveBotScope, query, skipRestoreFocusRef]
   )
 
   return { scoped, botsEnabled, enterBotScope, leaveBotScope, selectAction }

@@ -22,8 +22,7 @@ import type { Translate } from '@/i18n/use-translate'
 
 export function resolveNativeChatHttpLinkRouting(
   state: AppState,
-  worktreeId: string,
-  url: string
+  worktreeId: string
 ): { sourceOwner: HttpLinkSourceOwner; destinations: HttpLinkActionDestinations } {
   const sourceOwner = resolveNativeChatHttpLinkSourceOwner(state, worktreeId)
   return {
@@ -31,9 +30,7 @@ export function resolveNativeChatHttpLinkRouting(
     destinations: httpLinkActionDestinationsFor(
       state.settings,
       sourceOwner,
-      canOpenRemoteLinkInWorkspaceBrowser(state, worktreeId, sourceOwner),
-      url,
-      worktreeId
+      canOpenRemoteLinkInWorkspaceBrowser(state, worktreeId, sourceOwner)
     )
   }
 }
@@ -85,11 +82,7 @@ export function nativeChatLinkActions(
   if (route.kind !== 'web' || !/^https?:/i.test(route.url)) {
     return null
   }
-  const routing = resolveNativeChatHttpLinkRouting(
-    useAppStore.getState(),
-    context.worktreeId,
-    route.url
-  )
+  const routing = resolveNativeChatHttpLinkRouting(useAppStore.getState(), context.worktreeId)
   return {
     destination: route.url,
     kind: 'url',

@@ -37,7 +37,7 @@ export function clearProviderPtyState(
     ? agentHookServer.getStatusSnapshotForPane(paneKey)[0]?.paneSleep
     : undefined
   const stillOwnsPaneKey = paneKey ? paneKeyPtyId.get(paneKey) === id : false
-  const preserveSleepingAgent = Boolean(
+  const preserveSleepingDone = Boolean(
     stillOwnsPaneKey &&
     paneKey &&
     ((existingSleep?.ptyId === id &&
@@ -81,7 +81,7 @@ export function clearProviderPtyState(
   clearMigrationUnsupportedPty(id)
   agentHookServer.clearPaneKeyAliasesForPty(id, {
     shouldClearStablePaneKey: (stablePaneKey) => {
-      if (preserveSleepingAgent && stablePaneKey === paneKey) {
+      if (preserveSleepingDone && stablePaneKey === paneKey) {
         return false
       }
       // Without rebuilt spawn mapping, alias ownership must protect a newer PTY on the same stable pane.
@@ -96,8 +96,8 @@ export function clearProviderPtyState(
   if (paneKey) {
     if (stillOwnsPaneKey) {
       // Preserve proven agent-exit evidence across reconnectable disconnects.
-      if (preserveSleepingAgent) {
-        // Keep the sleeping turn or surviving shared conversation through runtime exit reconciliation.
+      if (preserveSleepingDone) {
+        // Its accepted row now belongs to the sleeping pane, not this retired process.
       } else if (opts.preserveAgentSessionOwners) {
         agentHookServer.clearPaneState(paneKey)
       } else {

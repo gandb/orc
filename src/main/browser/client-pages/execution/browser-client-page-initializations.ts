@@ -1,8 +1,5 @@
 import type { BrowserClientInitializationOwner } from '../../client-hosts/commands/browser-client-host-command-state'
-import {
-  normalizeBrowserNavigationUrl,
-  redactKagiSessionToken
-} from '../../../../shared/browser/navigation/browser-url'
+import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import type {
   BrowserClientHostedPageInventory,
   BrowserClientHostCommandEvent
@@ -125,8 +122,7 @@ export class BrowserClientPageInitializations {
         return { status: 'completed' }
       },
       release: () => {
-        // A failed cleanup stays owned: inventory still lists the page, and only its exact close can retry it.
-        if (this.operations.get(browserPageId) === initializer && !initializer.failedCleanup) {
+        if (this.operations.get(browserPageId) === initializer) {
           this.operations.delete(browserPageId)
         }
       }
@@ -202,7 +198,7 @@ export class BrowserClientPageInitializations {
         state: 'active'
       })
       this.operations.delete(event.browserPageId)
-      return redactKagiSessionToken(url)
+      return url
     } catch (error) {
       initializer.controller?.abort()
       await this.cleanupInitializer(initializer)

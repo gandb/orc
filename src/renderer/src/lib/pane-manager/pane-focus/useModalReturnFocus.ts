@@ -17,18 +17,9 @@ function isRestorableFocusedElement(element: HTMLElement | null): element is HTM
 }
 
 /** Restore the pre-open surface after Radix’s default return is canceled; capture before modal focus steals document.activeElement. */
-export function useModalReturnFocus(
-  visible: boolean,
-  {
-    preferCapturedElement = false
-  }: {
-    /** Return to the opening element while it exists; store state cannot see floating panels or chat tabs. */
-    preferCapturedElement?: boolean
-  } = {}
-): {
+export function useModalReturnFocus(visible: boolean): {
   captureReturnFocus: () => void
   skipReturnFocus: () => void
-  rearmReturnFocus: () => void
 } {
   const capturedRef = useRef<ModalReturnFocusSurface | null>(null)
   const capturedElementRef = useRef<HTMLElement | null>(null)
@@ -156,18 +147,9 @@ export function useModalReturnFocus(
     }
 
     if (!visible && wasVisibleRef.current) {
-      const skipped = skipRef.current
-      const action = resolveModalReturnFocusAction(skipped ? null : capturedRef.current)
+      const action = resolveModalReturnFocusAction(skipRef.current ? null : capturedRef.current)
       capturedRef.current = null
-      // Webview guests still need browser focus requests; other openers outrank the main-workspace store tab.
-      if (
-        preferCapturedElement &&
-        !skipped &&
-        capturedElementRef.current?.tagName !== 'WEBVIEW' &&
-        focusCapturedElement()
-      ) {
-        cancelFrames()
-      } else if (action.kind === 'browser') {
+      if (action.kind === 'browser') {
         cancelFrames()
         requestBrowserFocus({ pageId: action.pageId, target: action.target })
       } else if (action.kind === 'terminal') {
@@ -177,7 +159,7 @@ export function useModalReturnFocus(
         focusEditorSurface()
       } else if (action.kind === 'simulator') {
         focusSimulatorSurface()
-      } else if (action.kind === 'surface' && !preferCapturedElement) {
+      } else if (action.kind === 'surface') {
         focusFallbackSurface()
       }
       capturedElementRef.current = null
@@ -188,11 +170,9 @@ export function useModalReturnFocus(
     visible,
     cancelFrames,
     captureReturnFocus,
-    focusCapturedElement,
     focusEditorSurface,
     focusFallbackSurface,
     focusSimulatorSurface,
-    preferCapturedElement,
     requestBrowserFocus
   ])
 
@@ -201,10 +181,5 @@ export function useModalReturnFocus(
     skipRef.current = true
   }, [])
 
-  // Undo an earlier skip when the modal stayed open and is now dismissed.
-  const rearmReturnFocus = useCallback((): void => {
-    skipRef.current = false
-  }, [])
-
-  return { captureReturnFocus, skipReturnFocus, rearmReturnFocus }
+  return { captureReturnFocus, skipReturnFocus }
 }

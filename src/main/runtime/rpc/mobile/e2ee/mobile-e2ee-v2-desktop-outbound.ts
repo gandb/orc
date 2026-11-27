@@ -1,8 +1,7 @@
 import type { WebSocket } from 'ws'
 import {
   createWsOutboundBackpressureQueue,
-  type WsOutboundBackpressureQueue,
-  type WsOutboundOverflowEvidence
+  type WsOutboundBackpressureQueue
 } from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
 import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
 import {
@@ -31,7 +30,7 @@ export function desktopMobileE2EEV2OutboundItemBytes(
 export function createDesktopMobileE2EEV2OutboundQueue(args: {
   ws: WebSocket
   session: DesktopMobileE2EEV2Session
-  onOverflow: (evidence: WsOutboundOverflowEvidence) => void
+  onOverflow: () => void
   memoryBudget: MobileE2EEOutboundMemoryBudget
   socketMemory: MobileE2EEOutboundSocketMemory
 }): WsOutboundBackpressureQueue<DesktopMobileE2EEV2OutboundItem> {

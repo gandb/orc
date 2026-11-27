@@ -30,7 +30,7 @@ import {
 } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import { listWorktreesOnRemovalRoute } from './worktree-removal-route-listing'
 import { authorizeUnregisteredWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import { findRegisteredWorktreeReleasingDiedAddLock } from '../../../workspaces/removal/died-worktree-add-lock'
+import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
 import { removeRuntimeUnregisteredWorktree } from './runtime-unregistered-worktree-removal'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
@@ -163,12 +163,12 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           removalHostId!
         )
         const removedPushTarget = removedMeta?.pushTarget ?? removalTarget.pushTarget
-        const registeredWorktree = await findRegisteredWorktreeReleasingDiedAddLock(
+        const removalHome = resolveWorktreeRemovalHome(route)
+        const registeredWorktree = findRegisteredDeletableWorktree(
           repo!.path,
           removalTarget.path,
           registeredWorktrees,
-          resolveWorktreeRemovalHome(route),
-          localWorktreeGitOptions
+          removalHome
         )
         await authorizeUnregisteredWindowsRemoval(
           !!registeredWorktree,

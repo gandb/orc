@@ -6,7 +6,6 @@ import {
   retireParkedTerminalTab
 } from '@/components/terminal-pane/parking/output-watchers/terminal-parked-watcher-registry'
 import type { AppState } from '../../types'
-import type { RuntimeStatuses } from '../../slices/runtime-status/views/runtime-status-owner'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { readTabRowChanges } from '@/store/record-transitions/keyed-tab-row-changes'
 import {
@@ -35,7 +34,6 @@ const tabIdsByPtyId = new Map<string, Set<string>>()
 const ptyIdsByTabId = new Map<string, Set<string>>()
 const tabIdsByEnvironmentId = new Map<string, Set<string>>()
 let accepted: AppState | null = null
-let acceptedStatuses: RuntimeStatuses | null = null
 
 function diffUnknownParkingRecordKeys(
   previous: Readonly<Record<string, unknown>>,
@@ -102,15 +100,11 @@ function replacePtyMembership(state: AppState, tabId: string): void {
 }
 
 /** Accepted source ownership makes retirement synchronous without starting watchers inside a store write. */
-export function acceptTerminalParkingInputs(
-  state: AppState,
-  statuses: RuntimeStatuses
-): ReadonlySet<string> {
-  if (accepted === state && acceptedStatuses === statuses) {
+export function acceptTerminalParkingInputs(state: AppState): ReadonlySet<string> {
+  if (accepted === state) {
     return new Set()
   }
   const previous = accepted
-  const previousStatuses = acceptedStatuses
   const dirty = new Set<string>()
   const changedTabs = new Set<string>()
   if (!previous || previous.tabsByWorktree !== state.tabsByWorktree) {
@@ -215,16 +209,25 @@ export function acceptTerminalParkingInputs(
     }
     replacePtyMembership(state, tabId)
   }
-  if (previousStatuses !== statuses) {
-    const changes = previousStatuses ? readRecordChanges(statuses, previousStatuses) : null
+  if (previous?.runtimeStatusByEnvironmentId !== state.runtimeStatusByEnvironmentId) {
+    const changes = previous
+      ? readRecordChanges(state.runtimeStatusByEnvironmentId, previous.runtimeStatusByEnvironmentId)
+      : null
     const environmentIds =
       changes?.kind === 'addressed'
         ? changes.keys
-        : new Set([...(previousStatuses?.keys() ?? []), ...statuses.keys()])
+        : new Set([
+            ...(previous?.runtimeStatusByEnvironmentId.keys() ?? []),
+            ...state.runtimeStatusByEnvironmentId.keys()
+          ])
     for (const environmentId of environmentIds) {
       if (
-        runtimeEnvironmentSupportsTerminalParking(previousStatuses?.get(environmentId)) ===
-        runtimeEnvironmentSupportsTerminalParking(statuses.get(environmentId))
+        runtimeEnvironmentSupportsTerminalParking(
+          previous?.runtimeStatusByEnvironmentId.get(environmentId)
+        ) ===
+        runtimeEnvironmentSupportsTerminalParking(
+          state.runtimeStatusByEnvironmentId.get(environmentId)
+        )
       ) {
         continue
       }
@@ -248,7 +251,6 @@ export function acceptTerminalParkingInputs(
     }
   }
   accepted = state
-  acceptedStatuses = statuses
   return dirty
 }
 

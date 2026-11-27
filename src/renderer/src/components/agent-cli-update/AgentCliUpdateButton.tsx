@@ -53,7 +53,7 @@ export function AgentCliUpdateButton({
       </span>
     )
   }
-  const running = run?.phase === 'running' || run?.phase === 'queued'
+  const running = run?.phase === 'running'
   return (
     <Tooltip>
       <TooltipTrigger asChild>

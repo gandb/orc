@@ -1,7 +1,6 @@
 import {
   getActiveProviderRateLimits,
   getInactiveProviderUsage,
-  getSystemDefaultProviderUsage,
   hasActiveProviderUsage,
   hasRenderableUsage,
   type ProviderKey
@@ -57,7 +56,7 @@ function managedAccounts(snapshot: AccountsSnapshot, provider: ProviderKey) {
       }))
 }
 
-/** One card per login on the provider, active first; an unselected System default shows once the host has its reading. */
+/** One card per login on the provider: System default only while no managed account is active, then active first. */
 export function selectHomeUsageCards(
   snapshot: AccountsSnapshot,
   provider: ProviderKey
@@ -65,16 +64,15 @@ export function selectHomeUsageCards(
   const activeId = activeAccountId(snapshot, provider)
   const activeLimits = getActiveProviderRateLimits(snapshot, provider)
   const cards: HomeUsageCard[] = []
-  const systemDefault = getSystemDefaultProviderUsage(snapshot, provider, activeId)
-  if (activeId === null || hasActiveProviderUsage(systemDefault.limits)) {
+  if (activeId === null) {
     cards.push({
       accountId: null,
       email: null,
       subtitle: null,
-      active: activeId === null,
-      limits: systemDefault.limits,
-      fetching: systemDefault.isFetching,
-      metered: hasActiveProviderUsage(systemDefault.limits)
+      active: true,
+      limits: activeLimits,
+      fetching: activeLimits?.status === 'fetching',
+      metered: hasActiveProviderUsage(activeLimits)
     })
   }
   for (const account of managedAccounts(snapshot, provider)) {

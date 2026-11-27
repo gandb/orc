@@ -56,10 +56,7 @@ export type TerminalPaneMountPreparation = {
     paneId: number
   ) => ReturnType<typeof resolveTerminalHttpLinkSourceOwner>
   canOpenOwnedBrowserForPane: (paneId: number) => boolean
-  getHttpLinkActionDestinations: (
-    paneId: number,
-    url?: string
-  ) => TerminalHttpLinkActionDestinations
+  getHttpLinkActionDestinations: (paneId: number) => TerminalHttpLinkActionDestinations
   getLinkActionContext: (paneId: number) => TerminalLinkActionContext | null
   linkDeps: LinkHandlerDeps
   queueResizeAll: (focusActive: boolean) => void
@@ -118,16 +115,11 @@ export function prepareTerminalPaneMount(
       deps.worktreeId,
       getHttpLinkSourceOwnerForPane(paneId)
     )
-  const getHttpLinkActionDestinations = (
-    paneId: number,
-    url?: string
-  ): TerminalHttpLinkActionDestinations =>
+  const getHttpLinkActionDestinations = (paneId: number): TerminalHttpLinkActionDestinations =>
     httpLinkActionDestinationsFor(
       deps.settingsRef.current,
       getHttpLinkSourceOwnerForPane(paneId),
-      canOpenOwnedBrowserForPane(paneId),
-      url,
-      deps.worktreeId
+      canOpenOwnedBrowserForPane(paneId)
     )
   const getLinkActionContext = (paneId: number): TerminalLinkActionContext | null => {
     const plainClickBehavior = terminalLinkClickBehaviorFor(deps.settingsRef.current)

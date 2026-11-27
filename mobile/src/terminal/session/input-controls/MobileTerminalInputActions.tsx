@@ -1,17 +1,13 @@
-import { useContext, useState, type RefObject } from 'react'
+import { useContext, type RefObject } from 'react'
 import {
   ActivityIndicator,
   Pressable,
-  View,
   type HostInstance,
   type StyleProp,
   type ViewStyle
 } from 'react-native'
-import { ChevronDown, Keyboard as KeyboardIcon, Plus } from 'lucide-react-native'
+import { ImagePlus } from 'lucide-react-native'
 import { colors } from '../../../theme/mobile-theme'
-import { ActionSheetModal } from '../../../components/sheets/ActionSheetModal'
-import { mobileNativeChatAttachActions } from '../../../session/native-chat/composer/attachments/mobile-native-chat-attach-actions'
-import { styles as sessionStyles } from '../../../session/mobile-session-styles'
 import {
   COMPOSER_CONTROL_HIT_SLOP,
   composerInputStyles
@@ -48,99 +44,77 @@ type MobileTerminalDictationButtonProps = {
   readonly onDictationCancel: () => void
 }
 
-type MobileTerminalLeadingButtonProps = {
+type MobileTerminalAttachButtonProps = {
   readonly canSend: boolean
   readonly isAttaching: boolean
-  /** The keyboard is up: the slot hides it instead, so neither the field nor the key row moves. */
-  readonly keyboardUp: boolean
-  /** A recording is live or failed; an upload now would land in the middle of the dictated text. */
-  readonly dictating: boolean
   readonly buttonStyle: StyleProp<ViewStyle>
   readonly disabledButtonStyle: StyleProp<ViewStyle>
   readonly onAttachImage: () => void
   readonly onAttachFile: () => void
-  readonly onDismissKeyboard: () => void
 }
 
-/** The mic, or Retry for a recording that failed. */
-export function MobileTerminalInputActions(props: MobileTerminalDictationButtonProps) {
+type MobileTerminalInputActionsProps = MobileTerminalDictationButtonProps &
+  MobileTerminalAttachButtonProps
+
+export function MobileTerminalInputActions(props: MobileTerminalInputActionsProps) {
+  const { isStarting, isRecording, isProcessing } = props.dictation
   const live = useContext(MobileDictationLiveContext)
   // A kept failure is cleared by every start and Retry, so it never shows while dictating.
   const failureReason = live?.failureReason ?? null
-  return failureReason !== null && live ? (
-    <MobileDictationRetryButton onRetry={live.retry} labelled={false} />
-  ) : (
-    <MobileTerminalDictationButton {...props} />
+  // Attach steps aside while dictating or holding a failed recording, so the field gets the room.
+  return (
+    <>
+      {isStarting || isRecording || isProcessing || failureReason !== null ? null : (
+        <MobileTerminalAttachButton {...props} />
+      )}
+      {failureReason !== null && live ? (
+        <MobileDictationRetryButton onRetry={live.retry} labelled={false} />
+      ) : (
+        <MobileTerminalDictationButton {...props} />
+      )}
+    </>
   )
 }
 
-/** The field's leading slot: + for a photo or file, or hide-keyboard while the keyboard is up. */
-export function MobileTerminalLeadingButton({
+function MobileTerminalAttachButton({
   canSend,
   isAttaching,
-  keyboardUp,
-  dictating,
   buttonStyle,
   disabledButtonStyle,
   onAttachImage,
-  onAttachFile,
-  onDismissKeyboard
-}: MobileTerminalLeadingButtonProps) {
+  onAttachFile
+}: MobileTerminalAttachButtonProps) {
   useMobileColorScheme()
   const t = useMobileTranslation()
-  const [attachOpen, setAttachOpen] = useState(false)
-  if (keyboardUp) {
-    return (
-      <Pressable
-        style={({ pressed }) => [buttonStyle, pressed && composerInputStyles.pressed]}
-        hitSlop={COMPOSER_CONTROL_HIT_SLOP}
-        onPress={onDismissKeyboard}
-        accessibilityRole="button"
-        accessibilityLabel={t('session.accessoryKeys.dismissKeyboard', 'Dismiss keyboard')}
-      >
-        <View style={sessionStyles.keyboardDismissGlyph}>
-          <KeyboardIcon size={15} color={colors.textPrimary} strokeWidth={2} />
-          <ChevronDown
-            size={10}
-            color={colors.textPrimary}
-            strokeWidth={2.5}
-            style={sessionStyles.keyboardDismissChevron}
-          />
-        </View>
-      </Pressable>
-    )
-  }
   return (
-    <>
-      <Pressable
-        style={({ pressed }) => [
-          buttonStyle,
-          pressed && composerInputStyles.pressed,
-          (!canSend || isAttaching || dictating) && disabledButtonStyle
-        ]}
-        disabled={!canSend || isAttaching || dictating}
-        hitSlop={COMPOSER_CONTROL_HIT_SLOP}
-        onPress={() => setAttachOpen(true)}
-        accessibilityRole="button"
-        accessibilityLabel={
-          isAttaching
-            ? t('session.terminalLiveInputStatus.uploading', 'Uploading…')
-            : t('session.terminalInputActions.attach', 'Attach a photo or file')
-        }
-      >
-        {isAttaching ? (
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        ) : (
-          <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
-        )}
-      </Pressable>
-      {/* Uploads go through host RPC, so remote and SSH terminals attach the same way as local ones. */}
-      <ActionSheetModal
-        visible={attachOpen}
-        onClose={() => setAttachOpen(false)}
-        actions={mobileNativeChatAttachActions({ onPhotos: onAttachImage, onFiles: onAttachFile })}
-      />
-    </>
+    <Pressable
+      style={({ pressed }) => [
+        buttonStyle,
+        pressed && composerInputStyles.pressed,
+        (!canSend || isAttaching) && disabledButtonStyle
+      ]}
+      disabled={!canSend || isAttaching}
+      hitSlop={COMPOSER_CONTROL_HIT_SLOP}
+      // Upload through host RPC so remote/SSH terminals attach images the same way as local terminals.
+      onPress={onAttachImage}
+      onLongPress={onAttachFile}
+      delayLongPress={350}
+      accessibilityLabel={
+        isAttaching
+          ? t('session.terminalInputActions.sendingImage', 'Sending image')
+          : t('session.terminalInputActions.attachPhoto', 'Attach a photo')
+      }
+      accessibilityHint={t(
+        'session.terminalInputActions.attachFileHint',
+        'Long press to attach a file instead'
+      )}
+    >
+      {isAttaching ? (
+        <ActivityIndicator size="small" color={colors.textSecondary} />
+      ) : (
+        <ImagePlus size={17} color={colors.textSecondary} strokeWidth={2.4} />
+      )}
+    </Pressable>
   )
 }
 

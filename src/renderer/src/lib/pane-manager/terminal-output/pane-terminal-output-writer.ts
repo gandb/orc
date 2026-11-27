@@ -68,6 +68,7 @@ export function writeTerminalOutputImpl(
       if (entry === undefined && options.coalesceForeground) {
         inheritRecentForegroundSafetyFlush(queued)
       }
+      queued.onBackgroundBacklogDropped = options.onBackgroundBacklogDropped
       // Sticky: writers that don't track the stream position (notices, idle resets) leave it in place.
       queued.onBacklogReplaced = options.onBacklogReplaced ?? queued.onBacklogReplaced
       queued.highPriority = true
@@ -139,6 +140,8 @@ export function writeTerminalOutputImpl(
       return
     }
     if (entry && entry.queuedChars > SYNC_FOREGROUND_FLUSH_CHARS) {
+      entry.onBackgroundBacklogDropped =
+        options.onBackgroundBacklogDropped ?? entry.onBackgroundBacklogDropped
       // Sticky: writers that don't track the stream position (notices, idle resets) leave it in place.
       entry.onBacklogReplaced = options.onBacklogReplaced ?? entry.onBacklogReplaced
       entry.highPriority = true
@@ -169,6 +172,7 @@ export function writeTerminalOutputImpl(
         queued = createQueueEntry(terminal, options)
         queuedByTerminal.set(terminal, queued)
       } else {
+        queued.onBackgroundBacklogDropped = options.onBackgroundBacklogDropped
         // Sticky: writers that don't track the stream position (notices, idle resets) leave it in place.
         queued.onBacklogReplaced = options.onBacklogReplaced ?? queued.onBacklogReplaced
         queued.highPriority = true
@@ -215,13 +219,7 @@ export function writeTerminalOutputImpl(
           followupViewportRefresh: options.followupForegroundRefresh === true,
           shouldRefreshViewportSynchronously:
             options.shouldRefreshForegroundSynchronously ?? ALWAYS_REFRESH_FOREGROUND_SYNCHRONOUSLY,
-          onParsed: composeParsedCallback(
-            terminal,
-            options.onParsed,
-            ackCreditsParsed,
-            undefined,
-            data
-          ),
+          onParsed: composeParsedCallback(terminal, options.onParsed, ackCreditsParsed, undefined),
           onWriteFailure: composeWriteFailureCallback(terminal, ackCreditsParsed)
         }
       )
@@ -240,6 +238,7 @@ export function writeTerminalOutputImpl(
     entry.highPriority = false
     queuedByTerminal.set(terminal, entry)
   } else {
+    entry.onBackgroundBacklogDropped = options.onBackgroundBacklogDropped
     // Sticky: writers that don't track the stream position (notices, idle resets) leave it in place.
     entry.onBacklogReplaced = options.onBacklogReplaced ?? entry.onBacklogReplaced
   }

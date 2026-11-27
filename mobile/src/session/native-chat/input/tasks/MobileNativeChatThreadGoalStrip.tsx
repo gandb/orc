@@ -12,8 +12,6 @@ import {
 } from '../../../../../../src/shared/agent-session/view/agent-session-thread-goal-presentation'
 import { useNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
-import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
 import { colors, radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../../theme/themed-styles'
 import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
@@ -46,7 +44,6 @@ export function MobileNativeChatThreadGoalStrip({
   useMobileColorScheme()
   const t = useMobileTranslation()
   const [expanded, setExpanded] = useState(false)
-  const { pending, run } = useMobilePendingControl<'status' | 'clear'>()
   const { goal, runningTurn, changes, locked } = threadGoal
   const now = useNow(1_000, goal?.status === 'active' && runningTurn !== null)
   const label = goal ? agentSessionThreadGoalStatusLabel(goal.status, runningTurn !== null) : null
@@ -54,12 +51,6 @@ export function MobileNativeChatThreadGoalStrip({
     return null
   }
   const status = statusText(label, t)
-  const checks = goal.checks
-    ? t('chat.goal.checks', '{{count}} checks', {
-        count: goal.checks,
-        defaultValue_one: '{{count}} check'
-      })
-    : null
   // Goal times are host-stamped; read them on the host's clock.
   const elapsed = formatAgentSessionThreadGoalElapsed(
     agentSessionThreadGoalElapsedSeconds(goal, now - threadGoal.hostClockOffsetMs, runningTurn)
@@ -94,10 +85,7 @@ export function MobileNativeChatThreadGoalStrip({
             <ScrollView style={styles.objectiveScroll} nestedScrollEnabled>
               <Text style={[styles.text, styles.openText]}>
                 <Text style={styles.status}>{status}</Text> {goal.objective}
-                <Text style={styles.elapsed}>{` · ${elapsed}${checks ? ` · ${checks}` : ''}`}</Text>
-                {goal.lastCheck
-                  ? `\n\n${t('chat.goal.last-check', 'Last goal check')}\n${goal.lastCheck}`
-                  : null}
+                <Text style={styles.elapsed}>{` · ${elapsed}`}</Text>
               </Text>
             </ScrollView>
             <Pressable
@@ -114,12 +102,14 @@ export function MobileNativeChatThreadGoalStrip({
           {changes !== null ? (
             <View style={styles.actions}>
               {statusChange !== null ? (
-                <MobilePendingButton
+                <GoalAction
                   label={
                     statusChange === 'paused'
                       ? t('chat.goal.pause', 'Pause')
                       : t('chat.goal.resume', 'Resume')
                   }
+                  disabled={changes === 'agent' ? threadGoal.clearLocked : locked}
+                  onPress={() => void threadGoal.change({ kind: 'status', status: statusChange })}
                   icon={
                     statusChange === 'paused' ? (
                       <Pause size={13} color={colors.textPrimary} strokeWidth={2} />
@@ -127,29 +117,14 @@ export function MobileNativeChatThreadGoalStrip({
                       <Play size={13} color={colors.textPrimary} strokeWidth={2} />
                     )
                   }
-                  hitSlop={6}
-                  style={styles.action}
-                  labelStyle={styles.actionLabel}
-                  spinnerColor={colors.textPrimary}
-                  pending={pending === 'status'}
-                  disabled={changes === 'agent' ? threadGoal.clearLocked : locked}
-                  onPress={() =>
-                    void run('status', () =>
-                      threadGoal.change({ kind: 'status', status: statusChange })
-                    )
-                  }
                 />
               ) : null}
-              <MobilePendingButton
+              <GoalAction
                 label={t('chat.goal.clear', 'Clear goal')}
-                icon={<Trash2 size={13} color={colors.statusRed} strokeWidth={2} />}
-                hitSlop={6}
-                style={styles.action}
-                labelStyle={[styles.actionLabel, styles.destructive]}
-                spinnerColor={colors.statusRed}
-                pending={pending === 'clear'}
+                destructive
                 disabled={threadGoal.clearLocked}
-                onPress={() => void run('clear', () => threadGoal.change({ kind: 'clear' }))}
+                onPress={() => void threadGoal.change({ kind: 'clear' })}
+                icon={<Trash2 size={13} color={colors.statusRed} strokeWidth={2} />}
               />
             </View>
           ) : null}
@@ -157,7 +132,7 @@ export function MobileNativeChatThreadGoalStrip({
       ) : (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`${status} ${goal.objective}, ${elapsed}${checks ? `, ${checks}` : ''}`}
+          accessibilityLabel={`${status} ${goal.objective}, ${elapsed}`}
           accessibilityHint={toggleLabel}
           accessibilityState={{ expanded }}
           style={({ pressed }) => [styles.line, pressed && styles.pressed]}
@@ -167,13 +142,40 @@ export function MobileNativeChatThreadGoalStrip({
           <Text style={[styles.text, styles.lineText]} numberOfLines={1} ellipsizeMode="tail">
             <Text style={styles.status}>{status}</Text> {goal.objective}
           </Text>
-          <Text style={[styles.text, styles.elapsed]}>
-            {checks ? `${elapsed} · ${checks}` : elapsed}
-          </Text>
+          <Text style={[styles.text, styles.elapsed]}>{elapsed}</Text>
           {chevron}
         </Pressable>
       )}
     </View>
+  )
+}
+
+function GoalAction(props: {
+  label: string
+  icon: React.ReactNode
+  disabled: boolean
+  destructive?: boolean
+  onPress: () => void
+}): React.JSX.Element {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={props.label}
+      accessibilityState={{ disabled: props.disabled }}
+      disabled={props.disabled}
+      hitSlop={6}
+      style={({ pressed }) => [
+        styles.action,
+        pressed && styles.actionPressed,
+        props.disabled && styles.disabled
+      ]}
+      onPress={props.onPress}
+    >
+      {props.icon}
+      <Text style={[styles.actionLabel, props.destructive && styles.destructive]}>
+        {props.label}
+      </Text>
+    </Pressable>
   )
 }
 
@@ -254,6 +256,9 @@ const styles = themedStyleSheet(() => ({
     borderRadius: radii.control,
     backgroundColor: colors.composerControl
   },
+  actionPressed: {
+    backgroundColor: colors.bgRaised
+  },
   actionLabel: {
     color: colors.textPrimary,
     fontSize: typography.metaSize,
@@ -264,5 +269,8 @@ const styles = themedStyleSheet(() => ({
   },
   pressed: {
     backgroundColor: colors.bgRaised
+  },
+  disabled: {
+    opacity: 0.5
   }
 }))

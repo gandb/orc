@@ -37,6 +37,6 @@ export function formatWorkspaceCleanupRuleSummary(
     )
   }
   return parts.length > 0
-    ? parts.join(t('components.settings.workspaceCleanup.listSeparator', ', '))
+    ? parts.join(', ')
     : t('components.settings.workspaceCleanup.summary.off', 'Off')
 }

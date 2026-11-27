@@ -1,17 +1,9 @@
 import {
-  liveSenderAgent,
-  liveSenderName,
   observeOrchestrationSender,
   orchestrationSenderName,
   orchestrationSenderAgent,
-  type SenderNamingSources,
-  type SenderObservation
+  type SenderNamingSources
 } from './orchestration-sender-name'
-import {
-  workerIdentity,
-  workerIdentityName,
-  type WorkerIdentity
-} from '../../workers/identity/worker-identity'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import {
   agentMessageSenderName,
@@ -23,53 +15,26 @@ import { resolveOrchestrationParty } from '../../addressing/orchestration-party'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 
-/** What a sender is now: its recorded name, never an agent-painted title, its agent, and the paired
- *  server a worker there runs on. */
-export type SenderSnapshot = {
-  name: string | null
-  agent: AgentType | null
-  bot?: boolean
-  host?: string
-}
+/** What a sender is now: its recorded name, never an agent-painted title, and its agent. */
+export type SenderSnapshot = { name: string | null; agent: AgentType | null; bot?: boolean }
 
-/** `recorded`: the worker the message was written from. A live chat or terminal name wins; once
- *  neither names the sender, its worker does, else the sender's own lookup. */
 export function observeSenderSnapshot(
   party: AgentMessageSender['party'],
   sources: SenderNamingSources,
-  reportedDispatchId?: string,
-  recorded?: WorkerIdentity | null
+  reportedDispatchId?: string
 ): SenderSnapshot {
   const observation = observeOrchestrationSender(party, sources, reportedDispatchId)
-  const liveName = liveSenderName(observation, sources)
-  const worker = liveName ? null : (recorded ?? observedWorker(observation, sources.db))
   return {
-    name:
-      liveName ||
-      (worker && workerIdentityName(worker)) ||
-      orchestrationSenderName(party, sources, reportedDispatchId, observation),
-    agent:
-      liveSenderAgent(observation) ??
-      worker?.agent ??
-      orchestrationSenderAgent(sources, observation),
-    ...(observation.chat?.bot ? { bot: true } : {}),
-    ...(worker?.hostLabel ? { host: worker.hostLabel } : {})
+    name: orchestrationSenderName(party, sources, reportedDispatchId, observation),
+    agent: orchestrationSenderAgent(sources, observation),
+    ...(observation.chat?.bot ? { bot: true } : {})
   }
 }
 
-function observedWorker(
-  observation: SenderObservation,
-  db: OrchestrationDb | null
-): WorkerIdentity | null {
-  const dispatchId = observation.dispatch?.id ?? observation.remoteDispatch?.dispatch_id
-  return db && dispatchId ? workerIdentity(db, dispatchId) : null
-}
-
-/** reportedDispatchId comes from worker_done; recorded is the worker the message was written from. */
+/** reportedDispatchId comes from worker_done. */
 export type SenderSnapshotResolver = (
   party: AgentMessageSender['party'],
-  reportedDispatchId?: string,
-  recorded?: WorkerIdentity | null
+  reportedDispatchId?: string
 ) => SenderSnapshot
 
 /** Snapshot the sender's name and agent before its party disappears. `sentAt`: the message's
@@ -79,11 +44,10 @@ export function agentMessageSender(
   db: OrchestrationDb | null,
   senderSnapshot: SenderSnapshotResolver,
   reportedDispatchId?: string,
-  sentAt?: string,
-  recorded?: WorkerIdentity | null
+  sentAt?: string
 ): AgentMessageSender {
   const party = senderParty(address, db, sentAt)
-  const snapshot = snapshotSender(senderSnapshot, party, reportedDispatchId, recorded)
+  const snapshot = snapshotSender(senderSnapshot, party, reportedDispatchId)
   // Mail from another server is named by its label: "term_9f3c on Jinwoo's Mac".
   const peerLabel = !snapshot.name && db?.isPeerMailSenderLabel(address) ? address : null
   return {
@@ -91,8 +55,7 @@ export function agentMessageSender(
     party: address.startsWith('run:') ? { ...party, terminalHandle: null } : party,
     name: agentMessageSenderName(snapshot.name ?? peerLabel),
     ...(snapshot.agent ? { agent: snapshot.agent } : {}),
-    ...(snapshot.bot ? { bot: true } : {}),
-    ...(snapshot.host ? { host: snapshot.host } : {})
+    ...(snapshot.bot ? { bot: true } : {})
   }
 }
 
@@ -134,11 +97,10 @@ function senderParty(
 function snapshotSender(
   senderSnapshot: SenderSnapshotResolver,
   party: AgentMessageSender['party'],
-  reportedDispatchId: string | undefined,
-  recorded: WorkerIdentity | null | undefined
+  reportedDispatchId: string | undefined
 ): SenderSnapshot {
   try {
-    return senderSnapshot(party, reportedDispatchId, recorded)
+    return senderSnapshot(party, reportedDispatchId)
   } catch {
     // Failure to resolve a label must not block delivery.
     return { name: null, agent: null }

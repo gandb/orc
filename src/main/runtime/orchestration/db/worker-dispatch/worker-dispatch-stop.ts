@@ -1,4 +1,3 @@
-import { isWorkerStoppable } from './worker-awaiting-agent-stage'
 import type { DispatchContextRow, WorkerDispatchRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
 import {
@@ -88,7 +87,10 @@ export function beginWorkerStop(
     }
     refuseStopWhileKeptOpen(this, dispatchId)
     // A different runtime epoch may retry a stranded stop; this epoch must preserve its in-flight stopping verdict for the exit event.
-    if (!isWorkerStoppable(worker) && !isStopStrandedByAnotherRuntime(worker, runtimeEpoch)) {
+    if (
+      !['ready', 'start_unknown'].includes(worker.state) &&
+      !isStopStrandedByAnotherRuntime(worker, runtimeEpoch)
+    ) {
       throw new OrchestrationError(
         'dispatch_inactive',
         `Dispatch ${dispatchId} cannot stop from ${worker.state}.`

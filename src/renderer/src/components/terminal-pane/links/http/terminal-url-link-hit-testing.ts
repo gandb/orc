@@ -43,7 +43,7 @@ type UrlLinkClickFallbackDeps = {
   getSourceOwner?: () => HttpLinkSourceOwner
   requestOpenLinksInAppPreference?: HttpLinkRoutingPreferenceRequester
   getLinkActionContext?: () => TerminalLinkActionContext | null
-  getActionDestinations?: (url: string) => HttpLinkActionDestinations
+  getActionDestinations?: () => HttpLinkActionDestinations
 }
 
 export type HttpLinkClickFallbackBinding = IDisposable & {
@@ -161,7 +161,7 @@ export function installHttpLinkClickFallback(
         sourceOwner: deps.getSourceOwner?.() ?? { kind: 'local' },
         requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
         linkActionContext: deps.getLinkActionContext?.(),
-        actionDestinations: deps.getActionDestinations?.(url)
+        actionDestinations: deps.getActionDestinations?.()
       })
     )
     if (handled) {

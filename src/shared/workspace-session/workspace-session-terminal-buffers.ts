@@ -57,33 +57,13 @@ export function capTerminalScrollbackSessionBuffer(buffer: string): string {
   )
 }
 
-type TerminalLayout = WorkspaceSessionState['terminalLayoutsByTabId'][string]
-
-type CappedLeafBuffers = { buffers: Record<string, string> | undefined; changed: boolean }
-
-// Pure in their input object: a repeat save hands back the same output, so unchanged entries compare by identity.
-const cappedByBuffers = new WeakMap<Record<string, string>, CappedLeafBuffers>()
-const cappedLayouts = new WeakMap<TerminalLayout, TerminalLayout>()
-const layoutsWithoutBuffers = new WeakMap<TerminalLayout, TerminalLayout>()
-
-function memoized<K extends object, V>(cache: WeakMap<K, V>, key: K, build: (key: K) => V): V {
-  let value = cache.get(key)
-  if (value === undefined) {
-    value = build(key)
-    cache.set(key, value)
-  }
-  return value
-}
-
-function capTerminalScrollbackLeafBuffers(
+function capTerminalScrollbackLeafBuffers(buffers: Record<string, string> | undefined): {
   buffers: Record<string, string> | undefined
-): CappedLeafBuffers {
-  return buffers
-    ? memoized(cappedByBuffers, buffers, capLeafBuffers)
-    : { buffers: undefined, changed: false }
-}
-
-function capLeafBuffers(buffers: Record<string, string>): CappedLeafBuffers {
+  changed: boolean
+} {
+  if (!buffers) {
+    return { buffers: undefined, changed: false }
+  }
   let changed = false
   const capped: Record<string, string> = {}
   for (const [leafId, buffer] of Object.entries(buffers)) {
@@ -99,15 +79,6 @@ export const TERMINAL_SCROLLBACK_SESSION_HOMES = [
   'terminalLayoutsByTabId',
   'localOnlyScrollbackByTabId'
 ] as const satisfies readonly (keyof WorkspaceSessionState)[]
-
-function layoutWithoutBuffers(layout: TerminalLayout): TerminalLayout {
-  return memoized(layoutsWithoutBuffers, layout, () => {
-    const stripped = { ...layout }
-    delete stripped.buffersByLeafId
-    delete stripped.scrollbackRefsByLeafId
-    return stripped
-  })
-}
 
 export function pruneLocalTerminalScrollbackBuffers(
   session: WorkspaceSessionState,
@@ -144,16 +115,16 @@ export function pruneLocalTerminalScrollbackBuffers(
       const capped = capTerminalScrollbackLeafBuffers(layout.buffersByLeafId)
       if (capped.changed) {
         terminalLayoutsByTabId ??= { ...terminalLayoutsByTabIdForRead }
-        terminalLayoutsByTabId[tabId] = memoized(cappedLayouts, layout, () => ({
-          ...layout,
-          buffersByLeafId: capped.buffers
-        }))
+        terminalLayoutsByTabId[tabId] = { ...layout, buffersByLeafId: capped.buffers }
       }
       continue
     }
 
     terminalLayoutsByTabId ??= { ...terminalLayoutsByTabIdForRead }
-    terminalLayoutsByTabId[tabId] = layoutWithoutBuffers(layout)
+    const layoutWithoutBuffers = { ...layout }
+    delete layoutWithoutBuffers.buffersByLeafId
+    delete layoutWithoutBuffers.scrollbackRefsByLeafId
+    terminalLayoutsByTabId[tabId] = layoutWithoutBuffers
   }
 
   // Cap the local-only home too: it stays inline rather than being externalized to refs.

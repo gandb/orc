@@ -1,10 +1,10 @@
 import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { botAgentNeedsManagedRuntime } from '../../../../shared/bots/bot-agent-runtime'
 import { applyStructuredCodexWorkspaceTrust } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
 import { ACP_LAUNCH_SPECS } from '../../../acp/launch/acp-launch-registry'
 import type { AcpLaunchSpec } from '../../../acp/launch/acp-launch-contract'
 import { acpStructuredAgentDefinition } from '../../../acp/session/acp-structured-agent-definitions'
 import {
-  acpHostProgramTakesNewChats,
   resolveAcpLaunchCommand,
   selectAcpHostAccountHome,
   selectAcpHostAccountHomeForCatalog
@@ -29,10 +29,7 @@ import {
 } from '../model-catalog/structured-agent-model-catalog-discovery'
 import { resolveStructuredAgentCommand } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
-import {
-  isManagedAgentCli,
-  managedAgentCli
-} from '../../../managed-agent-cli/managed-agent-cli-registry'
+import { managedAgentCli } from '../../../managed-agent-cli/managed-agent-cli-registry'
 import type {
   StructuredAgentAccountHomeRequest,
   StructuredAgentChatProgram,
@@ -46,7 +43,7 @@ export type StructuredAgentRuntimeCatalogEntry =
 
 // Why the host's data folder: a start runs Orca's installed release before PATH.
 function acpChatProgram(spec: AcpLaunchSpec): StructuredAgentChatProgram {
-  const { agent, managedRuntime } = spec
+  const { managedRuntime } = spec
   return {
     resolve: (shellEnv, commandSettings) => {
       const env = { ...shellEnv, ...spec.env }
@@ -54,12 +51,11 @@ function acpChatProgram(spec: AcpLaunchSpec): StructuredAgentChatProgram {
       return { ...resolveAcpLaunchCommand(spec, env, options), env }
     },
     ...(managedRuntime ? { installable: () => managedRuntime.pin() !== null } : {}),
-    // Hosts without the user's own install can install Orca's copy.
-    ...(isManagedAgentCli(agent) ? { installable: () => managedAgentCli(agent).available() } : {}),
     ...(spec.hostBackend
       ? {
-          hostAlternative: (shellEnv, settings) =>
-            acpHostProgramTakesNewChats(spec, shellEnv, getProfileUserDataPath(), settings),
+          hostAlternative: async (shellEnv, settings) =>
+            (await selectAcpHostAccountHome(spec, shellEnv, getProfileUserDataPath(), settings)) !==
+            null,
           ...(managedRuntime ? { onlyHostAlternative: () => managedRuntime.pin() === null } : {})
         }
       : {})
@@ -82,9 +78,6 @@ function cliChatProgram(agent: 'claude' | 'codex'): StructuredAgentChatProgram {
 function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
   const { minimumVersions } = spec
   return {
-    ...(spec.hostBackend?.followsSelectionBeforeFirstTurn
-      ? { followsSelectionBeforeFirstTurn: true as const }
-      : {}),
     definition: acpStructuredAgentDefinition(spec),
     chatProgram: acpChatProgram(spec),
     supportsLocation: (location) => supportsAcpStructuredLocation(spec, location),
@@ -107,24 +100,22 @@ function acpMetadata(spec: AcpLaunchSpec): StructuredAgentRuntimeMetadata {
     // New chats and their model catalog prefer a compatible host program, which a chat's account
     // home then pins; reads such as Orca's own sign-in keep the agent's account.
     resolveAccountHome: async (
-      { launchEnv, purpose, permissionMode },
+      { launchEnv, purpose, permissionMode, bot },
       { stateDirectory, hostLaunchEnvironment, hostSettings }
     ) => {
       // A host program without the chat's permission mode never takes it; `own` sets none.
       const host =
         spec.hostBackend &&
         (purpose === 'launch' || purpose === 'catalog') &&
+        !(bot && botAgentNeedsManagedRuntime(spec.agent)) &&
         (permissionMode === undefined ||
           permissionMode === 'own' ||
           spec.hostBackend.spec.permissionModeConfig?.values[permissionMode] !== undefined)
           ? await hostLaunchEnvironment(spec.agent)
               .then((env) =>
-                purpose === 'catalog'
-                  ? selectAcpHostAccountHomeForCatalog(spec, env, stateDirectory, hostSettings())
-                  : // A chat starting is someone using the agent, so its program may be asked.
-                    selectAcpHostAccountHome(spec, env, stateDirectory, hostSettings(), {
-                      startsProgram: true
-                    })
+                (purpose === 'catalog'
+                  ? selectAcpHostAccountHomeForCatalog
+                  : selectAcpHostAccountHome)(spec, env, stateDirectory, hostSettings())
               )
               .catch(() => null)
           : null
@@ -227,4 +218,9 @@ export function supportedStructuredSeedOptions(
   return Object.fromEntries(
     Object.entries(options ?? {}).filter(([key]) => definition?.restingOptions.acceptsKey(key))
   )
+}
+
+/** Whether this host has Orca's managed runtime for `agent`, as its agent list publishes it. */
+export function hostHasManagedRuntime(agent: string): boolean {
+  return structuredAgentRuntimeMetadata(agent)?.definition.managedRuntime?.() === true
 }

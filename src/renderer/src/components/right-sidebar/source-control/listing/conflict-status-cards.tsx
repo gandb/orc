@@ -94,8 +94,7 @@ export function ConflictSummaryCard({
           <GitMerge className="size-3.5" />
           {t('auto.components.right.sidebar.SourceControl.27a50fe970', 'Review conflicts')}
         </Button>
-        {/* Rebase abort lives on the base-row strip beside Continue. */}
-        {conflictOperation === 'merge' && onAbortOperation ? (
+        {(conflictOperation === 'merge' || conflictOperation === 'rebase') && onAbortOperation ? (
           <Button
             type="button"
             variant="outline"
@@ -105,7 +104,9 @@ export function ConflictSummaryCard({
             onClick={() => onAbortOperation(conflictOperation)}
           >
             {isAbortingOperation ? <RefreshCw className="size-3.5 animate-spin" /> : null}
-            {t('auto.components.right.sidebar.SourceControl.540ca8f78c', 'Abort merge')}
+            {conflictOperation === 'rebase'
+              ? t('auto.components.right.sidebar.SourceControl.425f138269', 'Abort rebase')
+              : t('auto.components.right.sidebar.SourceControl.540ca8f78c', 'Abort merge')}
           </Button>
         ) : null}
         {children}
@@ -203,7 +204,7 @@ export function OperationBanner({
             {t('auto.components.right.sidebar.SourceControl.f6cb48b6fe', 'Resolve with AI')}
           </Button>
         ) : null}
-        {conflictOperation === 'merge' && onAbortOperation ? (
+        {(conflictOperation === 'merge' || conflictOperation === 'rebase') && onAbortOperation ? (
           <Button
             type="button"
             variant="outline"
@@ -213,7 +214,9 @@ export function OperationBanner({
             onClick={() => onAbortOperation(conflictOperation)}
           >
             {isAbortingOperation ? <RefreshCw className="size-3.5 animate-spin" /> : null}
-            {t('auto.components.right.sidebar.SourceControl.540ca8f78c', 'Abort merge')}
+            {conflictOperation === 'rebase'
+              ? t('auto.components.right.sidebar.SourceControl.425f138269', 'Abort rebase')
+              : t('auto.components.right.sidebar.SourceControl.540ca8f78c', 'Abort merge')}
           </Button>
         ) : null}
         {children}

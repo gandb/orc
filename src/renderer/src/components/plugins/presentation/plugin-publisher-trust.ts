@@ -30,12 +30,11 @@ export type PluginPublisherNotice = 'none' | 'translations' | 'code'
 export function pluginPublisherNotice(
   subject: PluginSafetySubject & {
     official: boolean
-    managedByTeams?: string[] | undefined
     /** Its catalog types; null when nothing verified says yet. */
     types: readonly PluginCatalogType[] | null
   }
 ): PluginPublisherNotice {
-  if (subject.official || subject.managedByTeams) {
+  if (subject.official) {
     return 'none'
   }
   if (!isSafeContentOnlyPlugin(subject)) {

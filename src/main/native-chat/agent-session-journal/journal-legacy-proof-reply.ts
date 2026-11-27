@@ -23,13 +23,7 @@ export function legacyProofReply(
     if (!(error instanceof JournalLegacyRetentionError)) {
       throw error
     }
-    const page = {
-      next: null,
-      sessions: [],
-      retained: error.message,
-      reason: error.reason,
-      artifact: error.artifact
-    }
+    const page = { next: null, sessions: [], retained: error.message, reason: error.reason }
     return { type: 'legacy-proof', id, page }
   }
 }

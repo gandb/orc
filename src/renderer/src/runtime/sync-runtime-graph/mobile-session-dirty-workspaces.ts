@@ -148,9 +148,7 @@ export function collectDirtyMobileSessionWorkspaces(
   }
   if (
     before.browserPagesByWorkspace !== after.browserPagesByWorkspace ||
-    before.browserCertificateFailuresByPageId !== after.browserCertificateFailuresByPageId ||
-    before.browserAudiblePageIds !== after.browserAudiblePageIds ||
-    before.browserAudioMutedTabIds !== after.browserAudioMutedTabIds
+    before.browserCertificateFailuresByPageId !== after.browserCertificateFailuresByPageId
   ) {
     for (const [worktreeId, workspaces] of Object.entries(next.publication.browserTabsByWorktree)) {
       if (workspaces.length > 0) {

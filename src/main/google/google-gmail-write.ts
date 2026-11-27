@@ -1,7 +1,6 @@
 // Gmail writes for `orca gmail draft|send|archive|label|mark-read`. Mail is drafted first and sent
 // as its own step; a reply stays in its thread, and a revised draft keeps what it doesn't change.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import type {
   GmailDraftView,
   GmailModifyView,
@@ -17,8 +16,7 @@ import {
   type GmailDraftArgs
 } from './google-gmail-draft-compose'
 import { header, MessageSchema } from './google-gmail-message'
-import { GMAIL, GMAIL_CALLS_AT_ONCE, inBatches } from './google-gmail-read'
-import { parseGmailRef } from './google-gmail-ref'
+import { GMAIL, GMAIL_CALLS_AT_ONCE, inBatches, parseGmailRef } from './google-gmail-read'
 import { randomBytes } from 'node:crypto'
 import { splitAddresses } from '../../shared/google/email-address-list'
 import { buildMimeMessage } from './gmail-mime-message'
@@ -27,12 +25,10 @@ export type { GmailDraftArgs }
 
 const UPLOAD = 'https://gmail.googleapis.com/upload/gmail/v1/users/me'
 
-const DraftSchema = lazyZodSchema(() => z.object({ id: z.string(), message: MessageSchema }))
-const SentSchema = lazyZodSchema(() => z.object({ id: z.string(), threadId: z.string() }))
-const LabelSchema = lazyZodSchema(() =>
-  z.object({ id: z.string(), name: z.string(), type: z.string().optional() })
-)
-const LabelsSchema = lazyZodSchema(() => z.object({ labels: z.array(LabelSchema).default([]) }))
+const DraftSchema = z.object({ id: z.string(), message: MessageSchema })
+const SentSchema = z.object({ id: z.string(), threadId: z.string() })
+const LabelSchema = z.object({ id: z.string(), name: z.string(), type: z.string().optional() })
+const LabelsSchema = z.object({ labels: z.array(LabelSchema).default([]) })
 
 /** `gmail:draft:<id>` as draft prints it, or a bare draft id. */
 export function parseDraftRef(ref: string): string {
@@ -229,7 +225,6 @@ async function labelIds(
     )
     ids.push(made.id)
     created.push(made.name)
-    existing.push(made)
   }
   return { ids, created }
 }

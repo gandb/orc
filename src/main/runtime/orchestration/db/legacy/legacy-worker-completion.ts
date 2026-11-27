@@ -90,15 +90,10 @@ export function setLegacyCompatibilityPrincipalStatus(
        WHERE id = ? AND status = 'committed'`
     )
     .run(status, id)
-  const principal = this.getLegacyCompatibilityPrincipal(id)
-  if (changed.changes && principal) {
-    this.crewChanges.notify(
-      Object.assign(new Set(['topology'] as const), {
-        trafficAddresses: new Set([`run:${principal.run_id}`])
-      })
-    )
+  if (changed.changes) {
+    this.crewChanges.notify(new Set(['topology']))
   }
-  return principal
+  return this.getLegacyCompatibilityPrincipal(id)
 }
 
 export function getLegacyOperationReceipt(

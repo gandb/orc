@@ -24,8 +24,7 @@ export function MobileNativeChatComposerAttachButton({
   structured: boolean
   isAttaching: boolean
   disabled: boolean
-  /** A structured chat's add-to-message sheet; without it the button opens the photo library. */
-  menu?: {
+  menu: {
     openFileMenu: () => void
     openSlashMenu: (kind: 'skill' | 'command') => void
     skillCount: number
@@ -34,8 +33,7 @@ export function MobileNativeChatComposerAttachButton({
   const t = useMobileTranslation()
   const [attachOpen, setAttachOpen] = useState(false)
   // A terminal-backed chat has only photos to add, so its + opens the library at once.
-  const sheet = structured ? menu : undefined
-  const attachPress = sheet ? () => setAttachOpen(true) : onAttachImage
+  const attachPress = structured ? () => setAttachOpen(true) : onAttachImage
   if (!attachPress) {
     return null
   }
@@ -43,7 +41,7 @@ export function MobileNativeChatComposerAttachButton({
     <>
       <Pressable
         accessibilityLabel={
-          sheet
+          structured
             ? t('chat.composer.addToMessage', 'Add to message')
             : t('chat.composer.attachImage', 'Attach image')
         }
@@ -58,19 +56,17 @@ export function MobileNativeChatComposerAttachButton({
           <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
         )}
       </Pressable>
-      {sheet ? (
+      {structured ? (
         <ActionSheetModal
           visible={attachOpen}
           onClose={() => setAttachOpen(false)}
           actions={mobileNativeChatAttachActions({
             onPhotos: onAttachImage,
             onFiles: onAttachFiles,
-            chat: {
-              onWorkspaceFile: sheet.openFileMenu,
-              onSkills: () => sheet.openSlashMenu('skill'),
-              onCommands: () => sheet.openSlashMenu('command'),
-              skillCount: sheet.skillCount
-            }
+            onWorkspaceFile: menu.openFileMenu,
+            onSkills: () => menu.openSlashMenu('skill'),
+            onCommands: () => menu.openSlashMenu('command'),
+            skillCount: menu.skillCount
           })}
         />
       ) : null}

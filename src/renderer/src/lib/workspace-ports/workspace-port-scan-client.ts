@@ -107,8 +107,7 @@ function requireWorkspacePortScanResult(value: unknown): WorkspacePortScanResult
 
 export async function runWorkspacePortScanForTarget(
   target: RuntimeClientTarget,
-  repoId?: string,
-  options?: { background?: boolean }
+  repoId?: string
 ): Promise<WorkspacePortScanResult> {
   const params = repoId ? { repoId } : {}
   if (target.kind === 'local') {
@@ -119,7 +118,7 @@ export async function runWorkspacePortScanForTarget(
       target,
       'workspacePorts.scan',
       params,
-      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS, background: options?.background }
+      { timeoutMs: WORKSPACE_PORT_RPC_TIMEOUT_MS }
     )
     return requireWorkspacePortScanResult(result)
   } catch (error) {

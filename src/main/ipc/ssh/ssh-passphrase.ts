@@ -1,14 +1,25 @@
+import { ipcMain, type BrowserWindow } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { SSH_CREDENTIAL_TIMEOUT_MS } from '../../ssh/connection/ssh-connection-timing'
 import type { SshCredentialKind } from '../../ssh/connection/ssh-connection-callbacks'
 import { recordSshCredentialDeclined } from '../../ssh/authentication/ssh-credential-decline'
-import { sshDesktopHost } from '../../ssh/application/ssh-desktop-host'
 const pendingRequests = new Map<
   string,
   { targetId: string; resolve: (value: string | null) => void; close: () => void }
 >()
 
+function notifyCredentialResolved(
+  getMainWindow: () => BrowserWindow | null,
+  requestId: string
+): void {
+  const win = getMainWindow()
+  if (win && !win.isDestroyed()) {
+    win.webContents.send('ssh:credential-resolved', { requestId })
+  }
+}
+
 export function requestCredential(
+  getMainWindow: () => BrowserWindow | null,
   targetId: string,
   kind: SshCredentialKind,
   detail: string,
@@ -24,7 +35,7 @@ export function requestCredential(
     }
     clearTimeout(timer)
     signal?.removeEventListener('abort', onAbort)
-    sshDesktopHost().publish('ssh:credential-resolved', { requestId })
+    notifyCredentialResolved(getMainWindow, requestId)
     resolve(value)
   }
   const onAbort = (): void => finish(null)
@@ -54,14 +65,21 @@ export function requestCredential(
   }
   signal?.addEventListener('abort', onAbort, { once: true })
 
-  if (
-    !sshDesktopHost().publish('ssh:credential-request', { requestId, targetId, kind, detail, echo })
-  ) {
+  const win = getMainWindow()
+  if (win && !win.isDestroyed()) {
+    win.webContents.send('ssh:credential-request', { requestId, targetId, kind, detail, echo })
+  } else {
     finish(null)
   }
   return promise
 }
 
-export function submitCredential(args: { requestId: string; value: string | null }): void {
-  pendingRequests.get(args.requestId)?.resolve(args.value)
+export function registerCredentialHandler(): void {
+  ipcMain.removeHandler('ssh:submitCredential')
+  ipcMain.handle(
+    'ssh:submitCredential',
+    (_event, args: { requestId: string; value: string | null }) => {
+      pendingRequests.get(args.requestId)?.resolve(args.value)
+    }
+  )
 }

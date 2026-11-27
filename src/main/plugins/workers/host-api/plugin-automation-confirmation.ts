@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { suggestionPathBasename } from '../../../../shared/worktree/naming/worktree-name-suggestion'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import type { PluginHostMethodContext } from './plugin-host-method-bind'
@@ -14,12 +13,10 @@ import type {
   PluginConfirmationSubject
 } from '../../consent/plugin-confirmation-subject'
 
-const automationShowAnswer = lazyZodSchema(() => z.object({ automation: automationAnswer }))
-const repoListAnswer = lazyZodSchema(() =>
-  z.object({
-    repos: z.array(z.object({ id: z.string(), displayName: z.string().optional() }))
-  })
-)
+const automationShowAnswer = z.object({ automation: automationAnswer })
+const repoListAnswer = z.object({
+  repos: z.array(z.object({ id: z.string(), displayName: z.string().optional() }))
+})
 
 export type PluginAutomationRefusal = { reason: 'cancelled' | 'consent-unavailable' | 'changed' }
 

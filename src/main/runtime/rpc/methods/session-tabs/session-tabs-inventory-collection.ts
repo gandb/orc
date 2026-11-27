@@ -51,12 +51,7 @@ function projectInventory(
 ): SessionTabsInventory {
   return {
     snapshots: inventory.snapshots.map((snapshot) =>
-      projectSessionTabsForClient(
-        snapshot,
-        context.clientKind,
-        context.clientCapabilities,
-        context.runtime
-      )
+      projectSessionTabsForClient(snapshot, context.clientKind, context.clientCapabilities)
     ),
     ...(inventory.authoritative && clientUnderstandsAuthoritativeInventory(context)
       ? { authoritative: true as const }

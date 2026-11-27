@@ -11,6 +11,7 @@ import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-ho
 import { resolveWorktreeHostRouting } from './catalog/worktree-launch-host-repo'
 import { isFloatingWorkspaceSelector } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import { RuntimeMarkdownTabOperations } from '../files/paths/runtime-markdown-tab-operations'
+import { resolveDirectoryConversationLaunchTarget } from './directory-conversation-launch-target'
 export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOperations {
   protected abstract floatingWorkspaceToResolvedWorktree(
     ...args: Parameters<
@@ -65,6 +66,14 @@ export abstract class RuntimeWorkspaceFileTargets extends RuntimeMarkdownTabOper
     worktree: ResolvedWorktree
     executionHostId: ExecutionHostId
   }> {
+    const directory = resolveDirectoryConversationLaunchTarget(worktreeSelector, () =>
+      this.requireStore().getSettings()
+    )
+    if (directory) {
+      const { scope } = await directory
+      const worktree = this.floatingWorkspaceToResolvedWorktree(scope.path)
+      return { worktree: { ...worktree, id: scope.id }, executionHostId: LOCAL_EXECUTION_HOST_ID }
+    }
     // Floating workspaces have no row; resolve their authority centrally.
     if (isFloatingWorkspaceSelector(worktreeSelector)) {
       return {

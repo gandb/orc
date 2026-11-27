@@ -11,14 +11,14 @@ export function getBundledWebClientRoot(): string | undefined {
 }
 
 export async function printServeReady(options: ServeOptions): Promise<void> {
-  const runtime = state.core.runtime
-  const runtimeRpc = state.core.runtimeRpc
+  const runtime = state.runtime
+  const runtimeRpc = state.runtimeRpc
   if (!runtime || !runtimeRpc) {
     throw new Error('Runtime server must be initialized before printing serve readiness')
   }
   // Validate project root before pairing publication can persist a pending device.
   const output = servePublishMode(options)
-  await state.core.serveReadinessPublisher.publish(
+  await state.serveReadinessPublisher.publish(
     {
       runtimeId: runtime.getRuntimeId(),
       ...(await buildServePairingReadiness(options, runtimeRpc)),

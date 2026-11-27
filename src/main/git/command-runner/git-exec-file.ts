@@ -25,10 +25,7 @@ import {
   GitCommandTimeoutError,
   gitCommandTimeoutMs
 } from '../../../shared/git/commands/git-command-timeout'
-import {
-  classifyGitCommand,
-  findGitSubcommandIndex
-} from '../../../shared/git/commands/git-command-classification'
+import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
 import { createAbortError } from './process-capture/abort-error'
 import { readCapturedGitBuffer, readCapturedGitString } from './process-capture/captured-git-output'
 import { runUnlessGitCwdKnownMissing } from './host-routing/missing-git-spawn-cwd'
@@ -85,11 +82,6 @@ async function gitExecFileAsyncUnlocked(
       // Which Git ran: a project's runtime can route it into a distro whatever its cwd.
       span?.setAttribute('git.runs_in', gitRunsIn(resolved))
       const timeoutMs = gitCommandTimeoutMs(args, options.timeout, options.timeoutMsForTest)
-      const readOnly = classifyGitCommand(args) === 'read'
-      // ls-remote is network but writes nothing, so like a read it holds no fence past its worker.
-      const holdsNoFence = readOnly || args[findGitSubcommandIndex(args)] === 'ls-remote'
-      // Set once a child's worker is lost: its permit is back in the pool, so nothing may replay on it.
-      let workerLost = false
       const capture = (
         command: ResolvedCommand
       ): Promise<{ stdout: string | Buffer; stderr: string | Buffer }> => {
@@ -97,7 +89,10 @@ async function gitExecFileAsyncUnlocked(
         terminationState.current = new Promise<void>((resolve) => {
           reportTerminated = resolve
         })
-        options.observeChildTermination?.(terminationState.current, !readOnly)
+        options.observeChildTermination?.(
+          terminationState.current,
+          classifyGitCommand(args) !== 'read'
+        )
         const captureOptions = {
           cwd: command.cwd,
           ownedPosixGroup: process.platform !== 'win32' && !command.wsl,
@@ -113,15 +108,6 @@ async function gitExecFileAsyncUnlocked(
           // Admission already passed; the capture rechecks at the spawn call itself.
           ...(options.canStart ? { canStart: options.canStart } : {}),
           onChildTerminated: reportTerminated,
-          // A lost worker's child returns its permit now; a write's mutation fences keep waiting on its end,
-          // while a read (which no fence or writer observer tracks) ends with the worker.
-          onWorkerLost: () => {
-            workerLost = true
-            if (!holdsNoFence) {
-              grant.release()
-            }
-          },
-          workerLossEndsLifetime: holdsNoFence,
           ...(options.onStderr ? { onStderr: options.onStderr } : {}),
           ...(timeoutMs === undefined
             ? {}
@@ -185,17 +171,13 @@ async function gitExecFileAsyncUnlocked(
         }
         return await runCapturedCommand()
       } catch (error) {
-        if (workerLost) {
-          throw error
-        }
         return await retryGitFetchRefRace(
           args,
           error,
           runCapturedCommand,
           () => terminationState.current,
           options.signal,
-          // A replay after a lost worker would run on a permit already returned.
-          () => !workerLost && options.canStart?.() !== false
+          options.canStart
         )
       } finally {
         releaseGitAdmissionAfter(terminationState.current, grant)
@@ -228,8 +210,7 @@ export function gitExecFileAsync(args: string[], callerOptions: GitExecOptions) 
             command.cwd,
             options.signal,
             () => gitExecFileAsyncUnlocked(args, options, terminationState),
-            command.gitDir,
-            process.platform === 'win32' ? () => terminationState.current : undefined
+            command.gitDir
           )
         : gitExecFileAsyncUnlocked(args, options, terminationState)
     )
@@ -294,8 +275,6 @@ async function gitExecFileAsyncBufferInSpan(
         env: untranslatedGitOutputEnv(options.env),
         admissionTier: options.admissionTier,
         onChildTerminated: reportTerminated,
-        // A buffered read holds only admission, so a lost worker ends it.
-        workerLossEndsLifetime: true,
         ...(timeoutMs === undefined
           ? {}
           : { createTimeoutError: () => new GitCommandTimeoutError(timeoutMs) })

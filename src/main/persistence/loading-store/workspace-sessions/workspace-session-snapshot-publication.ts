@@ -33,38 +33,22 @@ import { preserveMissingWorkspaceSessionTerminalBindings } from './workspace-ses
 import type { SessionSnapshotOperations } from './session-snapshot-operations'
 import { getSessionSnapshotOperationsContext } from './session-snapshot-operations-context'
 import { scheduleSave } from '../profile-writing/write-scheduling'
-import {
-  membershipRewritesFor,
-  withStoreRewrites,
-  type WrittenWorkspaceScope
-} from './workspace-session-write-listeners'
 import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
 
 export function setLocalWorkspaceSession(
   owner: SessionSnapshotOperations,
   session: PersistedState['workspaceSession'],
-  deferSnapshotFiles = false,
-  written?: WrittenWorkspaceScope
+  deferSnapshotFiles = false
 ): void {
   const context = getSessionSnapshotOperationsContext(owner)
   const prior = context.runtime.state.workspaceSession
-  const rewrites = membershipRewritesFor(written)
-  // A prune can strip scrollback from workspaces the caller never named.
-  let pruned = false
-  const pruneScrollback = (next: WorkspaceSessionState): WorkspaceSessionState => {
-    const kept = pruneLocalTerminalScrollbackBuffers(next, context.runtime.state.repos)
-    pruned ||= kept !== next
-    return kept
-  }
   session = keepWslMoveFrozenSessionsForStore(session, prior)
   // Quit staging bypasses caller guards; preserve runtime fields at the shared write boundary.
-  session = dropClosedTerminalTabs(
-    preserveRuntimeAuthoredWorkspaceSessionFields(session, prior),
-    undefined,
-    rewrites?.worktreeIds
+  session = dropClosedTerminalTabs(preserveRuntimeAuthoredWorkspaceSessionFields(session, prior))
+  session = sanitizeWorkspaceSessionTerminalRetirements(session, prior)
+  session = pruneWorkspaceSessionBrowserHistory(
+    pruneLocalTerminalScrollbackBuffers(session, context.runtime.state.repos)
   )
-  session = sanitizeWorkspaceSessionTerminalRetirements(session, prior, rewrites)
-  session = pruneWorkspaceSessionBrowserHistory(pruneScrollback(session))
 
   // Recover bindings from stale pre-spawn snapshots without reviving proven closes.
   const normalized = normalizeWorkspaceSessionPaneIdentities(session, prior?.terminalLayoutsByTabId)
@@ -117,15 +101,13 @@ export function setLocalWorkspaceSession(
     context.runtime.state.sshRemotePtyLeases = remappedLeases.leases
   }
   session = preserveMissingWorkspaceSessionTerminalBindings(session, prior, context.bindingRecovery)
-  session = pruneScrollback(session)
-  let migratedTabIds: readonly string[] = []
+  session = pruneLocalTerminalScrollbackBuffers(session, context.runtime.state.repos)
   if (!deferSnapshotFiles) {
     const migratedScrollback = migrateWorkspaceSessionTerminalScrollbackSnapshots(
       session,
       context.runtime.terminalScrollbackSnapshotStorage
     )
     session = migratedScrollback.session
-    migratedTabIds = migratedScrollback.tabIds
     deleteRemovedTerminalScrollbackSnapshots(
       prior,
       session,
@@ -134,7 +116,7 @@ export function setLocalWorkspaceSession(
     )
   }
   // Apply group ordering after prior steps finish rebasing stored rows.
-  session = orderTerminalRowsByTabGroups(session, rewrites?.worktreeIds)
+  session = orderTerminalRowsByTabGroups(session)
   context.runtime.state.workspaceSession = session
   if (deferSnapshotFiles) {
     enqueueTerminalScrollbackSnapshotWork(owner, prior, session)
@@ -154,11 +136,7 @@ export function setLocalWorkspaceSession(
     scheduleSave(
       context.scheduling,
       remappedLeases.changed ? ['workspaceSession', 'sshRemotePtyLeases'] : ['workspaceSession'],
-      LOCAL_EXECUTION_HOST_ID,
-      // Renormalized pane ids can belong to any workspace.
-      normalized.changed || remappedLeases.changed || pruned
-        ? undefined
-        : withStoreRewrites(written, rewrites, migratedTabIds)
+      LOCAL_EXECUTION_HOST_ID
     )
   }
 }

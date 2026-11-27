@@ -11,7 +11,7 @@ import {
 import {
   restartContinuationHistory,
   type RestartContinuationOutcome
-} from './native-chat-restart-continuation-outcomes'
+} from './native-chat-restart-action-notifications'
 
 export type RestartContinuationBatchResult = {
   attempted: string[]
@@ -20,13 +20,11 @@ export type RestartContinuationBatchResult = {
   failed?: readonly ResumeFailure[]
 }
 
-/** One immutable selection; uncertainty ends dispatch without attributing an outcome to its tail.
- *  `followHostLaunch`: the host's own launch action took the selection; wait for its answer instead. */
+/** One immutable selection; uncertainty ends dispatch without attributing an outcome to its tail. */
 export async function continueRestartChunks(
   target: RuntimeClientTarget,
   requested: readonly string[],
   owner: {
-    followHostLaunch?: boolean
     current: () => boolean
     publish: (offer: NativeChatRestartOffer) => void
     refresh: () => Promise<HostOfferRead>
@@ -39,9 +37,8 @@ export async function continueRestartChunks(
     continued: [],
     skipped: new Set()
   }
-  const size = owner.followHostLaunch ? requested.length : 512
-  for (let offset = 0; offset < requested.length && owner.current(); offset += size) {
-    const chunk = requested.slice(offset, offset + size)
+  for (let offset = 0; offset < requested.length && owner.current(); offset += 512) {
+    const chunk = requested.slice(offset, offset + 512)
     result.attempted.push(...chunk)
     try {
       const answer = await callStructuredAgentSession<
@@ -51,10 +48,8 @@ export async function continueRestartChunks(
         }
       >(
         target,
-        owner.followHostLaunch
-          ? 'agentSession.restartLaunchSettled'
-          : 'agentSession.restartContinue',
-        owner.followHostLaunch ? {} : { sessionIds: chunk },
+        'agentSession.restartContinue',
+        { sessionIds: chunk },
         {
           beforeSend: () => {
             if (!owner.current()) {
@@ -82,7 +77,8 @@ export async function continueRestartChunks(
       result.continued.push(
         ...restartContinuationHistory(
           chunk.filter((id) => !result.skipped.has(id)),
-          answer.continued
+          answer.continued,
+          listed
         )
       )
     } catch (error) {

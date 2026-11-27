@@ -81,15 +81,6 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
       : null
   }
 
-  /** A tab's guest, or a popup's window listed as a page beside it. */
-  private pageWebContentsId(browserPageId: string): number | undefined {
-    return (
-      this.webContentsIdByTabId.get(browserPageId) ??
-      this.resolvePopupPageWebContentsId(browserPageId) ??
-      undefined
-    )
-  }
-
   getWorktreeIdForTab(browserTabId: string): string | undefined {
     return this.worktreeIdByTabId.get(this.getOwningTabIdForPage(browserTabId))
   }
@@ -155,14 +146,17 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
   }
 
   getBrowserPageLoadError(browserPageId: string): BrowserLoadError | null {
-    const webContentsId = this.pageWebContentsId(browserPageId)
+    const webContentsId =
+      this.webContentsIdByTabId.get(browserPageId) ??
+      this.resolvePopupPageWebContentsId(browserPageId) ??
+      undefined
     return webContentsId === undefined
       ? null
       : (this.loadErrorsByGuestId.get(webContentsId) ?? null)
   }
 
   getBrowserPageRemoteTabFaviconUrl(browserPageId: string): string | null {
-    const webContentsId = this.pageWebContentsId(browserPageId)
+    const webContentsId = this.webContentsIdByTabId.get(browserPageId)
     return webContentsId === undefined
       ? null
       : (this.remoteTabFaviconUrlByGuestId.get(webContentsId) ?? null)
@@ -171,26 +165,12 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
   getBrowserPageNavigationState(
     browserPageId: string
   ): { loading: boolean; canGoBack: boolean; canGoForward: boolean } | null {
-    const webContentsId = this.pageWebContentsId(browserPageId)
+    const webContentsId = this.webContentsIdByTabId.get(browserPageId)
     const guest = webContentsId === undefined ? undefined : webContents.fromId(webContentsId)
     if (!guest || guest.isDestroyed()) {
       return null
     }
     return { loading: guest.isLoadingMainFrame(), ...readGuestNavigationState(guest) }
-  }
-
-  /** Session rows carry sound flags only when set, so silent pages and older readers see none. */
-  getBrowserPageAudioRowFields(browserPageId: string): { audible?: true; audioMuted?: true } {
-    const webContentsId = this.pageWebContentsId(browserPageId)
-    const guest = webContentsId === undefined ? undefined : webContents.fromId(webContentsId)
-    if (!guest || guest.isDestroyed()) {
-      // A page freed for memory keeps its tab and the mute it wakes with.
-      return this.mutedOffscreenPageIds.has(browserPageId) ? { audioMuted: true } : {}
-    }
-    return {
-      ...(guest.isCurrentlyAudible() ? { audible: true as const } : {}),
-      ...(guest.isAudioMuted() ? { audioMuted: true as const } : {})
-    }
   }
 
   getBrowserPageCertificateFailure(browserPageId: string): BrowserCertificateFailure | null {
@@ -255,13 +235,18 @@ export abstract class BrowserManagerQueries extends BrowserManagerRegistration {
 
   protected notifyBrowserGuestStateChanged(webContentsId: number): void {
     this.offscreenGuestStateNotices.cancel(String(webContentsId))
-    if (!this.isListedAsServerPage(webContentsId)) {
+    if (!this.offscreenGuestIds.has(webContentsId)) {
       return
     }
-    const browserPageId = this.resolveBrowserTabIdForGuestWebContentsId(webContentsId)
+    const browserPageId = this.tabIdByWebContentsId.get(webContentsId)
     const worktreeId = browserPageId ? this.worktreeIdByTabId.get(browserPageId) : null
     if (worktreeId) {
-      this.notifyWorktreeBrowserGuestStateChanged(worktreeId)
+      // Isolate listener exceptions from Electron event dispatch.
+      try {
+        this.browserGuestStateChangedListener?.(worktreeId)
+      } catch (error) {
+        console.error('[browser-manager] browserGuestStateChanged listener failed', error)
+      }
     }
   }
 

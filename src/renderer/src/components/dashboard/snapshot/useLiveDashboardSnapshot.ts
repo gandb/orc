@@ -1,10 +1,8 @@
-import { useMemo, useRef } from 'react'
-import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useMemo } from 'react'
 import { useAppStore } from '@/store/index'
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import type { DashboardSnapshot } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { buildDashboardSnapshot } from './build-dashboard-snapshot'
-import { createDashboardSnapshotReuse } from './dashboard-snapshot-reuse'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -17,13 +15,11 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
   const tabsByWorktree = useAppStore((s) => s.tabsByWorktree)
   const unifiedTabsByWorktree = useAppStore((s) => s.unifiedTabsByWorktree)
-  const statusProjection = useAppStore((s) => s.agentStatusByPaneKey.projection)
-  const statusCursor = useAppStore((s) => s.agentStatusByPaneKey.projection.changeCursor())
+  const agentStatusByPaneKey = useAppStore((s) => s.agentStatusByPaneKey)
   const migrationUnsupportedByPtyId = useAppStore((s) => s.migrationUnsupportedByPtyId)
   const runtimeAgentOrchestrationByPaneKey = useAppStore(
     (s) => s.runtimeAgentOrchestrationByPaneKey
   )
-  const remoteAgentOrchestrationByHost = useAppStore((s) => s.remoteAgentOrchestrationByHost)
   const terminalLayoutsByTabId = useAppStore((s) => s.terminalLayoutsByTabId)
   const ptyIdsByTabId = useAppStore((s) => s.ptyIdsByTabId)
   const runtimePaneTitlesByTabId = useAppStore((s) => s.runtimePaneTitlesByTabId)
@@ -41,7 +37,7 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
   const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
   const sshConnectionStates = useAppStore((s) => s.sshConnectionStates)
   const sshStateByEnvironment = useAppStore((s) => s.sshStateByEnvironment)
-  const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
+  const runtimeStatusByEnvironmentId = useAppStore((s) => s.runtimeStatusByEnvironmentId)
   const restoredRuntimeHostIdByWorkspaceSessionKey = useAppStore(
     (s) => s.restoredRuntimeHostIdByWorkspaceSessionKey
   )
@@ -55,9 +51,6 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
   const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
   const activeWorkspaceExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
 
-  const reuse = useRef<ReturnType<typeof createDashboardSnapshotReuse>>(undefined!)
-  reuse.current ??= createDashboardSnapshotReuse()
-
   return useMemo(
     // Read the clock when the freshness epoch invalidates this memo, matching row derivation.
     () =>
@@ -70,10 +63,9 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
           worktreesByRepo,
           tabsByWorktree,
           unifiedTabsByWorktree,
-          agentStatusByPaneKey: useAppStore.getState().agentStatusByPaneKey,
+          agentStatusByPaneKey,
           migrationUnsupportedByPtyId,
           runtimeAgentOrchestrationByPaneKey,
-          remoteAgentOrchestrationByHost,
           terminalLayoutsByTabId,
           ptyIdsByTabId,
           runtimePaneTitlesByTabId,
@@ -97,8 +89,7 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
           // Read launch identity non-reactively because Shift+Enter routing does not depend on it; match the bridge gate.
           agentLaunchConfigByPaneKey: useAppStore.getState().agentLaunchConfigByPaneKey
         },
-        Date.now(),
-        { reuse: reuse.current }
+        Date.now()
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
@@ -106,11 +97,9 @@ export function useLiveDashboardSnapshot(): DashboardSnapshot {
       worktreesByRepo,
       tabsByWorktree,
       unifiedTabsByWorktree,
-      statusProjection,
-      statusCursor,
+      agentStatusByPaneKey,
       migrationUnsupportedByPtyId,
       runtimeAgentOrchestrationByPaneKey,
-      remoteAgentOrchestrationByHost,
       terminalLayoutsByTabId,
       ptyIdsByTabId,
       runtimePaneTitlesByTabId,

@@ -20,10 +20,6 @@ import {
   shouldCoordinateVisibleGitHubReview
 } from '../../slices/hosted-review/refresh/visible-hosted-review-refresh-ownership'
 
-function sameIds(a: readonly string[] | undefined, b: readonly string[]): boolean {
-  return a?.length === b.length && b.every((id, index) => a[index] === id)
-}
-
 export const createRefreshRoutingActions = (
   set: Parameters<StateCreator<AppState>>[0],
   get: Parameters<StateCreator<AppState>>[1]
@@ -33,18 +29,13 @@ export const createRefreshRoutingActions = (
   | 'reportVisibleGitHubPRRefreshCandidates'
   | 'bumpGitHubPRVisibleRefreshGeneration'
   | 'setVisibleReviewCardWorktreeIds'
-  | 'setVisibleItemPageReviewWorktreeIds'
 > => ({
   setVisibleReviewCardWorktreeIds: (ids) => {
     set((s) =>
-      sameIds(s.visibleReviewCardWorktreeIds, ids) ? s : { visibleReviewCardWorktreeIds: ids }
-    )
-  },
-  setVisibleItemPageReviewWorktreeIds: (ids) => {
-    set((s) =>
-      sameIds(s.visibleItemPageReviewWorktreeIds, ids)
+      s.visibleReviewCardWorktreeIds?.length === ids.length &&
+      ids.every((id, index) => s.visibleReviewCardWorktreeIds[index] === id)
         ? s
-        : { visibleItemPageReviewWorktreeIds: ids }
+        : { visibleReviewCardWorktreeIds: ids }
     )
   },
   enqueueGitHubPRRefresh: (worktreeId, reason, priority = 0, executionHostId) => {
@@ -93,7 +84,8 @@ export const createRefreshRoutingActions = (
 
   reportVisibleGitHubPRRefreshCandidates: async (worktreeIds, generation) => {
     set((s) =>
-      sameIds(s.visibleReviewWorktreeIds, worktreeIds)
+      s.visibleReviewWorktreeIds?.length === worktreeIds.length &&
+      worktreeIds.every((id, index) => s.visibleReviewWorktreeIds[index] === id)
         ? s
         : { visibleReviewWorktreeIds: worktreeIds }
     )

@@ -45,8 +45,7 @@ export function staleStopRow(
     }
   }
   const fences = cuts.flatMap((cut) => (cut?.by === 'replaced' ? [cut.fence] : []))
-  // A kept runtime's agent never stopped, so no quit explains its turn; a real death is said above.
-  if (!input.replaced || input.replaced.kept || fences.length === 0) {
+  if (!input.replaced || fences.length === 0) {
     return null
   }
   const fence = Math.max(...fences)

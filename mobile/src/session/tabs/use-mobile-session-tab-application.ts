@@ -1,7 +1,8 @@
 import {
   followTerminalRows,
   keepsTerminalPaneVisible,
-  withReplacedTerminalHandles
+  withReplacedTerminalHandles,
+  type TerminalRowHandles
 } from '../../terminal/session/pane-layout/mobile-terminal-pane-layout'
 import { orphanedMarkdownDraftTabs } from '../../files/session-documents/orphaned-markdown-draft-tabs'
 import {
@@ -20,14 +21,12 @@ import {
   terminalRecordsEqual
 } from '../../terminal/session/inventory/mobile-terminal-records'
 import {
+  acceptSessionSnapshot,
   applyClosedTabTombstones,
-  confirmsMirroredTabSelection,
-  keepChatsHostCannotRead,
-  useSessionSnapshotGate
+  confirmsMirroredTabSelection
 } from './session-tab-snapshot-gate'
 import type { SessionTabsApplyOutcome } from './mobile-session-tabs-stream-health'
 import { getActiveTabIdForHandle } from './terminal-tab-selection'
-import { rememberClosingTerminalHandles } from './closing-terminal-tab-handles'
 import { resolveActiveSessionTab } from './active-session-tab'
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
 import { releaseTerminalCreateLock } from '../../terminal/session/creation/terminal-create-lock'
@@ -53,8 +52,6 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     appliedSnapshotMarkerRef,
     appliedSessionTabsRevisionRef,
     closedTabTombstonesRef,
-    closingTerminalTabsRef,
-    terminalRowHandlesRef,
     setTerminalsLoaded,
     setActiveHandle,
     setActiveSessionTabId,
@@ -77,19 +74,18 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     setSplitTerminalHandles
   } = scope
   const draftOwnershipRef = useRef<DraftTabOwnership | null>(null)
-  const acceptSessionSnapshot = useSessionSnapshotGate()
+  const terminalRowHandlesRef = useRef<TerminalRowHandles>(new Map())
   const applySessionTabs = useCallback(
     (result: SessionTabsResult): SessionTabsApplyOutcome<MobileSessionTab> => {
       const diagnostics = terminalDiagnosticsRef.current
       if (!acceptSessionSnapshot(result, appliedSnapshotMarkerRef.current)) {
         return { accepted: false }
       }
-      const hostTabs = keepChatsHostCannotRead(result, sessionTabsRef.current)
       const applicationRevision = ++appliedSessionTabsRevisionRef.current
       const now = Date.now()
       let nextTabs = withRememberedNativeChatIdentity(
         withSessionTabStatusReceipts(
-          applyClosedTabTombstones(hostTabs, closedTabTombstonesRef.current, now),
+          applyClosedTabTombstones(result.tabs, closedTabTombstonesRef.current, now),
           sessionTabsRef.current,
           now
         ),
@@ -118,6 +114,8 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       if (
         result.tabs.length > 0 &&
         confirmsMirroredTabSelection(result.publicationEpoch) &&
+        result.publicationEpoch !== 'none' &&
+        result.publicationEpoch !== 'none:client-navigation' &&
         !result.clientHostedPagesUnreconciled &&
         !result.agentSessionsUnverifiable
       ) {
@@ -152,7 +150,6 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
       initialSessionAutoCreateRef.current.sawSessionTabs ||= nextTabs.length > 0
       const terminalRows = followTerminalRows(terminalRowHandlesRef.current, nextTabs)
       terminalRowHandlesRef.current = terminalRows.handles
-      rememberClosingTerminalHandles(closingTerminalTabsRef.current, terminalRows.handles)
       if (terminalRows.replaced.size > 0) {
         setSplitTerminalHandles((pair) => withReplacedTerminalHandles(pair, terminalRows.replaced))
       }
@@ -302,7 +299,9 @@ export function useMobileSessionTabApplication(scope: MobileSessionTerminalListM
     },
     [hostId, worktreeId, subscribeToTerminal, unsubscribeTerminal, setSplitTerminalHandles]
   )
-  return { applySessionTabs }
+  return {
+    applySessionTabs
+  }
 }
 
 export type MobileSessionTabApplicationModel = MobileSessionTerminalListModel &

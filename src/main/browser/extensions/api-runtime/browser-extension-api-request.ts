@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { BrowserExtensionInvokeResult } from '../../../../shared/browser/extensions/browser-extension-channels'
 import {
   BrowserExtensionApiError,
@@ -17,24 +16,22 @@ import {
   type WorkerContext
 } from './browser-extension-contexts'
 
-const invokeRequestSchema = lazyZodSchema(() =>
-  z.discriminatedUnion('type', [
-    z.object({
-      type: z.literal('call'),
-      namespace: z.string(),
-      method: z.string(),
-      args: z.array(z.unknown())
-    }),
-    z.object({
-      type: z.literal('listen'),
-      namespace: z.string(),
-      event: z.string(),
-      active: z.boolean(),
-      /** Every listener's filter (webRequest); omitted when one listener takes all events. */
-      filters: z.array(z.unknown()).optional()
-    })
-  ])
-)
+const invokeRequestSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('call'),
+    namespace: z.string(),
+    method: z.string(),
+    args: z.array(z.unknown())
+  }),
+  z.object({
+    type: z.literal('listen'),
+    namespace: z.string(),
+    event: z.string(),
+    active: z.boolean(),
+    /** Every listener's filter (webRequest); omitted when one listener takes all events. */
+    filters: z.array(z.unknown()).optional()
+  })
+])
 
 export type BrowserExtensionListenTarget =
   | { kind: 'worker'; context: WorkerContext }

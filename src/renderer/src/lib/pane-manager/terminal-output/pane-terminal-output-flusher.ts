@@ -87,8 +87,7 @@ export function flushTerminalOutputImpl(
                 terminal,
                 queuedWrite.onParsed,
                 ackCreditsParsed,
-                undefined,
-                queuedWrite.data
+                undefined
               ),
               onWriteFailure: composeWriteFailureCallback(terminal, ackCreditsParsed)
             }
@@ -96,13 +95,7 @@ export function flushTerminalOutputImpl(
         : writeBackgroundTerminalChunk(
             terminal,
             queuedWrite.data,
-            composeParsedCallback(
-              terminal,
-              queuedWrite.onParsed,
-              ackCreditsParsed,
-              undefined,
-              queuedWrite.data
-            ),
+            composeParsedCallback(terminal, queuedWrite.onParsed, ackCreditsParsed, undefined),
             composeWriteFailureCallback(terminal, ackCreditsParsed)
           )
       if (!writeAccepted) {

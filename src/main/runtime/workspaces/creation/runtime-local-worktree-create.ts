@@ -10,7 +10,7 @@ import {
   getWorktreeMirrorDistro
 } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
-  readDefaultBaseRefWithLocalGit,
+  resolveDefaultBaseRefWithLocalGit,
   type LocalGitExecOptions
 } from '../../../git/refs/resolution/repo-default-base-ref'
 
@@ -124,8 +124,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
   const baseBranchPromise = resolveWorktreeCreateBase({
     requestedBaseBranch: request.baseBranch,
     repoWorktreeBaseRef: repo.worktreeBaseRef,
-    resolveDefaultBaseRef: () => readDefaultBaseRefWithLocalGit(gitExecOptions),
-    explicitBaseHint: 'pass an explicit --base-branch',
+    resolveDefaultBaseRef: () => resolveDefaultBaseRefWithLocalGit(gitExecOptions),
     isBaseUsable: async (candidate) => {
       const remoteBase = await args.resolveRemoteTrackingBase(
         repo.path,
@@ -144,7 +143,7 @@ async function performRuntimeLocalWorktreeCreate<T>(
   const [username, baseBranch] = await Promise.all([usernamePromise, baseBranchPromise])
   if (!baseBranch) {
     throw new Error(
-      'Could not resolve a default base ref for this repo. Pass an explicit --base-branch and try again.'
+      'Could not resolve a default base ref for this repo. Pass an explicit --base and try again.'
     )
   }
   const base = await resolveRuntimeLocalWorktreeCreateBase({

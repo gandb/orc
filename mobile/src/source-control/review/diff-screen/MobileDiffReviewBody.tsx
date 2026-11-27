@@ -21,7 +21,7 @@ import type {
   MobileDiffReviewQueueItem
 } from '../diff-state/mobile-diff-review-queue'
 import type { MobileDiffReviewThread } from '../diff-actions/mobile-diff-review-github'
-import type { PrThreadActions } from '../pull-request/comments/PrThreadRow'
+import type { PRCommentCardActions } from '../pull-request/comments/PRCommentCard'
 
 type Props = {
   commentsByLine: ReadonlyMap<number, DiffComment[]>
@@ -31,10 +31,9 @@ type Props = {
   screenState: ReviewScreenState
   staleCommentIds: ReadonlySet<string>
   threadsByLine: ReadonlyMap<number, readonly MobileDiffReviewThread[]>
-  threadActions: PrThreadActions | undefined
+  threadActions: PRCommentCardActions | undefined
   selectedRange: LineRange | null
-  onSelectLines: (range: LineRange | null) => void
-  onOpenThread: (threadId: string, focusReply: boolean) => void
+  onPickLines: (range: LineRange) => void
   /** Scroll to this line once, then report it done. */
   scrollToLine: number | null
   onScrolledToLine: () => void
@@ -57,8 +56,7 @@ export function MobileDiffReviewBody({
   threadsByLine,
   threadActions,
   selectedRange,
-  onSelectLines,
-  onOpenThread,
+  onPickLines,
   scrollToLine,
   onScrolledToLine,
   onEditNote,
@@ -149,8 +147,7 @@ export function MobileDiffReviewBody({
       selectedRange={selectedRange}
       scrollToLine={scrollToLine}
       onScrolledToLine={onScrolledToLine}
-      {...(currentItem?.scope === 'commit' ? {} : { onSelectLines })}
-      onOpenThread={onOpenThread}
+      {...(currentItem?.scope === 'commit' ? {} : { onPickLines })}
       onEditNote={onEditNote}
     />
   )

@@ -13,61 +13,18 @@ import type {
 } from '../workspace-attribution/resource-usage-merge-types'
 import { MetricPair, ROW_TRAILING_GUTTER_CLS, Sparkline } from './resource-usage-metrics'
 import { isResourceSessionActivationKey } from '../session-actions/resource-session-navigation'
-import { ChatRows } from './resource-usage-chat-row'
-import { firstRuntimePaneTitle } from '../workspace-attribution/resource-session-labels'
-import { useAppStore } from '@/store/index'
 
-type SessionRowProps = {
-  session: UnifiedSessionRow
-  worktreeId: string
-  onNavigate: (tabId: string, paneKey: string | null) => void
-  onKill: (session: UnifiedSessionRow) => void
-}
-
-type RuntimePaneTitles = ReturnType<typeof useAppStore.getState>['runtimePaneTitlesByTabId']
-const RuntimePaneTitlesContext = React.createContext<RuntimePaneTitles>({})
-
-/** One store selection for every live-titled label; only those labels read it. */
-export function RuntimePaneTitlesProvider({
-  children
-}: {
-  children: React.ReactNode
-}): React.JSX.Element {
-  // oxlint-disable-next-line app-store-performance/no-whole-hot-map-selector -- one selection serves every live-titled label in the open panel; a change re-renders only those labels.
-  const titles = useAppStore((s) => s.runtimePaneTitlesByTabId)
-  return (
-    <RuntimePaneTitlesContext.Provider value={titles}>{children}</RuntimePaneTitlesContext.Provider>
-  )
-}
-
-/** A label named by a live pane title; a title change re-renders just these labels. */
-function LiveTitleLabel({
-  tabId,
-  fallback
-}: {
-  tabId: string
-  fallback: string
-}): React.JSX.Element {
-  const liveTitle = firstRuntimePaneTitle(React.useContext(RuntimePaneTitlesContext)[tabId])
-  return <>{liveTitle || fallback}</>
-}
-
-/** The row's label as shown now, read when an action needs it. */
-function currentLabel(session: UnifiedSessionRow): string {
-  const tabId = session.liveTitleTabId
-  const liveTitle = tabId
-    ? firstRuntimePaneTitle(useAppStore.getState().runtimePaneTitlesByTabId[tabId])
-    : undefined
-  return liveTitle || session.label
-}
-
-// The row keeps one element type whether or not its label is live, so a sample never remounts it.
 export function SessionRow({
   session,
   worktreeId,
   onNavigate,
   onKill
-}: SessionRowProps): React.JSX.Element {
+}: {
+  session: UnifiedSessionRow
+  worktreeId: string
+  onNavigate: (tabId: string, paneKey: string | null) => void
+  onKill: (session: UnifiedSessionRow) => void
+}): React.JSX.Element {
   const t = useTranslate()
   const clickable = session.tabId !== null && session.bound
   const handleClick = (): void => {
@@ -104,11 +61,7 @@ export function SessionRow({
         )}
       />
       <span className="text-[11px] text-muted-foreground truncate min-w-0 flex-1">
-        {session.liveTitleTabId ? (
-          <LiveTitleLabel tabId={session.liveTitleTabId} fallback={session.label} />
-        ) : (
-          session.label
-        )}
+        {session.label}
       </span>
       <MetricPair cpu={session.cpu} memory={session.memory} size="small" />
       {/* Reserve the kill gutter for alignment; paired samples are read-only, while bound local rows reveal actions on hover/focus. */}
@@ -118,8 +71,7 @@ export function SessionRow({
             type="button"
             onClick={(e) => {
               e.stopPropagation()
-              const label = currentLabel(session)
-              onKill(label === session.label ? session : { ...session, label })
+              onKill(session)
             }}
             className={cn(
               'rounded p-0.5 text-muted-foreground transition-opacity hover:bg-destructive/10 hover:text-destructive',
@@ -152,41 +104,36 @@ function BrowserRow({ browser }: { browser: BrowserWorkspace }): React.JSX.Eleme
   )
 }
 
-/** Memoized: an unchanged workspace row skips redrawing when another workspace or machine updates. */
-export const WorktreeRow = React.memo(function WorktreeRow({
+export function WorktreeRow({
   worktree,
   storeRecord,
-  isActive,
+  activeWorktreeId,
   isCollapsed,
   onToggle,
   onNavigate,
   onDelete,
   onKillSession,
-  navigateToTab,
-  onOpenChat
+  navigateToTab
 }: {
   worktree: UnifiedWorktreeRow
   storeRecord: Worktree | null
-  isActive: boolean
+  activeWorktreeId: string | null
   isCollapsed: boolean
-  onToggle: (worktreeId: string) => void
-  onNavigate: (worktreeId: string) => void
-  onDelete: (worktreeId: string) => void
+  onToggle: () => void
+  onNavigate: () => void
+  onDelete: () => void
   onKillSession: (session: UnifiedSessionRow) => void
   navigateToTab: (tabId: string, paneKey: string | null) => void
-  onOpenChat: (worktreeId: string, agentSessionId: string, runtimeHostId?: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const hasResources =
-    worktree.sessions.length > 0 ||
-    (worktree.chats?.length ?? 0) > 0 ||
-    worktree.browsers.length > 0
+  const hasResources = worktree.sessions.length > 0 || worktree.browsers.length > 0
   // Why: synthetic buckets (orphan/unattributed) have no sidebar target to reveal; real and SSH-resolved worktrees stay navigable.
   const isSynthetic =
     worktree.worktreeId === ORPHAN_WORKTREE_ID || worktree.repoId === UNATTRIBUTED_REPO_ID
   const isNavigable = !isSynthetic
   // Why: Delete needs a sidebar worktree record; hidden for synthetic/SSH-only rows and the active worktree, but the row stays navigable.
-  const showWorktreeActions = !isSynthetic && storeRecord !== null && !isActive
+  const showWorktreeActions =
+    !isSynthetic && storeRecord !== null && worktree.worktreeId !== activeWorktreeId
   const isMainWorktree = storeRecord?.isMainWorktree ?? false
   const rowLabel = storeRecord?.displayName?.trim() || worktree.worktreeName
 
@@ -196,7 +143,7 @@ export const WorktreeRow = React.memo(function WorktreeRow({
         {hasResources ? (
           <button
             type="button"
-            onClick={() => onToggle(worktree.worktreeId)}
+            onClick={onToggle}
             className="pl-2 py-2 pr-0.5 shrink-0"
             aria-label={
               isCollapsed
@@ -224,7 +171,7 @@ export const WorktreeRow = React.memo(function WorktreeRow({
         )}
         <button
           type="button"
-          onClick={() => onNavigate(worktree.worktreeId)}
+          onClick={onNavigate}
           aria-label={t(
             'auto.components.status.bar.ResourceUsageStatusSegment.d659d71d2d',
             'Resume workspace {{value0}}',
@@ -262,7 +209,7 @@ export const WorktreeRow = React.memo(function WorktreeRow({
                   <TooltipTrigger asChild>
                     <button
                       type="button"
-                      onClick={() => onDelete(worktree.worktreeId)}
+                      onClick={onDelete}
                       disabled={isMainWorktree}
                       aria-label={t(
                         'auto.components.status.bar.ResourceUsageStatusSegment.16bc3c998a',
@@ -303,15 +250,6 @@ export const WorktreeRow = React.memo(function WorktreeRow({
         </div>
       </div>
 
-      {!isCollapsed && worktree.chats && (
-        <ChatRows
-          chats={worktree.chats}
-          worktreeId={worktree.worktreeId}
-          runtimeHostId={worktree.runtimeHostId}
-          unplaced={worktree.unplaced}
-          onOpenChat={onOpenChat}
-        />
-      )}
       {!isCollapsed &&
         worktree.sessions.map((session) => (
           <SessionRow
@@ -326,4 +264,4 @@ export const WorktreeRow = React.memo(function WorktreeRow({
         worktree.browsers.map((browser) => <BrowserRow key={browser.id} browser={browser} />)}
     </div>
   )
-})
+}

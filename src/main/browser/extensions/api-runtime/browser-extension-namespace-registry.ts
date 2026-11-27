@@ -7,7 +7,7 @@ import type { ZodType, output } from 'zod'
 export type BrowserExtensionCaller = {
   extension: Electron.Extension
   session: Electron.Session
-  /** Extension profile whose session loaded the extension: a local profile, or an SSH or This-device page's. */
+  /** Local browser profile whose session loaded the extension. */
   browserProfileId: string
   /** Set for extension pages (tabs, popouts, popups). */
   webContents?: Electron.WebContents

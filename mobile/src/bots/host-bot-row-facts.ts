@@ -1,16 +1,11 @@
 import { parseBotAvatar, type BotMascotId } from '../../../src/shared/bot-avatar'
 import type { Bot } from '../../../src/shared/bot-types'
-import { wornBotOutfit, type BotAvatarOutfit } from '../../../src/shared/bots/bot-avatar-outfit'
 import { botFallback } from '../../../src/shared/bots/bot-avatar-fallback'
 import type { BotRowStatus } from '../../../src/shared/bots/bot-row-status'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { BotGroup } from '../../../src/shared/bots/bot-group'
-import type {
-  BotChatTranslate as Translate,
-  BotChatTreeChat
-} from '../../../src/shared/bots/bot-chat-tree'
+import type { BotChatTreeChat } from '../../../src/shared/bots/bot-chat-tree'
 import type { BotRowLineInput } from '../../../src/shared/bots/bot-row-line'
-import type { BotSearchRange } from '../../../src/shared/bots/bot-sidebar-search'
 import type { BotSidebarLineNote } from '../../../src/shared/bots/bot-sidebar-chat-groups'
 import type {
   BotSidebarChatTrailing,
@@ -21,18 +16,15 @@ import type { botFoldLiveStatus } from '../../../src/shared/bots/bot-sidebar-wor
 
 export type MobileBotAvatarSource =
   /** `color` is its tile's, drawn behind the transparent picture; absent, the mascots' own sky blue. */
-  | { kind: 'mascot'; id: BotMascotId; color?: string; outfit?: BotAvatarOutfit }
-  /** A picture in hand, such as one just picked. */
+  | { kind: 'mascot'; id: BotMascotId; color?: string }
   | { kind: 'image'; uri: string }
-  /** A bot's uploaded picture, drawn once read; until then, `text`. */
-  | { kind: 'upload'; botId: string; avatar: string; text: string }
   | { kind: 'text'; text: string }
 
 /** What a bot's row draws over its home folder's row. */
 export type MobileBotRowFacts = {
   botId: string
-  /** Its chats were read: only its live and unread ones list under it, so it has no fold of its own. */
-  listsChats?: true
+  /** Its chats list under it, so it folds even with no workspace. */
+  foldsChats?: true
   avatar: MobileBotAvatarSource
   /** Rolled up with its workspaces, for the bot's own screen. */
   status: BotRowStatus
@@ -40,18 +32,13 @@ export type MobileBotRowFacts = {
   dot: BotRowStatus
   /** A folded row's glyph: its most urgent live workspace. */
   foldLive: ReturnType<typeof botFoldLiveStatus>
-  /** Its home's and workers' workspace ids, whose sessions' usage-limit stops its line says. */
-  workspaceIds: readonly string[]
   /** New Up next suggestions, counted apart from unread. */
   upNext?: number
+  /** Its Needs you items that aren't stale; a down host's row keeps the last count, greyed. */
+  needsYou?: number
   /** What its line reads beside the home's agent rows: its Chat, its threads' links, its waits. */
   line: Omit<BotRowLineInput<never>, 'paused' | 'rows' | 'now' | 'startingSessionIds'>
-  /** The first person asking for access, whom the Needs you line names. */
-  askedForAccess?: string
   statusLine: string
-  /** What it's for, cut to show the match and its matched words, when a search found it by that
-   *  and not its name. */
-  searchPurpose?: { text: string; ranges: readonly BotSearchRange[] }
   paused: boolean
   /** A server's bot: its computer, and that computer's word while it is down. */
   host?: { id: ExecutionHostId; label: string; word?: string }
@@ -90,39 +77,35 @@ export type MobileBotChatLineFacts = {
   note?: BotSidebarLineNote
 }
 
-/** The bot's mascot, its upload, or its emoji or initial, as the desktop draws it. */
+/** An upload shows once its bytes are read; until then, like a missing picture, the emoji or initial. */
 export function mobileBotAvatarSource(
-  /** No id: a draft, whose upload no host can answer yet. */
-  bot: Pick<Bot, 'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & { id?: string }
+  bot: Pick<Bot, 'name' | 'avatar' | 'avatarColor'>,
+  uploadUri: string | undefined
 ): MobileBotAvatarSource {
   const parsed = parseBotAvatar(bot.avatar)
-  const outfit = wornBotOutfit(bot.avatarOutfit)
   if (parsed?.kind === 'mascot') {
-    return {
-      kind: 'mascot',
-      id: parsed.id,
-      ...(bot.avatarColor ? { color: bot.avatarColor } : {}),
-      ...(outfit ? { outfit } : {})
-    }
+    return bot.avatarColor
+      ? { kind: 'mascot', id: parsed.id, color: bot.avatarColor }
+      : { kind: 'mascot', id: parsed.id }
   }
-  if (parsed?.kind === 'upload' && bot.avatar && bot.id) {
-    return { kind: 'upload', botId: bot.id, avatar: bot.avatar, text: botFallback(bot) }
+  if (parsed?.kind === 'upload' && uploadUri) {
+    return { kind: 'image', uri: uploadUri }
   }
   return { kind: 'text', text: botFallback(bot) }
 }
 
 // The desktop's words for a bot's state (its row's details card).
-export function botStatusLine(status: BotRowStatus, paused: boolean, t: Translate): string {
+export function botStatusLine(status: BotRowStatus, paused: boolean): string {
   if (paused) {
-    return t('bots.row.paused', 'Paused')
+    return 'Paused'
   }
   switch (status) {
     case 'working':
-      return t('sidebar.cardSlot.working', 'Working')
+      return 'Working'
     case 'permission':
-      return t('workspace.activity.permission', 'Needs permission')
+      return 'Needs permission'
     case 'active':
     case 'inactive':
-      return t('bots.row.idle', 'Idle')
+      return 'Idle'
   }
 }

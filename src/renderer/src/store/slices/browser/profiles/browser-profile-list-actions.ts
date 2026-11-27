@@ -107,18 +107,7 @@ export function createBrowserProfileListActions(
         return
       }
       try {
-        const localProfiles =
-          (await window.api.browser.sessionListProfiles()) as BrowserSessionProfile[]
-        // An SSH host's pages use this computer's profiles in their own jars; badges describe those jars.
-        const sshSources =
-          parsedHostId?.kind === 'ssh'
-            ? await window.api.browser
-                .sessionClientRouteImportSources({ sshTargetId: parsedHostId.targetId })
-                .catch(() => ({}))
-            : null
-        const profiles = sshSources
-          ? localProfiles.map((profile) => ({ ...profile, source: sshSources[profile.id] ?? null }))
-          : localProfiles
+        const profiles = (await window.api.browser.sessionListProfiles()) as BrowserSessionProfile[]
         if (isLatest()) {
           await landListing(hostId, profiles)
         }
@@ -128,11 +117,9 @@ export function createBrowserProfileListActions(
       return undefined
     },
 
-    createBrowserSessionProfile: async (scope, label, requestedHostId) => {
-      const hostId = requestedHostId ?? getBrowserSettingsHostId(get())
-      const parsedHostId = parseExecutionHostId(hostId)
-      const runtimeEnvironmentId =
-        parsedHostId?.kind === 'runtime' ? parsedHostId.environmentId : null
+    createBrowserSessionProfile: async (scope, label) => {
+      const hostId = getBrowserSettingsHostId(get())
+      const runtimeEnvironmentId = getBrowserSettingsRuntimeEnvironmentId(get())
       if (runtimeEnvironmentId) {
         try {
           const result = await callRuntimeRpc<BrowserProfileCreateResult>(

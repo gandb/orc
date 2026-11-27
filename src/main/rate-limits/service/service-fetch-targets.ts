@@ -201,7 +201,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     return process.platform !== 'win32'
   }
 
-  protected async resolveOpenCodeGoConfig(): Promise<OpenCodeGoResolvedConfig> {
+  protected resolveOpenCodeGoConfig(): OpenCodeGoResolvedConfig {
     const config = this.openCodeGoConfigResolver?.() ?? {
       sessionCookie: '',
       workspaceIdOverride: ''
@@ -209,7 +209,7 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     try {
       return {
         ...config,
-        apiKey: (await this.openCodeGoApiKeyResolver?.()) ?? '',
+        apiKey: this.openCodeGoApiKeyResolver?.() ?? '',
         apiKeyError: null,
         apiKeyReadSkipped: false
       }
@@ -229,10 +229,10 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     }
   }
 
-  protected async resolveMiniMaxConfig(): Promise<MiniMaxResolvedConfig> {
+  protected resolveMiniMaxConfig(): MiniMaxResolvedConfig {
     try {
       return {
-        config: (await this.miniMaxConfigResolver?.()) ?? {
+        config: this.miniMaxConfigResolver?.() ?? {
           sessionCookie: '',
           groupId: '',
           models: 'general',
@@ -256,10 +256,10 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     }
   }
 
-  protected async resolveZcodePlanConfig(): Promise<ZcodePlanResolvedConfig> {
+  protected resolveZcodePlanConfig(): ZcodePlanResolvedConfig {
     try {
       return {
-        config: (await this.zcodePlanConfigResolver?.()) ?? { site: 'zai', apiKey: '' },
+        config: this.zcodePlanConfigResolver?.() ?? { site: 'zai', apiKey: '' },
         error: null
       }
     } catch (error) {

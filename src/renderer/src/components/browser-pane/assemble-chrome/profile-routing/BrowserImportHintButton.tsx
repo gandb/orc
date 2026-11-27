@@ -21,10 +21,6 @@ import { useAppStore } from '@/store/index'
 import { isLinuxUserAgent, isMacUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { getBrowserCookieImportSourceLabels } from '../../../../../../shared/browser/cookies/browser-cookie-import-sources'
 import { shouldShowBrowserImportHint } from './browser-import-hint-visibility'
-import {
-  useBrowserPageCookieImport,
-  type BrowserClientHostedCookieImportPage
-} from './use-browser-page-cookie-import'
 import { formatBrowserImportSummary } from './browser-detected-browsers-summary'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -32,24 +28,20 @@ import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-co
 
 type BrowserImportHintButtonProps = {
   profileId: string | null
-  worktreeId: string
-  /** Set on a server's page this desktop hosts. */
-  clientHostedPage?: BrowserClientHostedCookieImportPage | null
 }
 
 export function BrowserImportHintButton({
-  profileId,
-  worktreeId,
-  clientHostedPage = null
+  profileId
 }: BrowserImportHintButtonProps): React.JSX.Element | null {
   const t = useTranslate()
-  const { pageRoute, detectedBrowsers, detectedBrowsersLoaded, fetchDetectedBrowsers } =
-    useBrowserPageCookieImport(worktreeId, clientHostedPage)
   const [open, setOpen] = useState(false)
   const [importMenuOpen, setImportMenuOpen] = useState(false)
   const browserSessionImportState = useAppStore((s) => s.browserSessionImportState)
   const browserImportHintHidden = useAppStore((s) => s.browserImportHintHidden)
   const persistedUIReady = useAppStore((s) => s.persistedUIReady)
+  const detectedBrowsers = useAppStore((s) => s.detectedBrowsers)
+  const detectedBrowsersLoaded = useAppStore((s) => s.detectedBrowsersLoaded)
+  const fetchDetectedBrowsers = useAppStore((s) => s.fetchDetectedBrowsers)
   const importCookiesFromBrowser = useAppStore((s) => s.importCookiesFromBrowser)
   const importCookiesToProfile = useAppStore((s) => s.importCookiesToProfile)
   const setBrowserImportHintHidden = useAppStore((s) => s.setBrowserImportHintHidden)
@@ -98,8 +90,7 @@ export function BrowserImportHintButton({
       const result = await importCookiesFromBrowser(
         effectiveProfileId,
         browserFamily,
-        browserProfile,
-        pageRoute
+        browserProfile
       )
       if (result.ok) {
         const browser = detectedBrowsers.find((entry) => entry.family === browserFamily)
@@ -120,13 +111,13 @@ export function BrowserImportHintButton({
       }
       toast.error(browserCookieImportFailureText(result))
     },
-    [detectedBrowsers, effectiveProfileId, importCookiesFromBrowser, pageRoute]
+    [detectedBrowsers, effectiveProfileId, importCookiesFromBrowser]
   )
 
   const handleImportFromFile = useCallback(async (): Promise<void> => {
     setOpen(false)
     setImportMenuOpen(false)
-    const result = await importCookiesToProfile(effectiveProfileId, pageRoute)
+    const result = await importCookiesToProfile(effectiveProfileId)
     if (result.ok) {
       emitBrowserCookieImportToast(
         result.summary,
@@ -142,7 +133,7 @@ export function BrowserImportHintButton({
     if (result.reason !== 'canceled') {
       toast.error(browserCookieImportFailureText(result))
     }
-  }, [effectiveProfileId, importCookiesToProfile, pageRoute])
+  }, [effectiveProfileId, importCookiesToProfile])
 
   const handleOpenBrowserSettings = useCallback((): void => {
     openSettingsTarget({ pane: 'browser', repoId: null })
@@ -219,7 +210,7 @@ export function BrowserImportHintButton({
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" className="w-52">
-                <BrowserCookieImportMachineNotice pageRoute={pageRoute} />
+                <BrowserCookieImportMachineNotice />
                 {detectedBrowsers.map((browser) =>
                   browser.profiles.length > 1 ? (
                     <DropdownMenuSub key={browser.family}>

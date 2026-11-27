@@ -1,18 +1,10 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
 import { printResult } from '../../output/command-result-output'
 import { printOrchestrationResult } from '../agent-view'
-import {
-  TASK_LIST_VIEW,
-  TASK_RECEIPT_VIEW,
-  type TaskListResult,
-  type TaskReceiptResult
-} from './task-agent-views'
+import { TASK_LIST_VIEW, TASK_RECEIPT_VIEW, type TaskListResult } from './task-agent-views'
 import { getOptionalStringFlag, getRequiredStringFlag } from '../../arguments/flags'
 import { RuntimeClientError } from '../../runtime/connection/types'
 import { abbreviateOrchestrationTasks } from '../../../shared/orchestration/orchestration-task-summary'
-import { ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { readInjectedAgentSessionId } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { callOrchestrationMutation } from '../recovery/mutation-request'
 import { readTextOrFileFlag } from '../../arguments/command-body-input'
 import {
@@ -29,16 +21,10 @@ const TASK_STATUS_VALUES = [
   'blocked'
 ] as const
 
-const TASK_STATUS_SET: ReadonlySet<string> = new Set(TASK_STATUS_VALUES)
-
-function isTaskStatusValue(value: string): value is (typeof TASK_STATUS_VALUES)[number] {
-  return TASK_STATUS_SET.has(value)
-}
-
 export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
   'orchestration task-create': async ({ flags, client, cwd, json }) => {
     const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, cwd, client)
-    const result = await callOrchestrationMutation<TaskReceiptResult>(
+    const result = await callOrchestrationMutation<{ task: { id: string; status: string } }>(
       client,
       flags,
       'orchestration.taskCreate',
@@ -104,74 +90,29 @@ export const ORCHESTRATION_TASK_HANDLERS: Record<string, CommandHandler> = {
   },
 
   'orchestration task-update': async ({ flags, client, cwd, json }) => {
-    const hasStatus = flags.has('status')
-    const hasNote = flags.has('note') || flags.has('note-file')
-    if (hasStatus === hasNote) {
+    const status = getRequiredStringFlag(flags, 'status')
+    if (!TASK_STATUS_VALUES.includes(status as (typeof TASK_STATUS_VALUES)[number])) {
       throw new RuntimeClientError(
         'invalid_argument',
-        hasStatus
-          ? '--note is for passive worker updates and cannot be combined with --status.'
-          : 'Choose --status or --note (or --note-file).'
+        `invalid status '${status}', expected one of: ${TASK_STATUS_VALUES.join(', ')}`
       )
     }
-    if (hasNote && flags.has('result')) {
-      throw new RuntimeClientError('invalid_argument', '--result requires --status.')
-    }
-    let status: (typeof TASK_STATUS_VALUES)[number] | undefined
-    if (hasStatus) {
-      const requested = getRequiredStringFlag(flags, 'status')
-      if (!isTaskStatusValue(requested)) {
-        throw new RuntimeClientError(
-          'invalid_argument',
-          `invalid status '${requested}', expected one of: ${TASK_STATUS_VALUES.join(', ')}`
-        )
-      }
-      status = requested
-    }
-    if (hasNote) {
-      const runtimeStatus = await client.call<RuntimeStatus>('status.get')
-      if (
-        !runtimeStatus.result.capabilities?.includes(
-          ORCHESTRATION_TASK_UPDATE_NOTE_RUNTIME_CAPABILITY
-        )
-      ) {
-        throw new RuntimeClientError(
-          'unsupported_capability',
-          "This Orca doesn't support task-update --note yet."
-        )
-      }
-    }
-    const id = hasStatus ? getRequiredStringFlag(flags, 'id') : getOptionalStringFlag(flags, 'id')
-    const note = hasNote ? await readTextOrFileFlag(flags, cwd, 'note', true) : undefined
-    const callerTerminalHandle = await resolveCoordinatorTerminalHandle(flags, cwd, client)
-    const senderPaneKey =
-      !hasNote || callerTerminalHandle === undefined || readInjectedAgentSessionId()
-        ? undefined
-        : process.env.ORCA_PANE_KEY || undefined
-    const dispatchCapability = getOptionalStringFlag(flags, 'dispatch-capability')
-    const result = await callOrchestrationMutation<TaskReceiptResult>(
+    const result = await callOrchestrationMutation<{ task: { id: string; status: string } }>(
       client,
       flags,
       'orchestration.taskUpdate',
       {
-        id,
+        id: getRequiredStringFlag(flags, 'id'),
         status,
         result: getOptionalStringFlag(flags, 'result'),
-        note,
         run: getOptionalStringFlag(flags, 'run'),
-        callerTerminalHandle,
-        ...(senderPaneKey ? { senderPaneKey } : {})
-      },
-      dispatchCapability ? { orchestrationCapability: dispatchCapability } : undefined
+        callerTerminalHandle: await resolveCoordinatorTerminalHandle(flags, cwd, client)
+      }
     )
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, TASK_RECEIPT_VIEW)
       return
     }
-    printResult(result, json, (r) =>
-      r.progressNote !== undefined
-        ? `Recorded note on ${r.task.id}: ${r.progressNote}`
-        : `Updated ${r.task.id} -> ${r.task.status}`
-    )
+    printResult(result, json, (r) => `Updated ${r.task.id} -> ${r.task.status}`)
   }
 }

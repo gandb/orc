@@ -1,8 +1,7 @@
 import { parentPort } from 'node:worker_threads'
 import type {
   PluginSourceTranspileRequest,
-  PluginSourceTranspileResponse,
-  PluginSourceTranspileWorkerReady
+  PluginSourceTranspileResponse
 } from './source-transpilation/plugin-source-transpile-protocol'
 import { transpilePluginSource } from './source-transpilation/plugin-source-transpiler'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
@@ -23,6 +22,3 @@ port.on('message', (request: PluginSourceTranspileRequest) => {
   }
   port.postMessage(response)
 })
-
-const ready: PluginSourceTranspileWorkerReady = { ready: true }
-port.postMessage(ready)

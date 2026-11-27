@@ -60,13 +60,13 @@ export async function readCommitPairScope(
       return null
     }
     const value = JSON.stringify([commonDir, shallow.text])
-    const newestTimestampMs = Math.max(shallow.timestampMs, packedRefs.timestampMs)
+    const newestMtimeMs = Math.max(shallow.mtimeMs, packedRefs.mtimeMs)
     // A rewrite inside the mtime bucket could leave the stamp unchanged.
-    if (!canProveUnchangedByStamp({ value, newestTimestampMs, capturedAtMs })) {
+    if (!canProveUnchangedByStamp({ value, newestMtimeMs, capturedAtMs })) {
       return null
     }
     if (
-      Number.isFinite(packedRefs.timestampMs) &&
+      Number.isFinite(packedRefs.mtimeMs) &&
       !(await isPackedRefsFreeOfReplaceRefs(commonDir, packedRefs.text))
     ) {
       return null

@@ -3,39 +3,8 @@ import { acquire, release } from './request-queue'
 import { apiBasePath, jiraRequest, type JiraClientForSite } from './authenticated-request'
 import { clearToken, getClients, isAuthError } from './client'
 import { mapProject } from './jira-issue-mapping'
-import {
-  asFiniteNumber,
-  fetchPagedRecords,
-  type JiraPagedResponse,
-  type JiraRecord
-} from './jira-record-pages'
+import { fetchPagedRecords, type JiraRecord } from './jira-record-pages'
 import { requireStrictJiraSite, shouldSurfaceSiteFailure } from './jira-read-failure'
-
-function cloudProjectSearchPath(startAt: number, maxResults: number): string {
-  const params = new URLSearchParams({ maxResults: String(maxResults), startAt: String(startAt) })
-  return `/rest/api/3/project/search?${params.toString()}`
-}
-
-// Reads one Cloud project page; `complete` only when Jira reports no projects beyond it.
-export async function readFirstCloudProjectPage(
-  entry: JiraClientForSite,
-  pageSize: number,
-  signal: AbortSignal
-): Promise<{ projects: JiraProject[]; complete: boolean }> {
-  const response = await jiraRequest<JiraPagedResponse<JiraRecord>>(
-    entry,
-    cloudProjectSearchPath(0, pageSize),
-    { signal }
-  )
-  if (!Array.isArray(response.values)) {
-    throw new Error('Jira returned an invalid project page.')
-  }
-  const total = asFiniteNumber(response.total)
-  const complete =
-    response.isLast !== false &&
-    (total === null ? response.isLast === true : response.values.length >= total)
-  return { projects: response.values.map((project) => mapProject(project, entry.site)), complete }
-}
 
 export async function readProjectsForClient(
   entry: JiraClientForSite,
@@ -48,10 +17,19 @@ export async function readProjectsForClient(
       ? signal
         ? await jiraRequest<JiraRecord[]>(entry, `${apiBasePath(entry.site)}/project`, { signal })
         : await jiraRequest<JiraRecord[]>(entry, `${apiBasePath(entry.site)}/project`)
-      : await fetchPagedRecords(entry, 'values', cloudProjectSearchPath, 100, {
-          signal,
-          requireComplete
-        })
+      : await fetchPagedRecords(
+          entry,
+          'values',
+          (startAt, maxResults) => {
+            const params = new URLSearchParams({
+              maxResults: String(maxResults),
+              startAt: String(startAt)
+            })
+            return `/rest/api/3/project/search?${params.toString()}`
+          },
+          100,
+          { signal, requireComplete }
+        )
   return projects.map((project) => mapProject(project, entry.site))
 }
 
@@ -59,7 +37,7 @@ export async function listProjects(
   siteId?: JiraSiteSelection | null,
   strict = false
 ): Promise<JiraProject[]> {
-  const entries = await getClients(siteId)
+  const entries = getClients(siteId)
   requireStrictJiraSite(entries, siteId, strict)
   if (entries.length === 0) {
     return []
@@ -71,7 +49,7 @@ export async function listProjects(
         return await readProjectsForClient(entry)
       } catch (error) {
         if (isAuthError(error)) {
-          await clearToken(entry)
+          clearToken(entry.site.id)
           if (shouldSurfaceSiteFailure(siteId, entries.length)) {
             throw error
           }

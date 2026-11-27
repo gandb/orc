@@ -8,27 +8,22 @@ import {
   parseBotItemPrRef,
   type BotItem
 } from '../../../../shared/bots/bot-items'
-import type { BotItemAskAdvice } from '../../../../shared/bots/bot-item-ask-advice'
 import { botNotFound } from '../../../bots/bot-request-policy'
 import { BotItemError } from '../../../bots/bot-item-error'
 import type { BotItemLinkInput, BotItemWriteOutcome } from '../../../bots/bot-items-input'
 import type { BotItemsRemote } from '../../../bots/bot-items-ops'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
 import { noteBotItemWrite } from '../../../bots/bot-item-chat-notes'
-import { notifyBotItemQuestion } from '../../../bots/bot-item-question-notice'
-import { runtimeBotOwnerNotice } from '../../../bots/bot-could-not-finish'
 import { sessionCallerOf } from '../../orchestration/addressing/orchestration-caller-identity'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { RpcContext } from '../core'
 import { itemsWriter, type BotItemWriter } from './bots-items-caller'
-import { botItemsForClient } from './bots-items-waiting-compat'
 
 export type BotItemWriteResult = {
   item: BotItem
   eventId: string | null
   created?: boolean
   unchanged?: boolean
-  /** A Needs you ask that may be hard to read: why, and one tip for the bot. */
-  advice?: BotItemAskAdvice
 }
 
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session
@@ -66,31 +61,21 @@ export async function resolveItem(store: BotItemsRemote, ref: string): Promise<B
 }
 
 /** What a write answers with: the item as it is now, and what the write did. The writer's chat shows
- *  the write as an item note; a write that asks the owner tells them. */
+ *  the write as an item note. */
 export async function writeResult(
-  context: Pick<RpcContext, 'runtime' | 'clientKind' | 'clientCapabilities'>,
+  runtime: OrcaRuntimeService,
   outcome: BotItemWriteOutcome,
   writer: BotItemWriter
 ): Promise<BotItemWriteResult> {
-  const { runtime } = context
   const store = runtime.botItems.store()
   const record = await store.get(outcome.uid)
   if (!record) {
     throw new BotItemError('not_found', 'The item is gone.')
   }
-  runtime.botItems.changed([record])
-  const [view] = await runtime.botItems.views([record])
-  const [item] = botItemsForClient([view!], context)
+  runtime.botItems.changed([record.ownerBotId])
+  const [item] = await runtime.botItems.views([record])
   if (outcome.eventId !== null) {
-    const write = await noteBotItemWrite(
-      store,
-      writer.sessionId,
-      record,
-      outcome.eventId,
-      item!.links
-    )
-    const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
-    notifyBotItemQuestion(runtimeBotOwnerNotice(runtime), owner, item!, write)
+    await noteBotItemWrite(store, writer.sessionId, record, outcome.eventId, item!.links)
   }
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.botItems.sendOwedMail()
@@ -108,14 +93,14 @@ export function botNamed(value: string, writer: Bot, bots: readonly Bot[]): Bot 
   return bot
 }
 
-/** `dispatch:<id>`, `automation:<id>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a
- *  path. One form per thing, so `item list --link` finds it however it was written. */
+/** `dispatch:<id>`, `pr:<owner/repo#n>`, a URL (a GitHub PR URL is that PR), or a path. One form per
+ *  thing, so `item list --link` finds it however it was written. */
 export function parseItemLink(ref: string): BotItemLinkInput {
   const value = ref.trim()
   const [scheme = '', ...rest] = value.split(':')
   const body = rest.join(':')
-  if ((scheme === 'dispatch' || scheme === 'automation') && body) {
-    return { kind: scheme, ref: body }
+  if (scheme === 'dispatch' && body) {
+    return { kind: 'dispatch', ref: body }
   }
   if (scheme === 'pr') {
     if (!parseBotItemPrRef(body)) {

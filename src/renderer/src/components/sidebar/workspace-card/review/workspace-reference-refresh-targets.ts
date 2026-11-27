@@ -151,15 +151,10 @@ function referenceRefreshTargets(
         cadenceHost,
         intervalMs: reviewRefreshIntervalMs(intervalInput, cadence),
         foregroundIntervalMs: reviewRefreshIntervalMs(intervalInput, 'default'),
-        refresh: (_force, signal, intent) =>
+        refresh: (_force, signal) =>
           withTimeout(
             readWorkspaceReferenceDetails(
-              {
-                ...request,
-                admissionTier: selected ? 'interactive' : 'background',
-                // A timer's reread is a poll: no use of an idle WSL host (#46567).
-                background: intent === 'timer' || intent === 'retry' || undefined
-              },
+              { ...request, admissionTier: selected ? 'interactive' : 'background' },
               signal
             ).then(
               (data) =>

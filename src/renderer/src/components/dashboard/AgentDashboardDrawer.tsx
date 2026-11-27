@@ -11,10 +11,6 @@ import {
   useWorkspaceKanbanOutsideDismiss
 } from '../sidebar/workspace-board/surface/use-workspace-kanban-outside-dismiss'
 import {
-  trackWorkspaceBoardBounds,
-  workspaceBoardSheetWidth
-} from '../sidebar/workspace-board/surface/workspace-board-sheet-bounds'
-import {
   STATUS_BAR_RESERVE_HEIGHT,
   WORKSPACE_TOP_CHROME_HEIGHT
 } from '../../app-shell/chrome/workspace-chrome-metrics'
@@ -22,8 +18,7 @@ import { AgentDashboardSettingsMenu } from './settings/AgentDashboardSettingsMen
 import { useLiveDashboardSnapshot } from './snapshot/useLiveDashboardSnapshot'
 import { useAgentDashboardTelemetry } from './board/use-agent-dashboard-telemetry'
 import { useTranslate } from '@/i18n/use-translate'
-import { resolveSidebarDrawerLeftEdge } from '@/components/sidebar/chrome/sidebar-drawer-left-edge'
-import { selectAppRailWidth, selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
+import { trackSidebarLiveWidth } from '@/components/sidebar/chrome/sidebar-live-width'
 
 // Nested interactive overlays own Escape before the companion sheet; exclude the sheet’s own role=dialog marker.
 const AGENT_BOARD_ESCAPE_BLOCKING_OVERLAY_SELECTOR = [
@@ -102,7 +97,7 @@ export function AgentDashboardDrawer({
   const t = useTranslate()
   const open = useAppStore((s) => s.agentDashboardDrawerOpen)
   const setOpen = useAppStore((s) => s.setAgentDashboardDrawerOpen)
-  const sidebarOpen = useAppStore(selectWorkspaceListOpen)
+  const sidebarOpen = useAppStore((s) => s.sidebarOpen)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
   const [menuOpen, setMenuOpen] = useState(false)
   const boardRef = useRef<HTMLDivElement | null>(null)
@@ -185,12 +180,10 @@ export function AgentDashboardDrawer({
     return () => document.removeEventListener('keydown', handleKeyDown, true)
   }, [close, open])
 
-  const railWidth = useAppStore(selectAppRailWidth)
-  const { left: drawerLeft, leftCss: drawerLeftCss } = resolveSidebarDrawerLeftEdge({
-    sidebarOpen,
-    sidebarWidth,
-    railWidth
-  })
+  const drawerLeft = sidebarOpen ? sidebarWidth : 0
+  const drawerLeftCss = sidebarOpen
+    ? `var(--workspace-sidebar-live-width, ${sidebarWidth}px)`
+    : '0px'
   // Reserve the same status-row space as App so the portal cannot cover its controls.
   const drawerBottom = `${statusBarVisible ? STATUS_BAR_RESERVE_HEIGHT : 0}px`
 
@@ -221,7 +214,7 @@ export function AgentDashboardDrawer({
       <SheetContent
         side="left"
         showCloseButton={false}
-        ref={trackWorkspaceBoardBounds}
+        ref={trackSidebarLiveWidth}
         aria-describedby={undefined}
         className="workspace-kanban-sheet-content bg-worktree-sidebar p-0 sm:max-w-none"
         overlayStyle={{
@@ -230,16 +223,18 @@ export function AgentDashboardDrawer({
           left: drawerLeftCss,
           pointerEvents: 'none'
         }}
-        style={{
-          ...leftSidebarStyle,
-          // Why: the board is a companion to the workspace sidebar, so it
-          // expands from the sidebar edge instead of covering the sidebar.
-          left: drawerLeftCss,
-          top: WORKSPACE_TOP_CHROME_HEIGHT,
-          bottom: drawerBottom,
-          height: 'auto',
-          width: workspaceBoardSheetWidth(drawerLeftCss)
-        }}
+        style={
+          {
+            ...leftSidebarStyle,
+            // Why: the board is a companion to the workspace sidebar, so it
+            // expands from the sidebar edge instead of covering the sidebar.
+            left: drawerLeftCss,
+            top: WORKSPACE_TOP_CHROME_HEIGHT,
+            bottom: drawerBottom,
+            height: 'auto',
+            width: `min(calc(100vw - ${drawerLeftCss}), 1294px)`
+          } as React.CSSProperties
+        }
         data-agent-dashboard-sheet=""
         onOpenAutoFocus={(event) => {
           // Suppress default header focus, which reveals hover-style affordances without a pointer.

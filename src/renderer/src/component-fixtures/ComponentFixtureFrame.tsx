@@ -71,16 +71,9 @@ function FixtureReadySignal({ interact }: { interact: ComponentFixture['interact
     const settle = async (): Promise<void> => {
       await document.fonts.ready
       await waitForPaint()
-      if (cancelled) {
-        return
-      }
       const frame = document.getElementById(FRAME_ID)
       if (interact && frame) {
         await interact(frame)
-        // Why: a story replaced during interact must not paint or settle for its successor.
-        if (cancelled) {
-          return
-        }
         await waitForPaint()
       }
       await waitForAnimationsToSettle()
@@ -91,9 +84,7 @@ function FixtureReadySignal({ interact }: { interact: ComponentFixture['interact
       markComponentFixtureState('ready')
     }
     settle().catch((error: unknown) => {
-      if (!cancelled) {
-        markComponentFixtureState('error', error instanceof Error ? error.message : String(error))
-      }
+      markComponentFixtureState('error', error instanceof Error ? error.message : String(error))
     })
     return () => {
       cancelled = true

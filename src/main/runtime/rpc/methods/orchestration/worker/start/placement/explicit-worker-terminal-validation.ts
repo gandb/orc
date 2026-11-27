@@ -1,6 +1,5 @@
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import { refuseUnmatchedWorkerSelector } from '../worker-start-selector-refusal'
 import { isPeerCaller } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
 import { isStructuredWorkerHandle } from '../../../../../../../../shared/orchestration/workers/structured-worker-handle'
 import type {
@@ -25,10 +24,7 @@ export async function assertExplicitWorkerTerminalUsable(args: {
   resolvedWorktreeId: string | undefined
 }): Promise<void> {
   const { runtime, terminal, from, coordinator, resolvedWorktreeId } = args
-  const explicitTerminal = await refuseUnmatchedWorkerSelector(
-    { flag: '--terminal', value: terminal },
-    () => runtime.showTerminal(terminal)
-  )
+  const explicitTerminal = await runtime.showTerminal(terminal)
   const targetPane = runtime.getTerminalPaneKey(terminal)
   const callerPane = coordinator?.paneKey ?? runtime.getTerminalPaneKey(from)
   // Structured coordinators may have no showable terminal; compare their handle/pane identity, or session address for handle-less callers.
@@ -38,11 +34,7 @@ export async function assertExplicitWorkerTerminalUsable(args: {
       ? coordinator.address
       : isStructuredWorkerHandle(from)
         ? from
-        : (
-            await refuseUnmatchedWorkerSelector({ flag: '--from', value: from }, () =>
-              runtime.showTerminal(from)
-            )
-          ).handle
+        : (await runtime.showTerminal(from)).handle
   if (
     explicitTerminal.handle === coordinatorHandle ||
     (targetPane !== null && targetPane === callerPane)
@@ -78,11 +70,7 @@ export async function explicitWorkerWorkspace(
   const chat = chatAssigneeOf(terminal)
   const workspaceId = chat
     ? (await admitChatAssignee(runtime, chat, db)).location.workspaceId
-    : (
-        await refuseUnmatchedWorkerSelector({ flag: '--terminal', value: terminal.address }, () =>
-          runtime.showTerminal(terminal.address)
-        )
-      ).worktreeId
+    : (await runtime.showTerminal(terminal.address)).worktreeId
   return workspaceId ? `id:${workspaceId}` : 'current'
 }
 

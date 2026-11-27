@@ -6,10 +6,7 @@ import type {
 import { ReaderSlot } from './journal-sql-reader-slot'
 import { JOURNAL_SQL_READERS } from './journal-sql-reader-requests'
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
-import {
-  throwIfSignalAborted,
-  waitForPromiseWithSignal
-} from '../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
 import type { JournalOutlineCache } from './journal-domain-outline'
 import type { JournalLegacyChatComparison } from './journal-sql-reader-protocol'
 import {
@@ -33,27 +30,11 @@ import {
   trackJournalReaderRetention,
   type JournalReaderRetention
 } from './journal-sql-reader-retention'
-import {
-  JournalSqlReaderBurstShrink,
-  MIN_WARM_JOURNAL_SQL_READERS,
-  retireJournalReaderSlot,
-  shrinkIdleBurstReaders
-} from './journal-sql-reader-burst-shrink'
 
 /** Four WAL readers isolate slow pages; each request executes entirely on its assigned connection. */
 export class JournalSqlReaderPool {
   private readonly slots: ReaderSlot[] = []
   private readonly retiring = new Set<Promise<void>>()
-  private readonly burstShrink = new JournalSqlReaderBurstShrink(
-    () =>
-      !this.closed &&
-      shrinkIdleBurstReaders(
-        this.slots,
-        [this.forkSlot, this.conversionSlot],
-        this.replaced,
-        this.retiring
-      )
-  )
   private closed = false
   private closing?: Promise<void>
   private conversionSlot?: ReaderSlot
@@ -111,7 +92,29 @@ export class JournalSqlReaderPool {
       }
       throwIfSignalAborted(signal)
       const current = this.forkRelease.promise
-      await waitForPromiseWithSignal(current, signal)
+      await (!signal
+        ? current
+        : new Promise<void>((resolve, reject) => {
+            const aborted = () => {
+              cleanup()
+              reject(signal.reason)
+            }
+            const cleanup = () => signal.removeEventListener('abort', aborted)
+            signal.addEventListener('abort', aborted, { once: true })
+            void current.then(
+              () => {
+                cleanup()
+                resolve()
+              },
+              (error: unknown) => {
+                cleanup()
+                reject(error)
+              }
+            )
+            if (signal.aborted) {
+              aborted()
+            }
+          }))
     }
     throwIfSignalAborted(signal)
     const slot = this.slot(true)
@@ -206,7 +209,6 @@ export class JournalSqlReaderPool {
     const lease = new AbortController()
     this.sourceLease = lease
     this.sourceRelease = Promise.withResolvers<void>()
-    this.burstShrink.clear()
     const retired = this.slots.splice(0)
     this.conversionSlot = undefined
     try {
@@ -241,15 +243,6 @@ export class JournalSqlReaderPool {
     return response.state
   }
 
-  async conversionStorage(sessionId?: string, sizedAt?: string) {
-    const reader = await this.conversionReader()
-    const response = await reader.request({ kind: 'conversion-storage', sessionId, sizedAt })
-    if (response.type !== 'conversion-storage') {
-      throw new Error('journal reader returned no conversion storage')
-    }
-    return response.storage
-  }
-
   async database(operation: JournalSqlDatabaseRead): Promise<JournalSqlDatabaseReadResult> {
     const response = await this.slot(false, operation).request({ kind: 'database', operation })
     if (response.type !== 'database') {
@@ -280,7 +273,13 @@ export class JournalSqlReaderPool {
     }
     for (let index = this.slots.length - 1; index >= 0; index--) {
       if (this.slots[index]!.failed) {
-        retireJournalReaderSlot(this.slots, index, this.replaced, this.retiring)
+        const [failed] = this.slots.splice(index, 1)
+        const stats = failed!.admissionStats()
+        this.replaced.receivedBytes += stats.receivedBytes
+        this.replaced.consumedBytes += stats.consumedBytes
+        this.replaced.creditWaitsExpired += stats.creditWaitsExpired
+        const closed = failed!.close().finally(() => this.retiring.delete(closed))
+        this.retiring.add(closed)
       }
     }
     let slot = this.slots
@@ -296,19 +295,10 @@ export class JournalSqlReaderPool {
       )
       this.slots.push(slot)
     }
-    if (this.slots.length > MIN_WARM_JOURNAL_SQL_READERS) {
-      // Only burst-slot usage extends the burst TTL; steady warm-slot reads must not starve excess reader retirement.
-      if (this.slots.indexOf(slot!) >= MIN_WARM_JOURNAL_SQL_READERS) {
-        this.burstShrink.schedule()
-      } else {
-        this.burstShrink.ensureScheduled()
-      }
-    }
     return slot!
   }
 
   close(): Promise<void> {
-    this.burstShrink.clear()
     this.sourceLease?.abort()
     this.closed = true
     this.forkRelease?.resolve()

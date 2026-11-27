@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 
-function MinimizeMaximizeButtons(): React.JSX.Element {
+// Windows/Linux replace native chrome with renderer controls.
+export function WindowControls(): React.JSX.Element {
   const t = useTranslate()
   const [maximized, setMaximized] = useState(false)
   useEffect(() => {
@@ -19,7 +20,7 @@ function MinimizeMaximizeButtons(): React.JSX.Element {
     }
   }, [])
   return (
-    <>
+    <div className="window-controls">
       <button
         className="window-controls-btn"
         aria-label={t('auto.App.bbb7f90669', 'Minimize')}
@@ -46,16 +47,6 @@ function MinimizeMaximizeButtons(): React.JSX.Element {
           </svg>
         )}
       </button>
-    </>
-  )
-}
-
-// Windows/Linux replace native chrome with renderer controls.
-export function WindowControls({ closeOnly }: { closeOnly: boolean }): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <div className="window-controls">
-      {!closeOnly && <MinimizeMaximizeButtons />}
       <button
         className="window-controls-btn window-controls-close"
         aria-label={t('auto.App.e960d18540', 'Close')}

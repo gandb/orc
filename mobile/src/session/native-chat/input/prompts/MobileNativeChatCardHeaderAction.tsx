@@ -3,22 +3,18 @@ import { ChevronDown, X } from 'lucide-react-native'
 import { colors, pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColorScheme } from '../../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 
 /** Collapse and Cancel; a structured question offers both, so neither hides the other. */
 export function MobileNativeChatCardHeaderAction<Prompt>({
   prompt,
   onCancel,
   onCollapse,
-  disabled,
-  cancelPending = false
+  disabled
 }: {
   prompt?: Prompt
   onCancel?: (prompt?: Prompt) => Promise<boolean>
   onCollapse?: () => void
   disabled?: boolean
-  /** This card's cancel is on its way. */
-  cancelPending?: boolean
 }): React.JSX.Element | null {
   useMobileColorScheme()
   const t = useMobileTranslation()
@@ -44,24 +40,21 @@ export function MobileNativeChatCardHeaderAction<Prompt>({
         </Pressable>
       ) : null}
       {onCancel ? (
-        <MobilePendingButton
-          label={t('common.cancel', 'Cancel')}
-          iconOnly
-          icon={<X size={16} color={colors.textMuted} />}
-          pending={cancelPending}
-          disabled={disabled}
-          onPress={() => void onCancel(prompt)}
+        <Pressable
+          accessibilityLabel={t('common.cancel', 'Cancel')}
           hitSlop={8}
-          style={styles.action}
-          spinnerColor={colors.textMuted}
-        />
+          style={({ pressed }) => [styles.action, pressed && pressedStyle]}
+          onPress={() => void onCancel(prompt)}
+          disabled={disabled}
+        >
+          <X size={16} color={colors.textMuted} />
+        </Pressable>
       ) : null}
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  // Centred on the card title's first line.
-  row: { flexDirection: 'row', alignItems: 'center', marginTop: 7 },
+  row: { flexDirection: 'row', alignItems: 'center' },
   action: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' }
 })

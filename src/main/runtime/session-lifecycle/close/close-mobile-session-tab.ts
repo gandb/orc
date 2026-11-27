@@ -14,7 +14,7 @@ import {
 } from './mobile-session-tab-close-outcome'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import type { RuntimeEdgeCommandSurface } from '../../construction/runtime-edge-command-controller'
-import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import { rendererPublicationThrottle } from '../../../window/visibility/renderer-publication-throttle'
 import { retireHeadlessMobileSessionEditorTab } from '../../session-tabs/restoration/headless-editor-tabs'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
@@ -185,14 +185,13 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
         // Commit the acknowledged identity even if renderer flush rebased its omission.
         const acknowledgeRetirement = this.captureTerminalTabRetirement(worktreeId, tab.parentTabId)
         // Await renderer pin guard, retirement and forced session flush.
-        const windowId = this.getAvailableAuthoritativeWindowId()
-        const desktop = getRuntimeDesktopSurface()
-        if (windowId !== null && !desktop.hasLiveRenderer(windowId)) {
+        const win = this.getAvailableAuthoritativeWindow()
+        if (win?.webContents.isDestroyed?.()) {
           throw new Error('runtime_unavailable')
         }
         const releasePublicationThrottle =
-          options.clientNavigationId && windowId !== null
-            ? (desktop.holdRendererPublication?.(windowId) ?? (() => {}))
+          options.clientNavigationId && win
+            ? rendererPublicationThrottle.acquire(win.webContents)
             : () => {}
         try {
           await (options.localPtyTeardownOwnedExternally

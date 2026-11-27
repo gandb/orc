@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, type MutableRefObject } from '
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { resolveMarkdownPreviewAddReviewNoteKey } from '../review/markdown-preview-annotation-shortcut'
 import {
-  findMarkdownPreviewAnchorElement,
+  decodeMarkdownPreviewAnchor,
   getMarkdownPreviewAnchorScrollTop
 } from './markdown-preview-anchor-navigation'
 import { cancelMarkdownPreviewEditorRevealFrames } from '../links/markdown-preview-editor-reveal'
@@ -151,7 +151,14 @@ export function useMarkdownPreviewViewport({
         return false
       }
 
-      const target = findMarkdownPreviewAnchorElement(body, rawAnchor)
+      const decodedAnchor = decodeMarkdownPreviewAnchor(rawAnchor)
+      let target: HTMLElement | null = null
+      for (const candidate of body.querySelectorAll<HTMLElement>('[id]')) {
+        if (candidate.id === decodedAnchor) {
+          target = candidate
+          break
+        }
+      }
       if (!target) {
         return false
       }

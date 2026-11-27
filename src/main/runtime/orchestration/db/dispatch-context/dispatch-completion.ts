@@ -97,14 +97,11 @@ export function failActiveDispatchForTask(
 
 // Late heartbeats from settled Dispatches must not mask a hung retry.
 export function recordHeartbeat(this: OrchestrationDb, dispatchId: string, at: string): void {
-  // Heartbeats update only last_heartbeat_at; suppress worker-status notices that repeat host lineage reads.
-  this.withoutWorkerStatusNotice(() => {
-    this.db
-      .prepare(
-        "UPDATE dispatch_contexts SET last_heartbeat_at = ? WHERE id = ? AND status = 'dispatched'"
-      )
-      .run(at, dispatchId)
-  })
+  this.db
+    .prepare(
+      "UPDATE dispatch_contexts SET last_heartbeat_at = ? WHERE id = ? AND status = 'dispatched'"
+    )
+    .run(at, dispatchId)
 }
 
 export function failDispatch(

@@ -70,14 +70,13 @@ export function useConfirmBotAgentSwitch(): (
             <li>
               {translate(
                 'bots.agentSwitch.threads',
-                "Slack threads with an existing Orca chat keep that chat's agent"
+                'Slack threads already running stay on {{agent}} until they finish',
+                { agent: botAgentLabel(bot.agent) }
               )}
             </li>
           </ul>
         ),
-        confirmLabel: translate('bots.agentSwitch.action', 'Switch to {{agent}}', { agent }),
-        // A tab in the bot's agent picker switches agents with the picker still open.
-        aboveMenus: true
+        confirmLabel: translate('bots.agentSwitch.action', 'Switch to {{agent}}', { agent })
       })
     },
     [confirm]

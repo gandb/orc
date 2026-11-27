@@ -1,4 +1,3 @@
-import { runWithFinally } from '@/lib/run-with-finally'
 import { useCallback, useRef, useState } from 'react'
 
 /** Show Stopping immediately until this request settles; afterward use host stopping state. Keep the press local to presentation. */
@@ -13,12 +12,14 @@ export function useStructuredAgentSessionStopPress(sessionId: string): {
       const token = Symbol('stop-press')
       latest.current = token
       setPress({ sessionId, token })
-      return await runWithFinally(stop, () => {
+      try {
+        return await stop()
+      } finally {
         if (latest.current === token) {
           latest.current = null
           setPress(null)
         }
-      })
+      }
     },
     [sessionId]
   )

@@ -19,7 +19,8 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-
 
 export function ProviderDetailsMenu({
   provider,
-  iconOnly = false,
+  compact,
+  iconOnly,
   ariaLabel,
   topContent,
   open,
@@ -30,12 +31,11 @@ export function ProviderDetailsMenu({
   trigger,
   accountLabel,
   panelFooter,
-  usageSignInHint,
-  accountStatus,
   variant = 'default'
 }: {
   provider: ProviderRateLimits | null
-  iconOnly?: boolean
+  compact: boolean
+  iconOnly: boolean
   ariaLabel: string
   topContent?: React.ReactNode
   open?: boolean
@@ -46,9 +46,7 @@ export function ProviderDetailsMenu({
   triggerContent?: React.ReactNode
   trigger?: React.ReactElement
   accountLabel?: string
-  accountStatus?: React.ReactNode
   panelFooter?: React.ReactNode
-  usageSignInHint?: string
   variant?: 'default' | 'account'
 }): React.JSX.Element {
   const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
@@ -75,8 +73,6 @@ export function ProviderDetailsMenu({
               p={provider}
               accountLabel={accountLabel}
               footer={panelFooter}
-              usageSignInHint={usageSignInHint}
-              statusContent={accountStatus}
               usagePercentageDisplay={usagePercentageDisplay}
               inMenu
             />
@@ -129,7 +125,7 @@ export function ProviderDetailsMenu({
             {!provider ? null : iconOnly ? (
               <ProviderLetterBadge p={provider} />
             ) : (
-              <ProviderSegment p={provider} display={usagePercentageDisplay} />
+              <ProviderSegment p={provider} compact={compact} display={usagePercentageDisplay} />
             )}
           </button>
         )}

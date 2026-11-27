@@ -76,10 +76,12 @@ export function NativeChatResolutionReceipt({
       {body.kind === 'approval' && body.detail ? (
         <p className="line-clamp-3 whitespace-pre-wrap break-words">{body.detail}</p>
       ) : null}
-      {answers.map((answer) => {
+      {answers.map((answer, index) => {
         const heading = nativeChatReceiptAnswerHeading(subject, answer)
         return (
-          <div key={answer.key}>
+          <div
+            key={body.kind === 'question' ? (body.questions?.[index]?.id ?? 'answer') : 'answer'}
+          >
             {heading ? <NativeChatQuestionText content={heading} /> : null}
             <p className="line-clamp-3 whitespace-pre-wrap break-words">
               {answer.answer === ''

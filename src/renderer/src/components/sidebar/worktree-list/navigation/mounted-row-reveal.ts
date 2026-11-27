@@ -11,16 +11,18 @@ import { getRenderRowOptionId } from './active-descendant-option'
 import type { RenderRow } from '../listing/render-row'
 import type { PendingSidebarWorktreeReveal } from '@/store/slices/ui/ui-slice-contract-core'
 
-function pickOnScreenWorktreeOption(
+// Pinned duplicates render twice; an on-screen copy beats jumping to its off-screen twin (#24852).
+export function findOnScreenWorktreeOption(
   container: HTMLElement,
   worktreeId: string,
-  preferredOptionId: string | undefined,
-  matches: (option: HTMLElement) => boolean
+  executionHostId: ExecutionHostId | undefined,
+  preferredOptionId: string | undefined
 ): HTMLElement | undefined {
+  const identity = executionHostId && composeWorktreeHostIdentity(executionHostId, worktreeId)
   let fullyVisible: HTMLElement | undefined
   let partlyVisible: HTMLElement | undefined
   for (const option of getMountedWorktreeOptions(worktreeId, container)) {
-    if (!matches(option)) {
+    if (identity && option.dataset.worktreeHostIdentity !== identity) {
       continue
     }
     const bounds = getRevealTargetBounds(container, option)
@@ -35,35 +37,6 @@ function pickOnScreenWorktreeOption(
     }
   }
   return fullyVisible ?? partlyVisible
-}
-
-// Pinned duplicates render twice; an on-screen copy beats jumping to its off-screen twin (#24852).
-export function findOnScreenWorktreeOption(
-  container: HTMLElement,
-  worktreeId: string,
-  executionHostId: ExecutionHostId | undefined,
-  preferredOptionId: string | undefined
-): HTMLElement | undefined {
-  const identity = executionHostId && composeWorktreeHostIdentity(executionHostId, worktreeId)
-  return pickOnScreenWorktreeOption(
-    container,
-    worktreeId,
-    preferredOptionId,
-    (option) => !identity || option.dataset.worktreeHostIdentity === identity
-  )
-}
-
-// Why: aria-current follows isActiveSidebarWorkspace, which also matches SSH rows a runtime host owns.
-export function findOnScreenActiveWorktreeOption(
-  container: HTMLElement,
-  worktreeId: string
-): HTMLElement | undefined {
-  return pickOnScreenWorktreeOption(
-    container,
-    worktreeId,
-    undefined,
-    (option) => option.getAttribute('aria-current') === 'page'
-  )
 }
 
 export function getPreferredMountedWorktreeOptionId(

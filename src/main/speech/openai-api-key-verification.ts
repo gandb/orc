@@ -1,11 +1,11 @@
 import { saveOpenAiSpeechApiKey } from './openai-api-key-store'
 import { OPENAI_TRANSCRIPTION_URL } from './cloud-transcription-target'
 import {
+  openAiCompatibleTranscriptionUrl,
   resolveOpenAiCompatibleSpeechProviderInput,
   saveOpenAiCompatibleSpeechProvider
 } from './openai-compatible-speech-provider-store'
 import type { OpenAiCompatibleSpeechProvider } from '../../shared/speech/speech-types'
-import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
 import {
   postOpenAiTranscription,
   readOpenAiErrorMessage,
@@ -20,17 +20,17 @@ export async function saveVerifiedOpenAiSpeechApiKey(apiKey: string): Promise<vo
   if (trimmed) {
     await rejectUnauthorizedKey(OPENAI_TRANSCRIPTION_URL, trimmed, 'OpenAI')
   }
-  await saveOpenAiSpeechApiKey(apiKey)
+  saveOpenAiSpeechApiKey(apiKey)
 }
 
 /** Same check against the provider's own endpoint, which also catches a wrong base URL. */
 export async function saveVerifiedOpenAiCompatibleSpeechProvider(
   input: OpenAiCompatibleSpeechProvider
 ): Promise<void> {
-  const provider = await resolveOpenAiCompatibleSpeechProviderInput(input)
+  const provider = resolveOpenAiCompatibleSpeechProviderInput(input)
   const url = openAiCompatibleTranscriptionUrl(provider.baseUrl)
   await rejectUnauthorizedKey(url, provider.apiKey, new URL(url).host)
-  await saveOpenAiCompatibleSpeechProvider(provider)
+  saveOpenAiCompatibleSpeechProvider(provider)
 }
 
 async function rejectUnauthorizedKey(url: string, apiKey: string, label: string): Promise<void> {

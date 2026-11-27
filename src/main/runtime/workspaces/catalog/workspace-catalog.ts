@@ -15,10 +15,7 @@ import {
   type RepoWorktreeRowDeps
 } from './repo-worktree-row-resolution'
 import { WorktreeRowProjectionMemo } from './worktree-row-projection-memo'
-import {
-  resolveScopedWorktreeIdRow,
-  type ScopedWorktreeReads
-} from './scoped-worktree-row-resolution'
+import { resolveScopedWorktreeIdRow } from './scoped-worktree-row-resolution'
 import {
   joinResolvedWorktreeScans,
   platformsByRepoId,
@@ -221,8 +218,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
 
   protected async resolveExplicitWorktreeIdScoped(
     worktreeId: string,
-    requiredHostId?: ExecutionHostId,
-    reads?: ScopedWorktreeReads
+    requiredHostId?: ExecutionHostId
   ): Promise<ResolvedWorktree | null> {
     if (!this.store) {
       return null
@@ -231,8 +227,7 @@ export abstract class RuntimeWorkspaceCatalog extends OrcaRuntimeWithReadKittyFi
     return await resolveScopedWorktreeIdRow(
       { ...this.repoWorktreeRowDeps(), rowMemo: undefined },
       worktreeId,
-      requiredHostId,
-      reads
+      requiredHostId
     )
   }
 

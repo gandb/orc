@@ -5,13 +5,11 @@ export function agentPickerCatalogAuthoritative(
 ): entry is AgentPickerEntry & {
   catalog: Exclude<AgentPickerEntry['catalog'], { origin: 'unknown' }>
 } {
-  const { unavailable } = entry.catalog
   return (
     (entry.catalogRead === undefined || entry.catalogRead === 'settled') &&
     entry.catalog.origin !== 'unknown' &&
     !entry.catalog.listingInProgress &&
-    // A refused Command does not make the account's listed models any less current.
-    (unavailable === undefined || unavailable.reason === 'agentCommandNotRunnable')
+    entry.catalog.unavailable === undefined
   )
 }
 

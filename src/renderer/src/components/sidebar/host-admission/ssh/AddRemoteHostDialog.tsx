@@ -21,23 +21,19 @@ import {
   prefillFormFromSshConfigHost,
   saveNewSshHostFromForm
 } from './add-remote-host-ssh-actions'
-import { runWithFinally } from '@/lib/run-with-finally'
 
 export type AddRemoteHostMode = 'ssh' | 'server' | 'wsl'
 
 type AddRemoteHostDialogProps = {
   mode: AddRemoteHostMode | null
   onOpenChange: (mode: AddRemoteHostMode | null) => void
-  /** Mode 'wsl': the distro picked before the dialog opened. */
-  wslDistro?: string
 }
 
 type SshDialogView = 'form' | 'config-picker'
 
 export function AddRemoteHostDialog({
   mode,
-  onOpenChange,
-  wslDistro
+  onOpenChange
 }: AddRemoteHostDialogProps): React.JSX.Element {
   const t = useTranslate()
   const open = mode !== null
@@ -113,22 +109,21 @@ export function AddRemoteHostDialog({
 
   const saveSshHost = async () => {
     setIsSaving(true)
-    await runWithFinally(
-      async () => {
-        const outcome = await saveNewSshHostFromForm({
-          form: sshForm,
-          ssh: window.api.ssh,
-          recordSshRepoReadoptions,
-          setSshTargetsMetadata,
-          recordFeatureInteraction
-        })
-        if (outcome === 'saved') {
-          reset()
-          onOpenChange(null)
-        }
-      },
-      () => setIsSaving(false)
-    )
+    try {
+      const outcome = await saveNewSshHostFromForm({
+        form: sshForm,
+        ssh: window.api.ssh,
+        recordSshRepoReadoptions,
+        setSshTargetsMetadata,
+        recordFeatureInteraction
+      })
+      if (outcome === 'saved') {
+        reset()
+        onOpenChange(null)
+      }
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const loadSshConfigHosts = async (query = '', options?: { refresh?: boolean }) => {
@@ -221,26 +216,25 @@ export function AddRemoteHostDialog({
 
   const addAllConfigHostsToOrca = async () => {
     setIsBulkImporting(true)
-    await runWithFinally(
-      async () => {
-        const result = await addAllSshConfigHostsToOrca({
-          ssh: window.api.ssh,
-          recordSshRepoReadoptions,
-          setSshTargetsMetadata,
-          recordFeatureInteraction
-        })
-        if (result.kind === 'added') {
-          reset()
-          onOpenChange(null)
-          return
-        }
-        if (result.kind === 'already-synced') {
-          // Reuse the loader to retain filtering and generation guards against in-flight searches.
-          await loadSshConfigHosts(configSearchQuery.current)
-        }
-      },
-      () => setIsBulkImporting(false)
-    )
+    try {
+      const result = await addAllSshConfigHostsToOrca({
+        ssh: window.api.ssh,
+        recordSshRepoReadoptions,
+        setSshTargetsMetadata,
+        recordFeatureInteraction
+      })
+      if (result.kind === 'added') {
+        reset()
+        onOpenChange(null)
+        return
+      }
+      if (result.kind === 'already-synced') {
+        // Reuse the loader to retain filtering and generation guards against in-flight searches.
+        await loadSshConfigHosts(configSearchQuery.current)
+      }
+    } finally {
+      setIsBulkImporting(false)
+    }
   }
 
   const saveRemoteServer = async () => {
@@ -270,52 +264,49 @@ export function AddRemoteHostDialog({
     }
 
     setIsSaving(true)
-    await runWithFinally(
-      async () => {
-        try {
-          const result = await window.api.runtimeEnvironments.verifyAndAddFromPairingCode({
-            name: trimmedName,
-            pairingCode: trimmedPairingCode,
-            allowLoopback
-          })
-          if (!result.ok) {
-            toast.error(
-              result.kind === 'environment-save-failed'
-                ? remoteServerPairingFailureMessage(result)
-                : translateRemotePairingFailureDescription(
-                    result.kind,
-                    parsedServerLink.value.displayEndpoint
-                  )
+    try {
+      const result = await window.api.runtimeEnvironments.verifyAndAddFromPairingCode({
+        name: trimmedName,
+        pairingCode: trimmedPairingCode,
+        allowLoopback
+      })
+      if (!result.ok) {
+        toast.error(
+          result.kind === 'environment-save-failed'
+            ? remoteServerPairingFailureMessage(result)
+            : translateRemotePairingFailureDescription(
+                result.kind,
+                parsedServerLink.value.displayEndpoint
+              )
+        )
+        return
+      }
+      const environments = await window.api.runtimeEnvironments.list()
+      setRuntimeEnvironments(environments)
+      await readRuntimeHostStatusSnapshots()
+      toast.success(
+        result.updatedExisting
+          ? t(
+              'auto.components.sidebar.AddRemoteHostDialog.serverAlreadyPaired',
+              'This server is already paired as {{value0}}; updated its connection.',
+              { value0: result.environment.name }
             )
-            return
-          }
-          const environments = await window.api.runtimeEnvironments.list()
-          setRuntimeEnvironments(environments)
-          await readRuntimeHostStatusSnapshots()
-          toast.success(
-            result.updatedExisting
-              ? t(
-                  'auto.components.sidebar.AddRemoteHostDialog.serverAlreadyPaired',
-                  'This server is already paired as {{value0}}; updated its connection.',
-                  { value0: result.environment.name }
-                )
-              : t('auto.components.sidebar.AddRemoteHostDialog.serverSaved', 'Remote server added.')
-          )
-          reset()
-          onOpenChange(null)
-        } catch (error) {
-          toast.error(
-            error instanceof Error
-              ? error.message
-              : t(
-                  'auto.components.sidebar.AddRemoteHostDialog.serverSaveFailed',
-                  'Failed to add remote server.'
-                )
-          )
-        }
-      },
-      () => setIsSaving(false)
-    )
+          : t('auto.components.sidebar.AddRemoteHostDialog.serverSaved', 'Remote server added.')
+      )
+      reset()
+      onOpenChange(null)
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t(
+              'auto.components.sidebar.AddRemoteHostDialog.serverSaveFailed',
+              'Failed to add remote server.'
+            )
+      )
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   const showSshConfigPicker = renderMode === 'ssh' && sshView === 'config-picker'
@@ -356,8 +347,6 @@ export function AddRemoteHostDialog({
           </div>
         ) : renderMode === 'wsl' ? (
           <AddWslHostDialogBody
-            key={wslDistro}
-            initialDistro={wslDistro}
             adding={isSaving}
             onAddingChange={setIsSaving}
             onAdded={() => {

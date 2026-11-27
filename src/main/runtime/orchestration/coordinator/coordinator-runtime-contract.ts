@@ -1,6 +1,5 @@
 import type { WorkerTerminalHostScope } from '../../../../shared/orchestration/workers/worker-terminal-host-scope'
 import type { DispatchPreambleSendOptions } from '../workers/launch/worker-dispatch-preamble'
-import type { OrchestrationCliTarget } from '../workers/launch/orchestration-cli-command'
 
 export type WorktreeDrift = {
   base: string
@@ -43,5 +42,5 @@ export type CoordinatorRuntime = {
     hostScope?: WorkerTerminalHostScope
   } | null
   // The worker's native/WSL pane determines its packaged CLI name.
-  getTerminalOrchestrationCliTarget?(handle: string): OrchestrationCliTarget
+  getTerminalOrchestrationCliCommand?(handle: string): 'orca' | 'orca-dev' | 'orca-ide'
 }

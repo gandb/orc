@@ -16,10 +16,7 @@ import {
   type AcpHistoryTurnIdentity,
   type AcpIdentifiedHistoryTurn
 } from './acp-history-replay'
-import {
-  AcpTimelineTranslator,
-  type AcpTimelineTranslatorOptions
-} from '../timeline/acp-timeline-translator'
+import { AcpTimelineTranslator } from '../timeline/acp-timeline-translator'
 
 /** The chat a replay belongs to. */
 export type AcpHistoryScope = {
@@ -33,12 +30,6 @@ export type AcpHistoryScope = {
 }
 
 class AcpHistoryTranslator extends AcpTimelineTranslator {
-  constructor(options: AcpTimelineTranslatorOptions) {
-    super(options)
-    // Replays run on every open, and live turns already stored their images.
-    this.ownership.tools.skipImageStore()
-  }
-
   openHistoryTurn(turn: string, at: number): ProviderTimelineEvent[] {
     return this.start(turn, at)
   }

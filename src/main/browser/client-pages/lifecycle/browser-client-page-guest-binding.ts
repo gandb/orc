@@ -10,11 +10,7 @@ export type BrowserClientPageGuestBindingInput = {
 export type BrowserClientPageGuestBinding = {
   bindReplacement?(input: BrowserClientPageGuestBindingInput): void
   bind(input: BrowserClientPageGuestBindingInput): void
-  /** 'guest-destroyed' keeps the page's downloads running, as when Memory Saver frees it. */
-  release(
-    registration: BrowserRoutePageGuestIdentity,
-    reason?: 'page-closed' | 'guest-destroyed'
-  ): void
+  release(registration: BrowserRoutePageGuestIdentity): void
 }
 
 export function createBrowserClientPageGuestBinding(
@@ -62,7 +58,7 @@ export function createBrowserClientPageGuestBinding(
         )
       }
     },
-    release: (registration, reason) => {
+    release: (registration) => {
       // Retirement may already have removed or replaced this binding.
       if (
         browserManager.getGuestWebContentsId(registration.browserPageId) !==
@@ -70,7 +66,7 @@ export function createBrowserClientPageGuestBinding(
       ) {
         return
       }
-      browserManager.unregisterGuest(registration.browserPageId, reason)
+      browserManager.unregisterGuest(registration.browserPageId)
     }
   }
 }

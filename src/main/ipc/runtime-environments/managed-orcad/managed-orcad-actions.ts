@@ -58,13 +58,12 @@ export function createManagedOrcadActions(
   }
   return {
     status: (selector) => getManagedOrcadRuntimeStatus(userDataPath(), selector),
-    update: (selector, force, pastLiveTerminals, endInProcessTerminals) =>
+    update: (selector, force, pastLiveTerminals) =>
       asExplicitServerAction(userDataPath(), selector, async () => {
         const result = await updateManagedOrcadEnvironment(userDataPath(), {
           selector,
           force,
-          ...(pastLiveTerminals ? { pastLiveTerminals } : {}),
-          ...(endInProcessTerminals === true ? { endInProcessTerminals } : {})
+          ...(pastLiveTerminals ? { pastLiveTerminals } : {})
         })
         if (result.outcome === 'updated') {
           await options.invalidateTransport(result.environment.id)

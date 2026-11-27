@@ -274,8 +274,7 @@ export function createProjectHostSetupActions(
                     destination: args.destination,
                     folderName: args.folderName
                   },
-                  // Cloning is the user's act: it may wake an idle-stopped WSL host (#46567).
-                  { timeoutMs: 10 * 60_000, wake: true }
+                  { timeoutMs: 10 * 60_000 }
                 )
               ).repo
         return await get().setupProjectExistingFolder({

@@ -18,9 +18,6 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { chatIsIdle, stopChat } from '../external-conversations/external-conversation-chat'
 import { botChatTakingMail } from '../runtime/rpc/methods/bots-chats'
 import { botChatGone } from '../runtime/integrations/automations/runtime-automation-target'
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
-import { sendBotGroupAutomationRun } from './bot-group-automation-run'
-import { runtimeBotGroups } from './bot-group-runtime'
 
 export type BotAutomationSessionDependencies = {
   chats: Pick<ReturnType<typeof botChatSessions>, 'sendToChat' | 'sendToSession'>
@@ -38,13 +35,6 @@ export type BotAutomationSessionDependencies = {
     }
   ) => Promise<string>
   nameSession: (sessionId: string, name: string) => Promise<void>
-  /** A run in a group room the bot is a member of, by its member session there. */
-  sendToGroupRoom: (
-    bot: Bot,
-    sessionId: string,
-    text: string,
-    run?: BotRunFields
-  ) => Promise<BotRunSend>
 }
 
 /** The Chat and message a send went to; throws when the Chat refused or rejected it. */
@@ -85,7 +75,7 @@ export function botAutomationSessions(
       bot,
       { text, title, sessionId: named, run, actsFor, beforeFirstMessage, beforeDelivery }
     ) => {
-      const clientMessageId = run?.messageId ?? randomUUID()
+      const clientMessageId = randomUUID()
       const sessionId = await deps.startSession(
         bot,
         { text, clientMessageId, ...(run ? { run } : {}) },
@@ -104,9 +94,6 @@ export function botAutomationSessions(
       }
     },
     sendToBotChat: async (bot, chatId, text, run, homeIfGone) => {
-      if (isBotGroupMemberSession(chatId)) {
-        return deps.sendToGroupRoom(bot, chatId, text, run)
-      }
       const chat = await deps.chatTakingMail(bot, chatId)
       if (!chat && homeIfGone) {
         return chatThatTookIt(
@@ -137,8 +124,6 @@ export function runtimeBotAutomationSessions(runtime: OrcaRuntimeService): BotAu
         ...gates,
         ...(sessionId ? { sessionId } : {})
       }),
-    sendToGroupRoom: (bot, sessionId, text, run) =>
-      sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),
     // The start installed the host.
     nameSession: async (sessionId, name) => {
       await getStructuredAgentSessionHost()?.setUserConversationName(sessionId, name, 'rename')

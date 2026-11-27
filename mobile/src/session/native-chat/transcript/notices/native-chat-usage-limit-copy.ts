@@ -1,10 +1,14 @@
-import type { AgentSessionUsageLimit } from '../../../../../../src/shared/agent-session/failures/agent-session-usage-limit'
+import {
+  formatUsageLimitResetClock,
+  type AgentSessionUsageLimit
+} from '../../../../../../src/shared/agent-session/failures/agent-session-usage-limit'
 import type { NativeChatUsageLimitAutoContinueKind } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-usage-limit-auto-continue'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { mobileUsageLimitClock } from '../../../../bots/mobile-usage-limit-copy'
+import { getUiIntlLocale } from '../../../../i18n/ui-intl-locale'
 
+/** A reset time in the phone's UI language. */
 function usageLimitResetClock(resetsAt: number): string {
-  return mobileUsageLimitClock(resetsAt, Date.now())
+  return formatUsageLimitResetClock(resetsAt, Date.now(), getUiIntlLocale())
 }
 
 /** The card's headline; the reset time and what Orca will do sit on its status line. */

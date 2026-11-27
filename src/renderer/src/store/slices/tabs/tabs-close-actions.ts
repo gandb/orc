@@ -1,5 +1,4 @@
 import { editorTabRetirement } from '../editor/tabs/editor-tab-retirement'
-import { structuredAgentSessionAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import {
   landsOnEmptiedWorktree,
   emptiedWorktreeLandingPatch,
@@ -73,16 +72,7 @@ export function createTabsCloseActions(
       const dedupedGroupOrder = dedupeTabOrder(groupOrder)
       const remainingOrder = dedupeTabOrder(dedupedGroupOrder.filter((id) => id !== tabId))
       const wasLastTab = remainingOrder.length === 0
-      const retainedChatView =
-        opts?.preserveAgentSession &&
-        (state.unifiedTabsByWorktree[worktreeId] ?? []).some(
-          (other) =>
-            other.id !== tab.id &&
-            other.contentType === 'agent-session' &&
-            other.entityId === tab.entityId &&
-            other.executionHostId === tab.executionHostId
-        )
-      if (tab.contentType === 'agent-session' && !retainedChatView) {
+      if (tab.contentType === 'agent-session') {
         const provisional =
           shouldRetainStructuredAgentSessionLaunchTab(worktreeId, tab.entityId) ||
           hasStructuredAgentSessionLaunchCancellationTombstone(worktreeId, tab.entityId)
@@ -237,14 +227,7 @@ export function createTabsCloseActions(
                   settleAttentionRemovedBy(
                     set,
                     get,
-                    // The tab is gone by now, so its chat's pane address is named here.
-                    () =>
-                      set((current) =>
-                        removeTabsAttention(current, [
-                          tabId,
-                          structuredAgentSessionAddressTabId(tabId, tab.entityId)
-                        ])
-                      ),
+                    () => set((current) => removeTabsAttention(current, [tabId])),
                     { tabsBefore: state }
                   )
               }

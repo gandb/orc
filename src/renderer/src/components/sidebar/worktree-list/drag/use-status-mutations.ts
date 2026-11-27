@@ -19,29 +19,13 @@ import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspa
 import { switchSortToManualAfterDrop } from '../listing/manual-sort-switch-toast'
 import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import type { WorktreeReorderArgs, WorktreeStatusDropAtIndexArgs } from './drop-commit-context'
-import {
-  buildWorktreeManualOrderCatalog,
-  type WorktreeManualOrderCatalog
-} from './worktree-manual-order-catalog'
-import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+import type { WorktreeManualOrderCatalog } from './worktree-manual-order-catalog'
 import {
   collectDropWrites,
   dropWriteRows,
   uniqueDraggedKeys,
   type DraggedWorktreeCopies
 } from './dragged-worktree-copies'
-
-function readManualOrderCatalog(): WorktreeManualOrderCatalog {
-  const state = useAppStore.getState()
-  return buildWorktreeManualOrderCatalog({
-    worktrees: getIndexedAllWorktrees(selectWorktreesByRepo(state)),
-    folderWorkspaces: selectFolderWorkspaces(state)
-  })
-}
 
 /** Drops cards that can't take this status (another paired host's column), so they aren't re-ranked either. */
 function idsAcceptingStatus(
@@ -57,10 +41,11 @@ function idsAcceptingStatus(
 
 // Route every status/rank write through dropWriteRows because IDs repeat across hosts.
 export function useWorktreeStatusMutations(args: {
+  manualOrderCatalog: WorktreeManualOrderCatalog
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   sortBy: SortBy
 }) {
-  const { workspaceStatuses, sortBy } = args
+  const { manualOrderCatalog, workspaceStatuses, sortBy } = args
   const updateWorktreeMeta = useAppStore((s) => s.updateWorktreeMeta)
   const updateWorktreesMeta = useAppStore((s) => s.updateWorktreesMeta)
   const setWorktreesPinnedAndReveal = useAppStore((s) => s.setWorktreesPinnedAndReveal)
@@ -114,7 +99,6 @@ export function useWorktreeStatusMutations(args: {
       const dropArgs = { ...requestedDrop, worktreeIds }
       // Sidebar lanes key their cards by host identity: rank only the copies this drop writes.
       const draggedKeys = uniqueDraggedKeys(dropArgs.worktreeIds.flatMap(rowsFor.status))
-      const manualOrderCatalog = readManualOrderCatalog()
       const order = buildManualOrderUpdatesForGroupDrop({
         groups: dropArgs.groups,
         targetGroupKey: getWorkspaceStatusGroupKey(dropArgs.status),
@@ -141,7 +125,7 @@ export function useWorktreeStatusMutations(args: {
       }
       void updateWorktreesMeta(updates)
     },
-    [updateWorktreesMeta, workspaceStatuses]
+    [manualOrderCatalog, updateWorktreesMeta, workspaceStatuses]
   )
 
   const pinWorktrees = useCallback(
@@ -159,7 +143,6 @@ export function useWorktreeStatusMutations(args: {
 
   const reorderWorktrees = useCallback(
     (reorderArgs: WorktreeReorderArgs) => {
-      const manualOrderCatalog = readManualOrderCatalog()
       const result = buildManualOrderUpdatesForVisibleGroups({
         groups: reorderArgs.groups,
         sourceGroupKey: reorderArgs.sourceGroupKey,
@@ -184,7 +167,7 @@ export function useWorktreeStatusMutations(args: {
       }
       void updateWorktreesMeta(updates)
     },
-    [updateWorktreesMeta, workspaceStatuses]
+    [manualOrderCatalog, updateWorktreesMeta, workspaceStatuses]
   )
 
   const shouldShowWorkspaceBoardDropIndicator = useCallback(
@@ -212,7 +195,6 @@ export function useWorktreeStatusMutations(args: {
       if (worktreeIds.length === 0) {
         return
       }
-      const manualOrderCatalog = readManualOrderCatalog()
       const result = buildWorkspaceKanbanSidebarDropUpdates({
         ...dropArgs,
         worktreeIds,
@@ -233,7 +215,7 @@ export function useWorktreeStatusMutations(args: {
       useAppStore.getState().recordFeatureInteraction('workspace-board-actions')
       void updateWorktreesMeta(result.updates)
     },
-    [sortBy, updateWorktreesMeta, workspaceStatuses]
+    [manualOrderCatalog, sortBy, updateWorktreesMeta, workspaceStatuses]
   )
 
   return {

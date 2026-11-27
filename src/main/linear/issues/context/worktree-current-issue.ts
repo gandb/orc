@@ -38,16 +38,16 @@ export function getLinearCurrentIssueFromWorktree(worktree: {
   }
 }
 
-export async function resolveLegacyLinearLinkWorkspace(
+export function resolveLegacyLinearLinkWorkspace(
   identifier: string,
   splitOrganizationUrlKey?: string | null
-): Promise<CurrentIssueLink['backfill']> {
+): CurrentIssueLink['backfill'] {
   const parsed = parseLinearIssueInput(identifier)
   const organizationUrlKey = splitOrganizationUrlKey ?? parsed?.organizationUrlKey
   if (!organizationUrlKey) {
     return undefined
   }
-  const matches = (await getConnectedWorkspaces()).filter(
+  const matches = getConnectedWorkspaces().filter(
     (workspace) => workspace.organizationUrlKey === organizationUrlKey
   )
   return matches.length === 1

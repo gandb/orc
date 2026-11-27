@@ -15,7 +15,6 @@ import {
   type PendingDiffCommentsClear
 } from './diff-comments-clear-dialog-state'
 import { useCopyFeedbackState } from './copy-feedback'
-import { runWithFinally } from '@/lib/run-with-finally'
 
 export function useSourceControlDiffCommentNotes({
   activeWorktreeId,
@@ -117,27 +116,24 @@ export function useSourceControlDiffCommentNotes({
     }
     setIsClearingDiffComments(true)
     const clearOptions = { keepMarkdownNotes: !markdownReviewNotesEnabled }
-    await runWithFinally(
-      async () => {
-        const ok =
-          pending.kind === 'all'
-            ? await clearDiffComments(pending.owner, clearOptions)
-            : await clearDiffCommentsForFile(pending.owner, pending.filePath, clearOptions)
-        if (ok) {
-          setPendingDiffCommentsClear(null)
-        } else {
-          toast.error(
-            translate(
-              'auto.components.right.sidebar.SourceControl.eae7a1da5f',
-              'Failed to clear notes.'
-            )
+    try {
+      const ok =
+        pending.kind === 'all'
+          ? await clearDiffComments(pending.owner, clearOptions)
+          : await clearDiffCommentsForFile(pending.owner, pending.filePath, clearOptions)
+      if (ok) {
+        setPendingDiffCommentsClear(null)
+      } else {
+        toast.error(
+          translate(
+            'auto.components.right.sidebar.SourceControl.eae7a1da5f',
+            'Failed to clear notes.'
           )
-        }
-      },
-      () => {
-        setIsClearingDiffComments(false)
+        )
       }
-    )
+    } finally {
+      setIsClearingDiffComments(false)
+    }
   }, [
     activeWorktreeId,
     clearDiffComments,

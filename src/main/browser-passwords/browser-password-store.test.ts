@@ -1,8 +1,7 @@
-import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { removeTreeSync } from '../../shared/file-write/windows-transient-lock-removal'
 import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
 import { BrowserPasswordStore } from './browser-password-store'
 
@@ -40,7 +39,7 @@ describe('BrowserPasswordStore', () => {
 
   afterEach(() => {
     _resetSecretStoreForTests()
-    removeTreeSync(dir)
+    rmSync(dir, { recursive: true, force: true })
   })
 
   it('round-trips entries and passwords through a fresh instance, sealed on disk', () => {

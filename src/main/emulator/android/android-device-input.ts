@@ -6,8 +6,12 @@ import type { AndroidCommandRunner } from './android-command-runner'
 import { androidButton, androidSwipe, androidTap, androidTypeText } from './android-input-commands'
 import type { DeviceScreenSize } from './android-input-mapping'
 import type { AndroidSdkPaths } from './android-sdk-discovery'
-import { sendScrcpyGesture, sendScrcpyTap } from './scrcpy-control-input'
-import { sendScrcpyKey, sendScrcpyText } from './scrcpy-input-queue'
+import {
+  sendScrcpyButton,
+  sendScrcpyGesture,
+  sendScrcpyTap,
+  sendScrcpyText
+} from './scrcpy-control-input'
 import type { ScrcpyControlTarget } from './scrcpy-stream-session'
 
 export type AndroidDeviceInputDeps = {
@@ -45,10 +49,10 @@ export class AndroidDeviceInput {
     )
   }
 
-  async type(deviceId: string, text: string, paste = false): Promise<void> {
+  async type(deviceId: string, text: string): Promise<void> {
     await this.route(
       deviceId,
-      (control) => sendScrcpyText(control, text, { paste }),
+      (control) => sendScrcpyText(control, text),
       (sdk, serial) => androidTypeText(this.deps.runner, sdk, serial, text)
     )
   }
@@ -56,7 +60,7 @@ export class AndroidDeviceInput {
   async button(deviceId: string, name: string): Promise<void> {
     await this.route(
       deviceId,
-      (control) => sendScrcpyKey(control, name),
+      (control) => sendScrcpyButton(control, name),
       (sdk, serial) => androidButton(this.deps.runner, sdk, serial, name)
     )
   }

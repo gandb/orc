@@ -122,14 +122,7 @@ it('deletes an idle chat with its tab, then every journal row in background page
         inTransaction(db, () => applyJournalSqlMaintenance(db, operation))
     },
     { database: async (operation) => readJournalSqlDatabase(db, operation) },
-    {
-      ensure: async () => null,
-      compareLegacyChats: async () => {},
-      deferred: () => false,
-      resumed: () => false,
-      passCompleted: () => {},
-      deferPass: () => {}
-    },
+    { ensure: async () => null, compareLegacyChats: async () => {} },
     new JournalSqlActivity(),
     (error) => {
       throw error

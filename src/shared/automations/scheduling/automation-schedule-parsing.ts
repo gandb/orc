@@ -1,15 +1,11 @@
 import type { AutomationSchedulePreset } from '../automation-definition'
 import { cronHasPossibleOccurrence } from './automation-cron-occurrence'
-import {
-  formatScheduleRefusal,
-  type AutomationScheduleRefusalHints
-} from './automation-schedule-refusal'
 
 import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-text'
 import {
   DAY_NAMES,
   MONTH_NAMES,
-  isCronFieldRestricted,
+  isCronDayFieldRestricted,
   parseCronField,
   type CronParseOptions
 } from './automation-cron-field-parsing'
@@ -21,8 +17,6 @@ export type ParsedRrule = {
   byDay: string[]
   byHour: number
   byMinute: number
-  /** First part the scheduler drops; stored rules still run without it. */
-  ignoredPart: string | null
 }
 
 export type ParsedCron = {
@@ -34,8 +28,6 @@ export type ParsedCron = {
   daysOfWeek: Set<number>
   dayOfMonthRestricted: boolean
   dayOfWeekRestricted: boolean
-  /** No `*` term in minute or hour: each time names one wall-clock moment, so DST must not skip or repeat it. */
-  fixedTime: boolean
 }
 
 export type ParsedSchedule = ParsedRrule | ParsedCron
@@ -43,51 +35,18 @@ export type { CronParseOptions }
 
 const DAY_CODES = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'] as const
 const WEEKDAY_CODES = ['MO', 'TU', 'WE', 'TH', 'FR'] as const
-const RRULE_PARTS_BY_FREQ = {
-  HOURLY: ['FREQ', 'BYMINUTE'],
-  DAILY: ['FREQ', 'BYHOUR', 'BYMINUTE'],
-  WEEKLY: ['FREQ', 'BYDAY', 'BYHOUR', 'BYMINUTE']
-} as const
-// Parts that match what the scheduler already does, so dropping them changes nothing.
-const NO_OP_RRULE_PARTS = new Set([
-  'INTERVAL=1',
-  'BYSECOND=0',
-  ...DAY_CODES.map((day) => `WKST=${day}`)
-])
 
 function parseRrule(rrule: string): ParsedRrule {
   const entries = new Map<string, string>()
-  let ignoredPart: string | null = null
   for (const part of rrule.split(';')) {
-    if (!part) {
-      continue
-    }
-    const [key, value, extra] = part.split('=')
-    const upperKey = key?.toUpperCase()
-    if (!upperKey || !value || extra !== undefined) {
-      ignoredPart ??= part
-    }
-    if (upperKey && value) {
-      // A repeated key overwrites the earlier one, so the earlier part is the one dropped.
-      const earlier = entries.get(upperKey)
-      if (earlier !== undefined) {
-        ignoredPart ??= `${upperKey}=${earlier}`
-      }
-      entries.set(upperKey, value)
+    const [key, value] = part.split('=')
+    if (key && value) {
+      entries.set(key.toUpperCase(), value)
     }
   }
   const freq = entries.get('FREQ')
   if (freq !== 'HOURLY' && freq !== 'DAILY' && freq !== 'WEEKLY') {
     throw new Error('Unsupported automation recurrence.')
-  }
-  if (ignoredPart === null) {
-    const supported: readonly string[] = RRULE_PARTS_BY_FREQ[freq]
-    for (const [key, value] of entries) {
-      if (!supported.includes(key) && !NO_OP_RRULE_PARTS.has(`${key}=${value}`)) {
-        ignoredPart = `${key}=${value}`
-        break
-      }
-    }
   }
   const byHour = Number(entries.get('BYHOUR') ?? '9')
   const byMinute = Number(entries.get('BYMINUTE') ?? '0')
@@ -105,7 +64,7 @@ function parseRrule(rrule: string): ParsedRrule {
   ) {
     throw new Error('Invalid recurrence day.')
   }
-  return { kind: 'rrule', freq, byDay, byHour, byMinute, ignoredPart }
+  return { kind: 'rrule', freq, byDay, byHour, byMinute }
 }
 
 export function parseCronExpression(
@@ -117,7 +76,7 @@ export function parseCronExpression(
     throw new Error('Cron schedule must have five fields.')
   }
   const [minute, hour, dayOfMonth, month, dayOfWeek] = parts
-  const strictInput = options.strictInput ?? false
+  const rejectOversizedStep = options.rejectOversizedStep ?? false
   return {
     kind: 'cron',
     minutes: parseCronField({
@@ -125,15 +84,15 @@ export function parseCronExpression(
       min: 0,
       max: 59,
       field: 'minute',
-      strictInput
+      rejectOversizedStep
     }),
-    hours: parseCronField({ value: hour, min: 0, max: 23, field: 'hour', strictInput }),
+    hours: parseCronField({ value: hour, min: 0, max: 23, field: 'hour', rejectOversizedStep }),
     daysOfMonth: parseCronField({
       value: dayOfMonth,
       min: 1,
       max: 31,
       field: 'day of month',
-      strictInput
+      rejectOversizedStep
     }),
     months: parseCronField({
       value: month,
@@ -141,7 +100,7 @@ export function parseCronExpression(
       max: 12,
       field: 'month',
       names: MONTH_NAMES,
-      strictInput
+      rejectOversizedStep
     }),
     daysOfWeek: parseCronField({
       value: dayOfWeek,
@@ -151,11 +110,10 @@ export function parseCronExpression(
       names: DAY_NAMES,
       normalize: (value) => (value === 7 ? 0 : value),
       distinctValueCount: 7,
-      strictInput
+      rejectOversizedStep
     }),
-    dayOfMonthRestricted: isCronFieldRestricted(dayOfMonth),
-    dayOfWeekRestricted: isCronFieldRestricted(dayOfWeek),
-    fixedTime: isCronFieldRestricted(minute) && isCronFieldRestricted(hour)
+    dayOfMonthRestricted: isCronDayFieldRestricted(dayOfMonth),
+    dayOfWeekRestricted: isCronDayFieldRestricted(dayOfWeek)
   }
 }
 
@@ -225,54 +183,13 @@ function cronScheduleRuns(schedule: string, options: CronParseOptions): boolean 
   }
 }
 
-/** Why new input is refused, naming what is accepted; null when accepted. */
-export function getAutomationScheduleInputError(
-  schedule: string,
-  label = 'Invalid automation trigger.',
-  hints: AutomationScheduleRefusalHints = {}
-): string | null {
-  let ignoredPart: string | null = null
-  try {
-    const parsed = parseSchedule(schedule, { strictInput: true })
-    if (
-      parsed.kind === 'cron'
-        ? cronHasPossibleOccurrence(parsed, Date.now())
-        : parsed.ignoredPart === null
-    ) {
-      return null
-    }
-    ignoredPart = parsed.kind === 'rrule' ? parsed.ignoredPart : null
-  } catch {
-    // Unparseable input gets the same refusal, without a named part.
-  }
-  return formatScheduleRefusal(schedule, label, ignoredPart, hints)
-}
-
-/** Accepts a schedule as new input, oversized-step (#15895), non-decimal cron number (#49684) and ignored-part (#45519) refusals included. */
+/** Accepts a schedule as new input, oversized-step refusal included (#15895). */
 export function isValidAutomationSchedule(schedule: string): boolean {
-  return getAutomationScheduleInputError(schedule) === null
-}
-
-/** Rebuilds a stored RRULE from the cadence that runs, so new-input checks accept it. */
-export function withoutIgnoredRruleParts(schedule: string): string {
-  try {
-    const rule = parseSchedule(schedule)
-    if (rule.kind === 'cron' || rule.ignoredPart === null) {
-      return schedule
-    }
-    return [
-      `FREQ=${rule.freq}`,
-      ...(rule.freq === 'WEEKLY' ? [`BYDAY=${rule.byDay.join(',')}`] : []),
-      ...(rule.freq === 'HOURLY' ? [] : [`BYHOUR=${rule.byHour}`]),
-      `BYMINUTE=${rule.byMinute}`
-    ].join(';')
-  } catch {
-    return schedule
-  }
+  return scheduleRuns(schedule, { rejectOversizedStep: true })
 }
 
 export function isValidAutomationCronSchedule(schedule: string): boolean {
-  return cronScheduleRuns(schedule, { strictInput: true })
+  return cronScheduleRuns(schedule, { rejectOversizedStep: true })
 }
 
 // Read saved/provider-owned schedules under legacy cadence, not new-input step gates, so renames cannot force schedule re-authoring.

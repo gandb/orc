@@ -17,6 +17,7 @@ export default function ProjectAddedDialog(): null {
   const repos = useAppStore((s) => s.repos)
   const fetchReposForAllHosts = useAppStore((s) => s.fetchReposForAllHosts)
   const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const setHideDefaultBranchWorkspace = useAppStore((s) => s.setHideDefaultBranchWorkspace)
   const handoffRunRef = useRef(0)
   const pendingRepoHydrationRef = useRef<string | null>(null)
 
@@ -99,14 +100,23 @@ export default function ProjectAddedDialog(): null {
         await finishProjectAddWithDefaultCheckout({
           repoId,
           source: 'project_added_compat',
-          closeModal
+          closeModal,
+          setHideDefaultBranchWorkspace
         })
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [activeModal, closeModal, fetchReposForAllHosts, fetchWorktrees, repo, repoId])
+  }, [
+    activeModal,
+    closeModal,
+    fetchReposForAllHosts,
+    fetchWorktrees,
+    repo,
+    repoId,
+    setHideDefaultBranchWorkspace
+  ])
 
   return null
 }

@@ -104,10 +104,9 @@ export function sendRemoteRuntimeSharedControlRequestAbortable(
   signal?: AbortSignal,
   prepareRequest?: RuntimeRequestPreparation,
   prepareGuard?: RuntimeRequestGuard,
-  responseTimeoutMs?: number,
-  idlePassive?: boolean
+  responseTimeoutMs?: number
 ): Promise<RuntimeRpcResponse<unknown>> {
-  if (signal || prepareRequest || prepareGuard || responseTimeoutMs !== undefined || idlePassive) {
+  if (signal || prepareRequest || prepareGuard || responseTimeoutMs !== undefined) {
     return sendRemoteRuntimeSharedControlRequest(
       environmentId,
       connection,
@@ -118,8 +117,7 @@ export function sendRemoteRuntimeSharedControlRequestAbortable(
       signal,
       prepareRequest,
       prepareGuard,
-      responseTimeoutMs,
-      idlePassive
+      responseTimeoutMs
     )
   }
   return envelope

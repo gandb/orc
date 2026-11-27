@@ -1,4 +1,3 @@
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserClientPlacement
@@ -331,7 +330,7 @@ export function getRuntimeBrowserPageRegistry(runtime: WeakKey): RuntimeBrowserP
 }
 
 function freezePage(page: RuntimeBrowserClientPage): RuntimeBrowserClientPage {
-  return Object.freeze(redactBrowserMetadata(page))
+  return Object.freeze(page)
 }
 
 function assertIdentity(value: string): void {

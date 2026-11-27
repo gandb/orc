@@ -29,7 +29,8 @@ import { reconcileRequestedWorkerTerminalReleases } from '../orchestration/termi
 import { sweepStoppedWorkerTerminals } from '../orchestration/terminal-authority/release/stopped-worker-terminal-release'
 
 import { RuntimeAccountController } from '../agent-session/environment/runtime-account-controller'
-import { createLazyMobileSpeechOwners } from '../speech/lazy-mobile-speech-owners'
+import { RuntimeMobileSpeechCatalog } from '../speech/runtime-mobile-speech-catalog'
+import { RuntimeMobileDictationController } from '../speech/runtime-mobile-dictation-controller'
 import { RuntimeProjectHostSetupController } from '../repositories/runtime-project-host-setup-controller'
 import { RuntimeProjectGroupController } from '../repositories/runtime-project-group-controller'
 import { RuntimeNestedRepoImport } from '../repositories/runtime-nested-repo-import'
@@ -222,8 +223,6 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     rollback: (candidate) => this.rollbackLegacyWorkerTerminalSurface(candidate),
     reconcileMissing: (candidate) =>
       this.legacyWorkerRecoveryPersistence.reconcileMissing(candidate, this.lostWorkerReport),
-    holdForRestartResume: (candidate) => this.holdLostWorkerForRestartResume(candidate),
-    isResuming: (dispatchId) => this.terminalWorkerRestartResume.isHeld(dispatchId),
     notifyResolution: (candidate, resolution) =>
       this.notifier?.resolveLegacyWorkerTerminalRecovery?.(candidate.paneKey, resolution),
     canRecoverPersistentLocalPtys: () => this.canRecoverPersistentLocalPtysFn(),
@@ -258,7 +257,9 @@ export abstract class OrcaRuntimeWithPreservedBranchCleanup extends RuntimeAgent
     ...change: Parameters<ClaudeAccountSelectedHandler>
   ): ReturnType<ClaudeAccountSelectedHandler>
 
-  protected readonly mobileSpeechOwners = createLazyMobileSpeechOwners(() => this.store)
+  protected readonly mobileSpeech = new RuntimeMobileSpeechCatalog(() => this.store)
+
+  protected readonly mobileDictation = new RuntimeMobileDictationController(() => this.store)
 
   protected readonly projectHostSetups = new RuntimeProjectHostSetupController({
     getStore: () => this.store,

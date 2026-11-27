@@ -155,15 +155,24 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
     expect(existsSync(join(root, 'runtimes', `node-${sha('e')}`, 'bin', 'node'))).toBe(true)
   })
 
-  it('keeps the store locked across passes after an unconfirmed termination', async () => {
+  it('skips the pass while an installer holds the store lock', async () => {
     runtime('a')
     runtime('b')
-    const candidate = runtime('e')
-    const lockPath = join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME)
+    runtime('e')
+    mkdirSync(join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME))
+
+    const result = await gcRemoteNodeRuntimeStore(conn, host, home, { currentPins: [sha('a')] })
+
+    expect(result.state).toBe('skipped')
+    expect(existsSync(join(root, 'runtimes', `node-${sha('e')}`))).toBe(true)
+    expect(existsSync(join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME))).toBe(true)
+  })
+
+  it('keeps the store lock when the pass ends in an unconfirmed termination', async () => {
+    runtime('a')
     const lost = Object.assign(new Error('lost'), { sshChannelCloseConfirmed: false })
-    let unconfirmed = true
     mockExec.mockImplementation(async (_conn, command) => {
-      if (unconfirmed && command.includes('__ORCA_RUNTIME_STORE__OK')) {
+      if (command.includes('__ORCA_RUNTIME_STORE__OK')) {
         throw lost
       }
       return execFileSync('/bin/sh', ['-c', command], { encoding: 'utf8' })
@@ -172,13 +181,7 @@ posixOnly('gcRemoteNodeRuntimeStore (real shell)', () => {
     await expect(
       gcRemoteNodeRuntimeStore(conn, host, home, { currentPins: [sha('a')] })
     ).rejects.toBe(lost)
-    expect(existsSync(lockPath)).toBe(true)
-
-    unconfirmed = false
-    const next = await gcRemoteNodeRuntimeStore(conn, host, home, { currentPins: [sha('a')] })
-    expect(next.state).toBe('skipped')
-    expect(existsSync(candidate)).toBe(true)
-    expect(existsSync(lockPath)).toBe(true)
+    expect(existsSync(join(root, 'runtimes', RUNTIME_STORE_LOCK_NAME))).toBe(true)
   })
 
   it('sweeps only upload stages nothing has written to within the stale rule', async () => {

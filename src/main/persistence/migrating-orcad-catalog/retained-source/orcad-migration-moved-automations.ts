@@ -1,6 +1,5 @@
 /** Moves carry automations disabled, which every server version accepts; re-enable those that ran here once the move commits. */
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import type { Automation } from '../../../../shared/automations/automation-definition'
 import { isRetainedOrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
 import { parsePairingCode } from '../../../../shared/remote-runtime/pairing/pairing'
@@ -94,9 +93,7 @@ async function enableOnce(
 }
 
 // The server stores the moved row as sent; any later edit, ours included, changes updatedAt.
-const ServerAutomationSchema = lazyZodSchema(() =>
-  z.object({ automation: z.object({ updatedAt: z.number() }) })
-)
+const ServerAutomationSchema = z.object({ automation: z.object({ updatedAt: z.number() }) })
 
 /** Uses automation.show/update, which servers had before migrations; re-sending dtstart skips occurrences missed during the move. */
 export async function enableRemoteOrcadAutomation(

@@ -1,9 +1,7 @@
 import type { WebContents } from 'electron'
 
-export type MainRendererSender = Pick<WebContents, 'id' | 'isDestroyed' | 'getType' | 'getURL'>
-
 export function isTrustedMainRendererSender(
-  sender: MainRendererSender,
+  sender: WebContents,
   pinnedWebContentsId: number | null
 ): boolean {
   if (sender.isDestroyed() || sender.getType() !== 'window') {

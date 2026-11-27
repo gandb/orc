@@ -8,18 +8,14 @@ import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-o
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { acquireEditorFileOperation } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { getRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
-import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
 import type { MarkdownViewMode, OpenFile } from '@/store/slices/editor/types/open-file'
 import {
-  getMarkdownDocumentIndex,
+  createMarkdownDocumentIndex,
   getMarkdownDocLinkAnchor,
   resolveMarkdownDocLink
 } from './markdown-doc-links'
 import { selectMarkdownDocumentWorktreePath } from './markdown-document-worktree-path-selector'
-import {
-  getMarkdownDocumentRelativePaths,
-  requestSharedMarkdownDocumentList
-} from './markdown-document-list-request'
+import { requestSharedMarkdownDocumentList } from './markdown-document-list-request'
 import { findRestoredEditorWorkspaceRuntimeOwner } from '../../file-ownership/restored-editor-workspace-runtime-owner'
 import {
   getLatestMarkdownMembershipChangeAt,
@@ -82,23 +78,13 @@ export function useMarkdownDocuments(
     null
   )
   const requestRef = useRef(0)
-  // Only the latest listing, once settled, proves membership: an in-flight one may predate a delete.
-  const settledListingRef = useRef<{
-    requestId: number
-    documents: readonly MarkdownDocument[]
-  } | null>(null)
-
-  const isListed = useCallback((relativePath: string): boolean => {
-    const listing = settledListingRef.current
-    return (
-      listing?.requestId === requestRef.current &&
-      getMarkdownDocumentRelativePaths(listing.documents).has(relativePath)
-    )
-  }, [])
 
   const refreshMarkdownDocuments = useCallback(
-    async (requireFresh = false, freshAfter?: number, backgroundArg?: boolean): Promise<void> => {
-      const background = backgroundArg ?? freshAfter !== undefined
+    async (
+      requireFresh = false,
+      freshAfter?: number,
+      background = freshAfter !== undefined
+    ): Promise<void> => {
       if (!worktreeId || !worktreePath) {
         return
       }
@@ -143,7 +129,6 @@ export function useMarkdownDocuments(
         if (requestRef.current !== requestId) {
           return
         }
-        settledListingRef.current = { requestId, documents }
         setSnapshot({ key: scopeKey, documents })
       } catch (err) {
         console.error('Failed to list markdown documents:', err)
@@ -162,7 +147,6 @@ export function useMarkdownDocuments(
           )
         }
         if (requestRef.current === requestId) {
-          settledListingRef.current = null
           setSnapshot({ key: scopeKey, documents: [] })
         }
       }
@@ -252,7 +236,6 @@ export function useMarkdownDocuments(
     void refreshMarkdownDocuments(false, latestChange, false)
     return () => {
       requestRef.current += 1
-      settledListingRef.current = null
     }
   }, [
     activeFile.id,
@@ -267,8 +250,7 @@ export function useMarkdownDocuments(
     enabled: isMarkdown && !!worktreeId,
     worktreePath,
     runtimeEnvironmentId: activeFile.runtimeEnvironmentId,
-    refresh: refreshMarkdownDocuments,
-    isListed
+    refresh: refreshMarkdownDocuments
   })
 
   const markdownDocuments = useMemo(
@@ -283,28 +265,25 @@ export function useMarkdownDocuments(
 
   const mdSave = useCallback(
     (content: string) =>
-      saveMarkdownAndRefreshDocuments(content, onSave, async () => {
-        const relativePath = worktreePath
-          ? relativePathInsideRoot(worktreePath, activeFile.filePath)
-          : null
-        // Saving a listed document cannot change membership; only a new one needs a listing.
-        if (relativePath === null || !isListed(relativePath)) {
-          await refreshMarkdownDocuments(true)
-        }
-      }),
-    [activeFile.filePath, isListed, onSave, refreshMarkdownDocuments, worktreePath]
+      saveMarkdownAndRefreshDocuments(content, onSave, () => refreshMarkdownDocuments(true)),
+    [onSave, refreshMarkdownDocuments]
+  )
+
+  const docIndex = useMemo(
+    () => createMarkdownDocumentIndex(markdownDocuments),
+    [markdownDocuments]
   )
 
   const onOpenDocLink = useCallback(
     (target: string) => {
-      const resolution = resolveMarkdownDocLink(target, getMarkdownDocumentIndex(markdownDocuments))
+      const resolution = resolveMarkdownDocLink(target, docIndex)
       if (resolution.status === 'resolved') {
         void openMarkdownDocument(resolution.document, {
           anchor: getMarkdownDocLinkAnchor(target)
         })
       }
     },
-    [markdownDocuments, openMarkdownDocument]
+    [docIndex, openMarkdownDocument]
   )
 
   return { markdownDocuments, openMarkdownDocument, onOpenDocLink, previewProps, mdSave }

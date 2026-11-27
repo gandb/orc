@@ -5,7 +5,6 @@ import type {
   BrowserExtensionContextMenuItem,
   BrowserExtensionContextMenuPayload
 } from '../../../../../../shared/browser/extensions/browser-extension-context-menu-types'
-import { browserExtensionMenuCheck } from './browser-extension-menu-check'
 
 type ItemProps = {
   item: BrowserExtensionContextMenuItem
@@ -102,11 +101,11 @@ function ExtensionMenuItem({
       </div>
     )
   }
-  const check = browserExtensionMenuCheck(item)
+  const checkable = item.type === 'checkbox' || item.type === 'radio'
   return (
     <button
-      role={check?.role ?? 'menuitem'}
-      aria-checked={check?.checked}
+      role={checkable ? (item.type === 'radio' ? 'menuitemradio' : 'menuitemcheckbox') : 'menuitem'}
+      aria-checked={checkable ? item.checked : undefined}
       disabled={!item.enabled || !item.key}
       className={itemClassName}
       onClick={() => {
@@ -114,7 +113,7 @@ function ExtensionMenuItem({
         onDone()
       }}
     >
-      {check ? <Check className={cn('size-3.5', !check.checked && 'opacity-0')} /> : null}
+      {checkable ? <Check className={cn('size-3.5', !item.checked && 'opacity-0')} /> : null}
       <span className="flex-1 truncate text-left">{item.title}</span>
     </button>
   )

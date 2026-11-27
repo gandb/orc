@@ -8,7 +8,6 @@ import { JournalDomainRequestFailure } from './journal-domain-request-failure'
 import { JournalSqlStatusContext } from './journal-sql-status-context'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import type { JournalRequestFailureRead, JournalRequestMark } from './journal-request-failure'
-import { SEND_ANSWERED_TURN_SQL } from './database/journal-submission-window-indexes'
 
 export type JournalRequestFailureResult =
   | { kind: 'request-failure'; snapshot: AgentJournalSnapshot }
@@ -21,25 +20,12 @@ export function readJournalSqlRequestFailure(
 ): JournalRequestFailureResult {
   if (operation.kind === 'running-request') {
     const running = new JournalSqlStatusContext(scope).runningTurn()
-    // The adapter may have committed its interruption while the host was still receiving exit proof.
-    const ended =
-      !running && operation.exit
-        ? scope.db
-            .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_interrupted_root
-          WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind IN ('turn','status')
-          AND lifecycle_state='interrupted' AND turn_completed_at IS NOT NULL AND turn_completed_at=?
-          AND turn_id IS NOT NULL AND COALESCE(execution_owner,owner_fence)=?
-          ORDER BY sequence DESC,sequence_index DESC,ordinal DESC,item_id DESC LIMIT 1`)
-            .get(...scope.prefix, operation.exit.observedAt, operation.exit.fence)
-        : undefined
-    const itemId =
-      running?.item.itemId ?? (typeof ended?.item_id === 'string' ? ended.item_id : null)
     return {
       kind: operation.kind,
-      request: itemId
+      request: running
         ? new JournalDomainRequestFailure(scope.db, scope, operation.stopSettle).request(
             'turn',
-            itemId
+            running.item.itemId
           )
         : null
     }
@@ -103,9 +89,8 @@ export function readJournalSqlRequestFailure(
       }
       const rejected = db
         .prepare(`SELECT payload_json FROM journal_submission_attempts
-        INDEXED BY journal_submission_answered_turn
-        WHERE session_id=? AND epoch=? AND current=1 AND request_failure=1
-        AND ${SEND_ANSWERED_TURN_SQL}=?
+        INDEXED BY journal_submission_status_failed WHERE session_id=? AND epoch=? AND current=1 AND request_failure=1
+        AND json_extract(payload_json,'$.answeredInTurn.turnItemId')=?
         AND json_extract(payload_json,'$.answeredInTurn.via')='start' ORDER BY ordinal`)
         .all(...prefix, operation.id)
       submissions.push(

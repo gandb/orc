@@ -15,9 +15,7 @@ export type ManagedServerActions = {
   update: (
     selector: string,
     force: boolean,
-    pastLiveTerminals?: OrcadManagedPastLiveTerminals,
-    /** With force, accepts that terminals orcad runs itself end when the census cannot count them. */
-    endInProcessTerminals?: boolean
+    pastLiveTerminals?: OrcadManagedPastLiveTerminals
   ) => Promise<OrcadManagedDeployResult>
   rollback: (selector: string) => Promise<OrcadManagedRollbackResult>
   /** `acceptChangedState` restores the snapshot over state a rejected build changed. */

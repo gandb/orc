@@ -1,5 +1,5 @@
 // @protected-copy: delete-workspace confirmation buttons.
-import { useId, useState, type JSX, type ReactNode } from 'react'
+import { useId, useState, type JSX } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -27,23 +27,24 @@ async function saveDeletionPreference(
 }
 
 export function DeleteWorktreeDialogFooter({
-  start,
   isMainWorktree,
   isDeleting,
   isDetachingChildren = false,
   deleteDisabled = false,
   canForceDelete,
+  deleteLabel,
   onForceDelete,
   onSavingChange,
   onDelete,
   onAlwaysDelete
 }: {
-  start?: ReactNode
   isMainWorktree: boolean
   isDeleting: boolean
   isDetachingChildren?: boolean
   deleteDisabled?: boolean
   canForceDelete: boolean
+  /** The verb for this delete: "Delete workspace", "Delete 3 workspaces", "Delete all". */
+  deleteLabel: string
   onForceDelete: () => void
   onSavingChange: (saving: boolean) => void
   onDelete: () => void
@@ -68,7 +69,7 @@ export function DeleteWorktreeDialogFooter({
         : t('worktree.delete.deletingEllipsis', 'Deleting…')
       : canForceDelete
         ? t('worktree.delete.forceDelete', 'Force delete')
-        : t('common.delete', 'Delete')
+        : deleteLabel
 
   // Why save first: the preference only counts when the user goes through with the delete.
   const confirm = async (): Promise<void> => {
@@ -94,30 +95,24 @@ export function DeleteWorktreeDialogFooter({
     run()
   }
 
-  const footer = (
+  return (
     <DialogFooter
-      className="mt-0"
       start={
-        start || (!isMainWorktree && saveRemembered) ? (
-          <div className="min-w-0 space-y-1.5">
-            {start}
-            {!isMainWorktree && saveRemembered ? (
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id={checkboxId}
-                  checked={remember}
-                  disabled={busy}
-                  onCheckedChange={(checked) => setRemember(checked === true)}
-                />
-                <Label htmlFor={checkboxId} variant="dialog-muted">
-                  {canForceDelete
-                    ? t('worktree.delete.alwaysForceDelete', 'Always force delete')
-                    : t('auto.components.confirmation.dialog.92bac3217e', "Don't ask again")}
-                </Label>
-              </div>
-            ) : null}
-          </div>
-        ) : undefined
+        !isMainWorktree && saveRemembered ? (
+          <>
+            <Checkbox
+              id={checkboxId}
+              checked={remember}
+              disabled={busy}
+              onCheckedChange={(checked) => setRemember(checked === true)}
+            />
+            <Label htmlFor={checkboxId} variant="dialog-muted">
+              {canForceDelete
+                ? t('worktree.delete.alwaysForceDelete', 'Always force delete')
+                : t('auto.components.confirmation.dialog.92bac3217e', "Don't ask again")}
+            </Label>
+          </>
+        ) : null
       }
     >
       <DialogCancel disabled={busy}>
@@ -137,5 +132,4 @@ export function DeleteWorktreeDialogFooter({
       )}
     </DialogFooter>
   )
-  return start ? <div className="shrink-0 border-t border-border pt-3">{footer}</div> : footer
 }

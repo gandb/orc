@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import {
   automationWebhookTrigger,
-  webhookIsOnlyStart,
+  hasAutomationSchedule,
   isWebhookTrigger,
   type AutomationEventTrigger,
   type AutomationWebhookTrigger
@@ -63,12 +63,10 @@ export function dropWebhookRule<T>(
     remove: (id: string) => T
   }
 ): T {
-  return webhookIsOnlyStart(automation)
+  const rest = (automation.on ?? []).filter((trigger) => !isWebhookTrigger(trigger))
+  return rest.length === 0 && !hasAutomationSchedule(automation)
     ? writes.remove(automation.id)
-    : writes.setTriggers(
-        automation.id,
-        (automation.on ?? []).filter((trigger) => !isWebhookTrigger(trigger))
-      )
+    : writes.setTriggers(automation.id, rest)
 }
 
 export type WebhookHooksDeps = {

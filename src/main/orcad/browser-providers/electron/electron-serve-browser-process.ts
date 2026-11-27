@@ -1,4 +1,7 @@
-import { BROWSER_EXPECT_URL_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
+import {
+  BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
+  BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY
+} from '../../../../shared/browser/runtime/browser-runtime-capabilities'
 import {
   BROWSER_EXPECT_URL_UNSUPPORTED_CODE,
   BrowserExpectedUrlMismatch
@@ -39,7 +42,6 @@ import {
 } from './electron-sidecar-method-routing'
 
 const START_TIMEOUT_MS = 120_000
-type SidecarRequest = (method: string, params: unknown) => Promise<unknown>
 const BrowserPageResult = z.object({ browserPageId: z.string() }).passthrough()
 const BrowserCloseResult = z.object({ closed: z.boolean() }).passthrough()
 const BrowserTabListResult = z.object({ tabs: z.array(ElectronSidecarTabSchema) }).passthrough()
@@ -51,7 +53,6 @@ export class ElectronServeBrowserProcess {
   private readonly tabs = new ElectronSidecarTabRegistry()
   private sidecarCapabilities: readonly string[] = []
   private sidecarProfile: ElectronSidecarProfile | null = null
-  private readonly request = sendOrcadSidecarRequest
 
   constructor(
     private readonly executablePath: string,
@@ -108,7 +109,7 @@ export class ElectronServeBrowserProcess {
       if (metadata) {
         try {
           const status = RuntimeStatusResult.parse(
-            await this.request(metadata, 'status.get', undefined, 5_000)
+            await sendOrcadSidecarRequest(metadata, 'status.get', undefined, 5_000)
           )
           signal?.throwIfAborted()
           if (status.capabilities?.includes('browser.headless.v1')) {
@@ -149,13 +150,11 @@ export class ElectronServeBrowserProcess {
       }
     })
   }
-  /** Requests to the running sidecar, when it advertises `capability` (on a kept profile). */
-  sidecarWith(capability: string, { persistent = false } = {}): SidecarRequest | null {
-    const kept = !persistent || this.sidecarProfile?.persistent === true
-    const { metadata } = this
-    return metadata && kept && this.isAvailable() && this.sidecarCapabilities.includes(capability)
-      ? (method, params) => this.request(metadata, method, params)
-      : null
+  supportsGoogleCookieClear(): boolean {
+    return (
+      this.isAvailable() &&
+      this.sidecarCapabilities.includes(BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY)
+    )
   }
 
   isAvailable(): boolean {
@@ -264,7 +263,7 @@ export class ElectronServeBrowserProcess {
 
     let result: unknown
     try {
-      result = await this.request(
+      result = await sendOrcadSidecarRequest(
         metadata,
         rpcMethod,
         params,

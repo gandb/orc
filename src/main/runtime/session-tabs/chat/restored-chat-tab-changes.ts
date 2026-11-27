@@ -73,7 +73,8 @@ export abstract class OrcaRuntimeWithStructuredSessionTabProjection extends Orca
       if (!nextSnapshot) {
         continue
       }
-      this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
+      this.storeMobileSessionSnapshot(worktreeId, nextSnapshot)
+      this.emitMobileSessionTabsSnapshot(nextSnapshot)
       retired = true
     }
     return retired

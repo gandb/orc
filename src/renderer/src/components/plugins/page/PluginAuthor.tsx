@@ -1,4 +1,3 @@
-import { pluginDisplayText } from '../../../../../shared/plugins/plugin-display-text'
 import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -148,12 +147,10 @@ export function PluginMoreFromAuthor({
         >
           <PluginRowArt entry={plugin} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-sm font-medium">
-              {pluginDisplayText(plugin.name, plugin.official, t)}
-            </span>
+            <span className="block truncate text-sm font-medium">{plugin.name}</span>
             {plugin.description ? (
               <span className="block truncate text-xs text-muted-foreground">
-                {pluginDisplayText(plugin.description, plugin.official, t)}
+                {plugin.description}
               </span>
             ) : null}
           </span>

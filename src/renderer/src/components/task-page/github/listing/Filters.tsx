@@ -330,7 +330,7 @@ export function TaskPageGitHubFilters({
                     <RepoBadgeLabel
                       name={repo.displayName}
                       color={repo.badgeColor}
-                      repo={repo}
+                      badgeClassName="size-1.5"
                       className="text-[10px] text-muted-foreground"
                     />
                   ) : null}

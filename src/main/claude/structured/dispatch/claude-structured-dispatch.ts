@@ -16,7 +16,6 @@ import {
   claudeDispatchContentKey,
   claudeDispatchContentRejection,
   claudeDispatchInvokesSlashCommand,
-  claudeDispatchRenamesSession,
   claudeDispatchMessageContent,
   claudeDispatchRejection
 } from './claude-structured-dispatch-content'
@@ -153,11 +152,10 @@ export async function dispatchClaudeTurn(
           agentJournalSubmissionKey(input.clientMessageId)
         )
       : randomUUID())
-  const renamesSession = claudeDispatchRenamesSession(content)
   const arm = () => {
     session.historyCatchUp?.abort()
     ++session.dispatchSequence
-    const replay = waitForReplay(
+    return waitForReplay(
       session,
       acceptsResult,
       sentUuid,
@@ -165,10 +163,6 @@ export async function dispatchClaudeTurn(
       input.clientMessageId ?? null,
       input.requestedAt ?? null
     )
-    if (renamesSession) {
-      replay.waiter.renamesSession = true
-    }
-    return replay
   }
   const message: Record<string, unknown> = {
     type: 'user',

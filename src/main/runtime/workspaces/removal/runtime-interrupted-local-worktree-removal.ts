@@ -15,6 +15,7 @@ import {
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { RuntimePreservedBranchCleanup } from '../../repositories/runtime-preserved-branch-cleanup'
 import { listWorktreesSharedStrict as listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-scan-cache'
+import { cleanupUnusedWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
 import {
   authorizeWindowsCheckout,
   usesNativeWindowsRemoval
@@ -24,25 +25,24 @@ import {
   finishUnregisteredWorktreeRemoval,
   removeWorktree
 } from '../../../git/worktrees/removal/worktree-removal'
+import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import {
-  findRegisteredDeletableWorktree,
-  ORPHANED_WORKTREE_DIRECTORY_MESSAGE
-} from '../../../workspaces/removal/worktree-removal-safety'
+import { findRegisteredDeletableWorktree } from '../../../workspaces/removal/worktree-removal-safety'
 import {
   assertUnregisteredCheckoutGone,
-  assertCheckoutNotReplaced,
-  assertLeftoverIsRecordedCheckout,
-  assertUnregisteredLeftoverRemovable,
-  isLeftoverStillRemovable,
   isRecordedCheckout,
   differentCheckoutAtPathError
 } from '../../../workspaces/removal/worktree-removal-leftover'
-import { CLIENT_REMOVAL_HOME } from '../../../workspaces/removal/worktree-removal-home-guard'
-import { isCheckoutMissingGitLink } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
+import {
+  CLIENT_REMOVAL_HOME,
+  getPathOps
+} from '../../../workspaces/removal/worktree-removal-home-guard'
 import { removeStaleLocalWorktreeRegistration } from '../../../workspaces/removal/local-worktree-removal-recovery'
-import { removeLocalWorktreePath } from '../../../workspaces/removal/local-worktree-filesystem'
+import {
+  getLocalWorktreePathAccess,
+  type LocalWorktreeFilesystemOptions
+} from '../../../workspaces/removal/local-worktree-filesystem'
 import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
 import {
   cleanupRemovedWorktreePushTarget,
@@ -107,7 +107,19 @@ export function interruptedLocalWorktreeRemovalJob(
       host.onRemoved(record)
       return result
     },
-    publish: () => host.publish(record.repoId)
+    publish: () => host.publish(record.repoId),
+    cleanupPushTargetRemote: async () => {
+      const repo = localRemovalRepo(host.store, record.repoId)
+      if (repo) {
+        await cleanupUnusedWorktreePushTargetRemote(
+          repo.path,
+          record.worktreeId,
+          resolveRemovedPushTarget(),
+          host.store,
+          getLocalProjectWorktreeGitOptions(host.store, repo)
+        )
+      }
+    }
   }
 }
 
@@ -170,22 +182,14 @@ async function finishInterruptedLocalWorktreeRemoval(
     throw differentCheckoutAtPathError(record.worktreePath)
   }
   const native = usesNativeWindowsRemoval(record.worktreePath, localOptions)
-  const checkNotReplaced = () => assertCheckoutNotReplaced(record, localOptions)
-  const markerOpts = { expectedMarker: record.gitdir }
-  // Branch and head match a checkout moved and recreated at this path; only its marker tells them apart.
-  if (deletable || native) {
-    await checkNotReplaced()
-  }
   const removalOptions = {
     ...localOptions,
-    ...markerOpts,
     deleteBranch: false,
     knownRemovedWorktree: {
       branch: record.branch ? `refs/heads/${record.branch}` : '',
       head: record.head
     },
-    checkoutDeleteSignal: args.stopSignal,
-    beforeCheckoutDelete: checkNotReplaced
+    checkoutDeleteSignal: args.stopSignal
   }
   if (
     !native &&
@@ -207,15 +211,8 @@ async function finishInterruptedLocalWorktreeRemoval(
     deletable = undefined
   }
   // Check before teardown so refused folders retain terminals/watchers.
-  const leftover =
-    !native &&
-    !deletable &&
-    (await assertUnregisteredLeftoverRemovable(repo.path, record.worktreePath, worktrees))
-  if (leftover && !record.force) {
-    throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
-  }
-  if (leftover) {
-    await assertLeftoverIsRecordedCheckout(record, localOptions)
+  if (!native && !deletable) {
+    await assertUnregisteredCheckoutGone(record.worktreePath, worktrees)
   }
   if (native) {
     await authorizeWindowsCheckout(
@@ -232,23 +229,12 @@ async function finishInterruptedLocalWorktreeRemoval(
     throwIfSignalAborted(args.stopSignal)
     await args.stopPtys?.()
     throwIfSignalAborted(args.stopSignal)
-    // Teardown awaited: the folder may have been swapped for another checkout since the first check.
-    if (deletable || native) {
-      await checkNotReplaced()
-    }
   } catch (error) {
     await gate.finish(false)
     throw error
   }
   if (deletable) {
-    return finishRuntimeLocalWorktreeRemoval(
-      finishArgs,
-      deletable,
-      gate,
-      args.stopSignal,
-      checkNotReplaced,
-      markerOpts
-    )
+    return finishRuntimeLocalWorktreeRemoval(finishArgs, deletable, gate, args.stopSignal)
   }
   let result: RemoveWorktreeResult
   let removed = false
@@ -267,17 +253,6 @@ async function finishInterruptedLocalWorktreeRemoval(
         localOptions
       )
     } else {
-      // Teardown awaited: re-read Git so a checkout registered at or inside the folder since survives.
-      if (
-        leftover &&
-        (await isLeftoverStillRemovable(repo.path, record, localOptions, args.stopSignal))
-      ) {
-        await removeLocalWorktreePath(record.worktreePath, localOptions, args.stopSignal, {
-          markerLast: true,
-          requireMarker: true,
-          ...markerOpts
-        })
-      }
       result = await finishUnregisteredWorktreeRemoval(
         repo.path,
         record.worktreePath,
@@ -296,6 +271,26 @@ async function finishInterruptedLocalWorktreeRemoval(
   // after the purge — and the Codex pretrust deletion inside it — landed.
   await args.finishRemoval(result, true, record.head)
   return result
+}
+
+/** A checkout folder still on disk whose `.git` link is gone. */
+async function isCheckoutMissingGitLink(
+  checkoutPath: string,
+  options: LocalWorktreeFilesystemOptions
+): Promise<boolean> {
+  const { statPath: stat } = getLocalWorktreePathAccess(options)
+  try {
+    await stat(checkoutPath)
+  } catch {
+    // Git removes a registration whose folder is gone; other errors are Git's to report.
+    return false
+  }
+  try {
+    await stat(getPathOps(checkoutPath).join(checkoutPath, '.git'))
+    return false
+  } catch (error) {
+    return getErrorCode(error) === 'ENOENT'
+  }
 }
 
 function localRemovalRepo(store: RuntimeStore, repoId: string) {

@@ -1,37 +1,51 @@
-// What a template's bot comes with, as the template page lists it: its skills, schedules made turned off,
-// automations offered in its first chat, and connectors.
+// What a template's bot comes with, as the template page and New bot both list it: its skills (ticked
+// in New bot), schedules made turned off, automations offered in its first chat, and connectors.
 import { BookOpen, Clock, Info, Plug, Zap } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotAppBrandLogo, hasBotAppBrand } from '../apps/BotAppBrandLogo'
-import { BOT_CONNECTOR_NAMES, type BotTemplate } from '../../../../../shared/bots/bot-templates'
-import { botTemplatePartWords } from '../../../../../shared/bots/bot-template-text'
+import {
+  BOT_CONNECTOR_NAMES,
+  type BotTemplate,
+  type BotTemplateSkill
+} from '../../../../../shared/bots/bot-templates'
+import {
+  BOT_TEMPLATE_SKILL_LINES,
+  botTemplateEventParts
+} from '../../../../../shared/bots/bot-template-view'
 
-export function BotTemplateComesWithHeading(): React.JSX.Element {
+export function BotTemplateComesWithHeading({
+  showNote = true
+}: {
+  showNote?: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className="mb-1.5 flex items-center gap-1 text-xs font-medium text-muted-foreground">
       <h3>{t('bots.templates.comesWith', 'Comes with')}</h3>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('bots.templates.comesWithHelp', 'About template schedules and setup')}
-          >
-            <Info className="size-3.5" aria-hidden />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={4} className="max-w-xs">
-          {t(
-            'bots.templates.comesWithNote',
-            'Schedules start turned off. Automations and connectors are set up in its first chat, once you pick the repo or channel.'
-          )}
-        </TooltipContent>
-      </Tooltip>
+      {showNote ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              aria-label={t('bots.templates.comesWithHelp', 'About template schedules and setup')}
+            >
+              <Info className="size-3.5" aria-hidden />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="top" sideOffset={4} className="max-w-xs">
+            {t(
+              'bots.templates.comesWithNote',
+              'Schedules start turned off. Automations and connectors are set up in its first chat, once you pick the repo or channel.'
+            )}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
     </div>
   )
 }
@@ -65,23 +79,39 @@ function Row({
   )
 }
 
-export function BotTemplateComesWith({ template }: { template: BotTemplate }): React.JSX.Element {
+export function BotTemplateComesWith({
+  template,
+  kept,
+  onKeptChange
+}: {
+  template: BotTemplate
+  /** In New bot: the skills left ticked; absent on the template page. */
+  kept?: ReadonlySet<BotTemplateSkill>
+  onKeptChange?: (skill: BotTemplateSkill, on: boolean) => void
+}): React.JSX.Element {
   const t = useTranslate()
   const muted = (text: string) => <span className="text-muted-foreground">{text}</span>
-  const words = botTemplatePartWords(template, t)
   return (
     <ul>
-      {words.skills.map(({ skill, name, line }) => (
+      {template.skills.map((skill) => (
         <Row
           key={skill}
-          // The folder name reads as code; a translated name reads as words.
-          mono={name === skill}
+          mono
           icon={<BookOpen className="size-4" />}
-          title={name}
-          line={line}
+          title={skill}
+          line={BOT_TEMPLATE_SKILL_LINES[skill]}
+          state={
+            kept && onKeptChange ? (
+              <Checkbox
+                checked={kept.has(skill)}
+                onCheckedChange={(on) => onKeptChange(skill, on === true)}
+                aria-label={t('bots.templates.keepSkill', 'Add the {{skill}} skill', { skill })}
+              />
+            ) : null
+          }
         />
       ))}
-      {words.schedules.map((schedule) => (
+      {template.schedules.map((schedule) => (
         <Row
           key={schedule.id}
           icon={<Clock className="size-4" />}
@@ -90,15 +120,18 @@ export function BotTemplateComesWith({ template }: { template: BotTemplate }): R
           state={muted(t('bots.templates.stateOff', 'Off'))}
         />
       ))}
-      {words.events.map((event) => (
-        <Row
-          key={event.id}
-          icon={<Zap className="size-4" />}
-          title={event.trigger}
-          line={event.action}
-          state={muted(t('bots.templates.stateFirstChat', 'First chat'))}
-        />
-      ))}
+      {template.events.map((event) => {
+        const parts = botTemplateEventParts(event.name)
+        return (
+          <Row
+            key={event.id}
+            icon={<Zap className="size-4" />}
+            title={parts.trigger}
+            line={parts.action}
+            state={muted(t('bots.templates.stateFirstChat', 'First chat'))}
+          />
+        )
+      })}
       {template.connectors.map((kind) => (
         <Row
           key={kind}

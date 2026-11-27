@@ -1,5 +1,11 @@
 // A sign-in's access token: refreshed silently (never a browser, never a registration), once per
 // credential at a time, and committed only over the revision it started from.
+import { refreshAuthorization } from '@modelcontextprotocol/sdk/client/auth.js'
+import {
+  InvalidClientError,
+  InvalidGrantError,
+  UnauthorizedClientError
+} from '@modelcontextprotocol/sdk/server/auth/errors.js'
 import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
 import type { BotToolSignInStatus } from '../../../shared/bot-tool-sign-in'
 import {
@@ -77,13 +83,6 @@ async function refreshOnce(key: BotToolOAuthKey): Promise<void> {
   const issuer = record.issuer
   const fetchFn = fetchFor(entry.url, AbortSignal.timeout(TOKEN_DEADLINE_MS))
   let tokens: OAuthTokens
-  const [
-    { refreshAuthorization },
-    { InvalidClientError, InvalidGrantError, UnauthorizedClientError }
-  ] = await Promise.all([
-    import('@modelcontextprotocol/sdk/client/auth.js'),
-    import('@modelcontextprotocol/sdk/server/auth/errors.js')
-  ])
   try {
     const metadata = await issuerMetadata(issuer, fetchFn)
     if (!metadata) {
@@ -157,13 +156,13 @@ function usable(entry: BotToolOAuthEntry | null): BotToolGrant | null {
 
 /**
  * The token to send now, refreshed first when it's about to expire; null when there is no sign-in
- * a call could use. Never opens a browser and never registers. `entry`: the sign-in just read.
+ * a call could use. Never opens a browser and never registers.
  */
 export async function botToolAccessToken(
   key: BotToolOAuthKey,
-  signal?: AbortSignal,
-  entry = readBotToolOAuth(key.folder, key.credentialId)
+  signal?: AbortSignal
 ): Promise<BotToolGrant | null> {
+  const entry = readBotToolOAuth(key.folder, key.credentialId)
   if (!entry?.record.tokens) {
     return null
   }
@@ -182,9 +181,9 @@ export async function botToolAccessToken(
 export async function refreshBotToolAccessToken(
   key: BotToolOAuthKey,
   rejected: string,
-  signal?: AbortSignal,
-  entry = readBotToolOAuth(key.folder, key.credentialId)
+  signal?: AbortSignal
 ): Promise<BotToolGrant | null> {
+  const entry = readBotToolOAuth(key.folder, key.credentialId)
   const tokens = entry?.record.tokens
   if (!entry || !tokens) {
     return null
@@ -216,11 +215,7 @@ export async function refreshBotToolAccessToken(
 
 /** The row's state, from the store alone; null when the tool isn't one Orca signs in to. */
 export function botToolSignInState(key: BotToolOAuthKey): BotToolSignInStatus | null {
-  return botToolSignInStatusOf(readBotToolOAuth(key.folder, key.credentialId))
-}
-
-/** `botToolSignInState` for a sign-in already read. */
-export function botToolSignInStatusOf(entry: BotToolOAuthEntry | null): BotToolSignInStatus | null {
+  const entry = readBotToolOAuth(key.folder, key.credentialId)
   if (!entry) {
     return null
   }

@@ -1,17 +1,10 @@
 import { sharedPromiseSettlementWaiters } from './promise-settlement-waiters'
 
-const normalizedAbortReasons = new WeakMap<AbortSignal, Error>()
-
 export function abortSignalReason(signal: AbortSignal): Error {
   if (signal.reason instanceof Error) {
     return signal.reason
   }
-  let reason = normalizedAbortReasons.get(signal)
-  if (!reason) {
-    reason = Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
-    normalizedAbortReasons.set(signal, reason)
-  }
-  return reason
+  return Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' })
 }
 
 /** The signal's own reason, thrown: the abort itself, not a failure it raced. */

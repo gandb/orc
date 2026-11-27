@@ -13,7 +13,7 @@ import type { LinearIssueListOptions } from '../../../linear/issues/linear-issue
 import { RuntimeLinearStateCommands } from './runtime-linear-state-commands'
 
 export class RuntimeLinearContextCommands extends RuntimeLinearStateCommands {
-  async linearListIssues(
+  linearListIssues(
     filter?: LinearListFilter,
     limit = 20,
     workspaceId?: LinearWorkspaceSelection,
@@ -22,7 +22,7 @@ export class RuntimeLinearContextCommands extends RuntimeLinearStateCommands {
     return listLinearIssues(filter, clampLinearIssueListLimit(limit), workspaceId, options)
   }
 
-  async linearCreateIssue(
+  linearCreateIssue(
     teamId: string,
     title: string,
     description?: string,
@@ -49,7 +49,7 @@ export class RuntimeLinearContextCommands extends RuntimeLinearStateCommands {
     return getLinearIssue(id, workspaceId)
   }
 
-  async linearUpdateIssue(
+  linearUpdateIssue(
     id: string,
     updates: LinearIssueUpdate,
     workspaceId?: string
@@ -57,7 +57,7 @@ export class RuntimeLinearContextCommands extends RuntimeLinearStateCommands {
     return updateLinearIssue(id, updates, workspaceId)
   }
 
-  async linearAddIssueComment(
+  linearAddIssueComment(
     issueId: string,
     body: string,
     workspaceId?: string

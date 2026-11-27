@@ -18,14 +18,11 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { Badge } from '../../ui/badge'
 import { Button } from '../../ui/button'
 import { RepoBadgeMark } from '../../repo/RepoBadgeLabel'
-import { RepoMark, type RepoMarkRepo } from '../../repo/RepoMark'
 import { getQuickCommandRepoLabel } from './QuickCommandsScopeFilter'
-
-type QuickCommandRepo = RepoMarkRepo & Pick<Repo, 'path'>
 
 function getScopeLabel(
   scope: TerminalQuickCommandScope,
-  repoById: Map<string, QuickCommandRepo>
+  repoById: Map<string, Pick<Repo, 'displayName' | 'path' | 'badgeColor'>>
 ): string {
   if (scope.type === 'global') {
     return 'Global'
@@ -50,7 +47,7 @@ function QuickCommandRow({
   onRemove
 }: {
   command: TerminalQuickCommand
-  repoById: Map<string, QuickCommandRepo>
+  repoById: Map<string, Pick<Repo, 'displayName' | 'path' | 'badgeColor'>>
   onEdit: (command: TerminalQuickCommand) => void
   onRemove: (command: TerminalQuickCommand) => void
 }): React.JSX.Element {
@@ -85,11 +82,7 @@ function QuickCommandRow({
           <Badge variant="outline" className="max-w-44 gap-1.5 text-[11px] font-normal">
             {scope.type === 'repo' ? (
               <>
-                {repoById.get(scope.repoId) ? (
-                  <RepoMark repo={repoById.get(scope.repoId)!} />
-                ) : (
-                  <RepoBadgeMark color={undefined} />
-                )}
+                <RepoBadgeMark color={repoById.get(scope.repoId)?.badgeColor} />
                 <span className="truncate">{getScopeLabel(scope, repoById)}</span>
               </>
             ) : (
@@ -213,7 +206,7 @@ export function QuickCommandsList({
   commands: TerminalQuickCommand[]
   visibleCommands: TerminalQuickCommand[]
   hasQuery: boolean
-  repoById: Map<string, QuickCommandRepo>
+  repoById: Map<string, Pick<Repo, 'displayName' | 'path' | 'badgeColor'>>
   onEdit: (command: TerminalQuickCommand) => void
   onRemove: (command: TerminalQuickCommand) => void
 }): React.JSX.Element {

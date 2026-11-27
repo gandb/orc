@@ -53,28 +53,21 @@ export function createClaudeStreamedThinking(deps: {
     ...(deps.coalesceMs === undefined ? {} : { coalesceMs: deps.coalesceMs }),
     ...(deps.schedule ? { schedule: deps.schedule } : {}),
     producer: deps.producer,
-    sink: deps.sink,
-    liveBody: (text) => journalReasoningBody(text, { state: 'running' }),
-    persist: (identity, text, options, ended, onCommitted) => {
+    persist: (identity, text, options, ended) => {
       const body = journalReasoningBody(
         text,
         ended ? endedJournalReasoning(ended.completedAt) : { state: 'running' }
       )
       if (body) {
         const startedAt = open.get(agentJournalItemKey(identity))?.startedAt
-        deps.sink.appendItem(
-          identity,
-          body,
-          {
-            ...options,
-            turnScope: deps.turnScope(),
-            // Preserve block start time despite delayed text or writes.
-            ...(startedAt === undefined ? {} : { observedAt: startedAt }),
-            // Preserve terminal writes under pressure so reasoning cannot remain open.
-            ...(ended ? { lifecycle: true } : {})
-          },
-          onCommitted
-        )
+        deps.sink.appendItem(identity, body, {
+          ...options,
+          turnScope: deps.turnScope(),
+          // Preserve block start time despite delayed text or writes.
+          ...(startedAt === undefined ? {} : { observedAt: startedAt }),
+          // Preserve terminal writes under pressure so reasoning cannot remain open.
+          ...(ended ? { lifecycle: true } : {})
+        })
         deps.sink.publish()
       }
     }

@@ -13,7 +13,6 @@ import type {
   GitHistoryRefs
 } from '../../../../../shared/git/history/git-history-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { runWithFinally } from '@/lib/run-with-finally'
 
 type GitGraphFilterProps = {
   worktreeId: string
@@ -93,18 +92,15 @@ function GitGraphFilterForOwner({
         return
       }
       queue.running = true
-      await runWithFinally(
-        async () => {
-          while (queue.pending) {
-            const next = queue.pending
-            queue.pending = undefined
-            await next()
-          }
-        },
-        () => {
-          queue.running = false
+      try {
+        while (queue.pending) {
+          const next = queue.pending
+          queue.pending = undefined
+          await next()
         }
-      )
+      } finally {
+        queue.running = false
+      }
     }
     const timeout = setTimeout(() => {
       queue.pending = async () => {

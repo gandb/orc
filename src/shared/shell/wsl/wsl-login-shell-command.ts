@@ -1,5 +1,4 @@
 import { getFishClaudeShellFunction } from '../launch/agents/claude-shell-function'
-import { getFishCodexShellLaunchPreflight } from '../launch/agents/codex-shell-function'
 import { FISH_CWD_REPORT_BLOCK } from '../fish-cwd-report'
 import { buildPosixStdoutFence, type PosixStdoutFence } from '../launch/posix-stdout-fence'
 import { quotePosixShell } from '../launch/shell-argument-quoting'
@@ -50,7 +49,7 @@ export function buildWslCapturedLoginShellCommand(
 
 /** A bridge fish pane's `-C`: run after the user's config.fish, so it adds and never replaces. */
 export function getWslFishInitCommand(): string {
-  return `${getFishCodexShellLaunchPreflight()}${getFishClaudeShellFunction()}\n${FISH_CWD_REPORT_BLOCK}`
+  return `${getFishClaudeShellFunction()}\n${FISH_CWD_REPORT_BLOCK}`
 }
 
 export function buildWslInteractiveLoginShellCommand(): string {
@@ -76,8 +75,8 @@ export function buildWslInteractiveLoginShellCommand(): string {
     '      exec "$_orca_wsl_shell" --rcfile "${_orca_shell_ready_root}/bash/rcfile"',
     '    fi',
     '    ;;',
-    // A WSL fish pane gets its agent wrappers and cwd hook here, without a shell-ready wrapper.
-    // fish before 2.7 rejects -C and would fail the pane; it starts plain.
+    // Why: a WSL fish pane gets no shell-ready wrapper or XDG handoff, so this is its only `claude`.
+    // fish before 2.7 rejects -C and would fail the pane; it starts plain (no claude, no cwd hook).
     // fish 2.x prints --version to stderr, so both streams are read.
     '  fish)',
     '    _orca_fish_version=$("$_orca_wsl_shell" --version 2>&1)',

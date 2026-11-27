@@ -7,13 +7,10 @@ import {
 import type { BrowserLoadError } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '../recovery/browser-page-guest-recovery'
 import { rememberLiveBrowserUrl } from '../../describe-page/live-browser-url-registry'
-import {
-  INITIAL_BROWSER_OVERLAY_VIEWPORT,
-  type BrowserOverlayViewport
-} from '../../describe-page/browser-annotation-geometry'
+import type { BrowserOverlayViewport } from '../../describe-page/browser-annotation-geometry'
 import { consumeBrowserAnnotationViewportMessage } from '../../annotate/viewport/browser-annotation-viewport-message'
-import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
 import { isChromiumErrorPage, toDisplayUrl } from '../../describe-page/browser-page-url-display'
+import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
 import {
   browserNavigationLeavesFaviconOrigin,
   pickDisplayableFaviconUrl
@@ -33,7 +30,7 @@ export type BrowserPageWebviewNavigationHandlersArgs = {
   webview: Electron.WebviewTag
   browserTabId: string
   browserTabUrl: string
-  invalidateBrowserAnnotationDocumentRef: MutableRefObject<(newDocument?: boolean) => void>
+  invalidateBrowserAnnotationDocumentRef: MutableRefObject<() => void>
   recoveryNavigationValidationRef: MutableRefObject<BrowserPageRecoveryNavigationValidation | null>
   activeLoadFailureRef: MutableRefObject<BrowserLoadError | null>
   lastKnownWebviewUrlRef: MutableRefObject<string | null>
@@ -105,8 +102,8 @@ export function createBrowserPageWebviewNavigationHandlers({
       return
     }
     // Same-URL reloads replace the document too; in-place updates are judged once they commit.
-    invalidateBrowserAnnotationDocumentRef.current(true)
-    setBrowserOverlayViewport(INITIAL_BROWSER_OVERLAY_VIEWPORT)
+    invalidateBrowserAnnotationDocumentRef.current()
+    setBrowserOverlayViewport({ scrollX: 0, scrollY: 0, version: 0 })
     const pendingRecoveryNavigation = recoveryNavigationValidationRef.current
     const browserStartedUrl = redactKagiSessionToken(event.url)
     const startedUrl = normalizeBrowserNavigationUrl(browserStartedUrl) ?? browserStartedUrl

@@ -32,21 +32,19 @@ export const TERMINAL_QUERY_METHODS = [
       if (ORCA_LAYOUT_OWNER_IS_MAIN && params.placeUnshownLiveTerminals && params.worktree) {
         await runtime.placeUnshownLiveTerminalsOf(params.worktree)
       }
-      const includePreview = params.includePreview !== false
       const result = await runtime.listTerminals(params.worktree, params.limit, {
         handles: params.handles,
         requireFreshPtyLiveness: params.requireFreshPtyLiveness,
-        includeVisualLayouts: params.includeVisualLayouts,
-        alternateScreenGridPreviews: includePreview
+        includeVisualLayouts: params.includeVisualLayouts
       })
-      if (includePreview && !params.includeAttention) {
+      if (params.includePreview !== false && !params.includeAttention) {
         return result
       }
       return {
         ...result,
         terminals: result.terminals.map(({ preview, ...terminal }) => ({
           ...terminal,
-          ...(includePreview ? { preview } : {}),
+          ...(params.includePreview !== false ? { preview } : {}),
           ...(params.includeAttention && terminal.ptyId
             ? { attention: runtime.getTerminalAttention(terminal.ptyId) }
             : {})

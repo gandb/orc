@@ -2,10 +2,7 @@ import { isAntigravityReferenceSession } from '../../../../../../shared/agent-se
 // Native resume requires provider conversation lookup, unlike terminal resume's PTY-hosting gate.
 
 import { isWslStoredAiVaultSessionFile } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-target'
-import {
-  createNormalizedPathInsideOrEqualMatcher,
-  normalizeRuntimePathForComparison
-} from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { parseRoutableExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { adoptsCliConversations } from '../../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import {
@@ -40,25 +37,19 @@ export function aiVaultSessionResumeInChatWorkspaceMatters(
   )
 }
 
-/** Where a session's recorded cwd sits in the workspace: the folder itself, a sub-folder (Session
- *  History lists those under the workspace too), or neither. Compare with shared runtime rules;
- *  POSIX case folding would conflate distinct directories. */
-export function aiVaultSessionCwdInWorkspace(
+/** Compare with shared runtime rules; POSIX case folding would conflate distinct directories. */
+export function aiVaultSessionCwdMatchesWorkspace(
   cwd: string | null | undefined,
   workspacePath: string | null | undefined,
   cwdAliases: readonly string[] = []
-): 'same' | 'inside' | null {
+): boolean {
   if (!cwd || !workspacePath) {
-    return null
+    return false
   }
   const workspace = normalizeRuntimePathForComparison(workspacePath.trim())
-  const paths = [cwd, ...cwdAliases].map((path) => normalizeRuntimePathForComparison(path.trim()))
-  if (paths.includes(workspace)) {
-    return 'same'
-  }
-  return paths.some(createNormalizedPathInsideOrEqualMatcher(workspacePath.trim()))
-    ? 'inside'
-    : null
+  return [cwd, ...cwdAliases].some(
+    (path) => normalizeRuntimePathForComparison(path.trim()) === workspace
+  )
 }
 
 export function resolveAiVaultSessionResumeInChatEligibility(args: {
@@ -101,7 +92,7 @@ export function resolveAiVaultSessionResumeInChatEligibility(args: {
   }
   if (
     aiVaultSessionResumeInChatWorkspaceMatters(session.agent) &&
-    !aiVaultSessionCwdInWorkspace(session.cwd, args.targetWorkspacePath, session.cwdAliases)
+    !aiVaultSessionCwdMatchesWorkspace(session.cwd, args.targetWorkspacePath, session.cwdAliases)
   ) {
     return { available: false, reason: 'workspace' }
   }

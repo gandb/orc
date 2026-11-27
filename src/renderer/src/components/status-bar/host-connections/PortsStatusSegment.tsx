@@ -19,7 +19,12 @@ import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-
 import { PortRow, WorkspaceGroupRows } from './ports-status-popover-rows'
 import { useTranslate } from '@/i18n/use-translate'
 
-export function PortsStatusSegment(): React.JSX.Element {
+type PortsStatusSegmentProps = {
+  compact?: boolean
+  iconOnly: boolean
+}
+
+export function PortsStatusSegment({ iconOnly }: PortsStatusSegmentProps): React.JSX.Element {
   const t = useTranslate()
   const scan = useAppStore((s) => s.workspacePortScan?.result ?? null)
   const refreshing = useAppStore((s) => s.workspacePortScanRefreshing)
@@ -53,8 +58,6 @@ export function PortsStatusSegment(): React.JSX.Element {
   )
   const workspacePortCount = workspaceGroups.reduce((count, group) => count + group.ports.length, 0)
   const totalCount = workspacePortCount + externalPorts.length
-  const scanPlatform = scan?.platform
-  const scanUnavailableReason = scan?.unavailableReason
   const unavailableNotices = useMemo<PortScanUnavailableNotice[]>(() => {
     if (unavailableHosts.length > 0) {
       return unavailableHosts.map((entry) => ({
@@ -64,10 +67,10 @@ export function PortsStatusSegment(): React.JSX.Element {
       }))
     }
     // Why: a projection published without per-host scans has no host to name.
-    return scanUnavailableReason && scanPlatform !== undefined
-      ? [{ id: 'projection', host: scanPlatform, reason: scanUnavailableReason }]
+    return scan?.unavailableReason
+      ? [{ id: 'projection', host: scan.platform, reason: scan.unavailableReason }]
       : []
-  }, [hostLabel, scanPlatform, scanUnavailableReason, unavailableHosts])
+  }, [hostLabel, scan?.platform, scan?.unavailableReason, unavailableHosts])
   // Only replace an empty list with failure copy; retained last-good ports must remain visible beside their counts.
   const noticeReplacesList = Boolean(scan?.unavailableReason) && totalCount === 0
   const handleOpenChange = useCallback(
@@ -106,9 +109,16 @@ export function PortsStatusSegment(): React.JSX.Element {
               ) : (
                 <Plug className="size-3 text-muted-foreground" />
               )}
-              <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
-                {workspacePortCount}
-              </span>
+              {!iconOnly && (
+                <span className="text-[11px] font-medium tabular-nums text-muted-foreground">
+                  {workspacePortCount}
+                </span>
+              )}
+              {iconOnly && totalCount > 0 && (
+                <span className="text-[11px] tabular-nums text-muted-foreground">
+                  {workspacePortCount}
+                </span>
+              )}
             </button>
           </PopoverTrigger>
         </TooltipTrigger>

@@ -1,6 +1,6 @@
 // Track evidence for this provider child; the host owns durable subagent records.
 
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import type { AgentChildWorkOutcome } from '../../../shared/agent-status/child-work/agent-status-child-work'
 import type {
   AgentChildWorkEvidence,
@@ -19,8 +19,6 @@ import type { AcpSubagentUpdate } from '../acp-dialects/acp-dialect'
 type KnownSubagent = {
   /** Pin replies to the spawning turn. */
   placement: ProviderTimelineJoin
-  /** ACP names no run, and the host keys a run's saved reply by its handle, so each started run gets its own. */
-  run?: string
   replyDigest?: string
   /** Preserve the first terminal state; only completed runs can publish replies. */
   ended?: NativeChatSubagentState
@@ -88,16 +86,14 @@ export class AcpSubagents {
         }
       }
       this.known.set(update.id, subagent)
-      // Only a provider start proves a new run; a late report after reattaching must not reopen one.
-      if (update.restart && (subagent.run === undefined || subagent.ended !== undefined)) {
-        subagent.run = `acp-child-run:${randomUUID()}`
+      if (update.restart && subagent.ended !== undefined) {
         subagent.ended = undefined
         subagent.replyDigest = undefined
       }
       const ending = update.state !== undefined && acpSubagentOutcome(update.state) !== undefined
       // Late live reports must not resurrect an ended run after the host retires its record.
       if (ending || subagent.ended === undefined) {
-        this.pending.push(subagentEvidence(update, subagent.run, at))
+        this.pending.push(subagentEvidence(update, at))
       }
       if (ending) {
         subagent.ended ??= update.state
@@ -127,13 +123,9 @@ export class AcpSubagents {
   }
 }
 
-// Subagents outlive their spawning prompt.
-function subagentEvidence(
-  update: AcpSubagentUpdate,
-  run: string | undefined,
-  observedAt: number
-): AgentChildWorkEvidence {
-  const handle = subagentHandle(update.id, run)
+// Subagents outlive their spawning prompt and have no provider run identity.
+function subagentEvidence(update: AcpSubagentUpdate, observedAt: number): AgentChildWorkEvidence {
+  const handle = subagentHandle(update.id)
   const outcome = update.state === undefined ? undefined : acpSubagentOutcome(update.state)
   if (outcome === undefined) {
     return {
@@ -153,18 +145,16 @@ function subagentEvidence(
       ...(update.restart ? { restart: true } : {})
     }
   }
-  const lastMessage = update.error || update.reply
   return {
     type: 'ended',
     observedAt,
     handle,
     outcome,
-    ...(lastMessage ? { lastMessage } : {}),
     ...(update.tokens !== undefined ? { totalTokens: update.tokens } : {})
   }
 }
 
-function subagentHandle(id: string, run?: string): AgentChildWorkEvidenceHandle {
+function subagentHandle(id: string): AgentChildWorkEvidenceHandle {
   const bounded =
     id.length <= MAX_SUBAGENT_FIELD_CHARS
       ? id
@@ -173,10 +163,8 @@ function subagentHandle(id: string, run?: string): AgentChildWorkEvidenceHandle 
     idKind: 'task_id',
     id: bounded,
     // Hash the smaller invocation fence while retaining the full handle.
-    ...(run !== undefined
-      ? { runId: run }
-      : bounded.length > AGENT_CHILD_WORK_ID_MAX_LENGTH
-        ? { runId: `acp-child:${createHash('sha256').update(bounded).digest('hex')}` }
-        : {})
+    ...(bounded.length > AGENT_CHILD_WORK_ID_MAX_LENGTH
+      ? { runId: `acp-child:${createHash('sha256').update(bounded).digest('hex')}` }
+      : {})
   }
 }

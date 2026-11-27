@@ -19,17 +19,14 @@ export function registerOrcadRuntimeMaintenanceHandlers(options: ManagedOrcadAct
       args: {
         selector: string
         force?: boolean
-        pastLiveTerminals?: { incumbentVersion?: unknown; uncounted?: unknown }
+        pastLiveTerminals?: { incumbentVersion?: unknown }
       }
     ) => {
       const incumbentVersion = args?.pastLiveTerminals?.incumbentVersion
       const pastLiveTerminals =
         args?.pastLiveTerminals &&
         (typeof incumbentVersion === 'string' || incumbentVersion === null)
-          ? {
-              incumbentVersion,
-              ...(args.pastLiveTerminals.uncounted === true ? { uncounted: true as const } : {})
-            }
+          ? { incumbentVersion }
           : undefined
       return actions.update(
         requiredString(args?.selector, 'Server'),

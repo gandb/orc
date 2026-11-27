@@ -48,8 +48,7 @@ export function fakeSeam() {
       receipts: {
         recorded: seam.recorded,
         carried: seam.carried,
-        known: (_key: unknown, id: string) => recorded.has(id),
-        heldByMute: () => null
+        known: (_key: unknown, id: string) => recorded.has(id)
       }
     } as unknown as ExternalConversationSeam,
     calls: seam,

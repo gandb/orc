@@ -7,7 +7,6 @@ import {
   openSync,
   statfsSync
 } from 'node:fs'
-import { filesystemTypeIsLocalDisk } from '../orcad/instance-lock/orcad-data-root-locality'
 import type { DarwinPortScanOperation } from './port-scan-command-protocol'
 
 /** The child inherits this open-file description; closing a duplicate never unlocks it. */
@@ -24,7 +23,7 @@ export function openDarwinPortScanLock(operation: DarwinPortScanOperation): numb
   ) {
     throw new Error('Port scan lock storage is unavailable.')
   }
-  if (!filesystemTypeIsLocalDisk('darwin', filesystem.type, () => statfsSync('/').type)) {
+  if (![0x1a, 0x11].includes(filesystem.type)) {
     return null
   }
   const directory = `${root}/orca-port-scan-${uid}`

@@ -2,7 +2,7 @@ import { createCodexSessionResumeLaunchPreparation } from '../../codex/history/r
 import { mainProcessState as state } from '../main-process-state'
 
 const desktopResumeLaunch = createCodexSessionResumeLaunchPreparation({
-  getRuntimeHome: () => state.core.codexRuntimeHome,
+  getRuntimeHome: () => state.codexRuntimeHome,
   getSettings: () => state.store?.getSettings()
 })
 

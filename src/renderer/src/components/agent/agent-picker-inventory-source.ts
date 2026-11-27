@@ -55,9 +55,7 @@ export type AgentPickerAcquisitionReads = {
   catalog: (
     entry: AgentPickerEntry,
     waitForListing: boolean,
-    signal: AbortSignal,
-    /** The host lists this agent's models again before answering. */
-    relist?: boolean
+    signal: AbortSignal
   ) => Promise<AgentPickerEntry['catalog'] | undefined>
   refreshOnInvalidation?: (entry: AgentPickerEntry) => boolean
   subscribeInvalidation?: (listener: () => void) => () => void

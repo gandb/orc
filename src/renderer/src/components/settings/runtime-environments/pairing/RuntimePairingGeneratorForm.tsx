@@ -8,7 +8,7 @@ import { describeNetworkAddress } from './network-address-label'
 import { AddressPicker, type AddressOption } from '../../../network/AddressPicker'
 import { parseServerShareAddress } from '../../../../../../shared/network/server-share-address'
 import { GeneratedUrlRow, UnavailableUrlRow } from './RuntimePairingGeneratedUrlRows'
-import type { RuntimePairingIntent, RuntimePairingInterface } from './runtime-pairing-link-state'
+import type { RuntimePairingIntent } from './runtime-pairing-link-state'
 import type { RuntimePairingLinkExpiry } from './use-runtime-pairing-link-expiry'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -16,8 +16,7 @@ import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 type RuntimePairingGeneratorFormProps = {
   intent: RuntimePairingIntent
   loopbackAddress: string
-  networkInterfaces: RuntimePairingInterface[]
-  disconnectedInterface: RuntimePairingInterface | null
+  networkInterfaces: { name: string; address: string }[]
   selectedAddress: string
   refreshingNetworkInterfaces: boolean
   isGeneratingPairing: boolean
@@ -25,7 +24,6 @@ type RuntimePairingGeneratorFormProps = {
   runtimePairingUrl: string | null
   copiedTarget: 'web' | 'pairing' | null
   generatedAddress: string | null
-  grantRemoved: boolean
   linkExpiry: RuntimePairingLinkExpiry
   onIntentChange: (intent: RuntimePairingIntent) => void
   onSelectedAddressChange: (address: string) => void
@@ -38,7 +36,6 @@ export function RuntimePairingGeneratorForm({
   intent,
   loopbackAddress,
   networkInterfaces,
-  disconnectedInterface,
   selectedAddress,
   refreshingNetworkInterfaces,
   isGeneratingPairing,
@@ -46,7 +43,6 @@ export function RuntimePairingGeneratorForm({
   runtimePairingUrl,
   copiedTarget,
   generatedAddress,
-  grantRemoved,
   linkExpiry,
   onIntentChange,
   onSelectedAddressChange,
@@ -56,10 +52,7 @@ export function RuntimePairingGeneratorForm({
 }: RuntimePairingGeneratorFormProps): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const listedInterfaces = disconnectedInterface
-    ? [...networkInterfaces, disconnectedInterface]
-    : networkInterfaces
-  const options: AddressOption[] = listedInterfaces.map((networkInterface) => ({
+  const options: AddressOption[] = networkInterfaces.map((networkInterface) => ({
     value: networkInterface.address,
     label: describeNetworkAddress(networkInterface.name, networkInterface.address, t)
   }))
@@ -96,18 +89,13 @@ export function RuntimePairingGeneratorForm({
     }
   ]
   const generatedIsCurrent = generatedAddress === selectedAddress
-  // Why: while the chosen interface is disconnected, its alert already says what to do.
-  const staleGeneratedLink =
-    generatedAddress !== null && !generatedIsCurrent && !grantRemoved && !disconnectedInterface
-  const showLink = generatedIsCurrent && !grantRemoved && linkExpiry?.kind !== 'expired'
+  const staleGeneratedLink = generatedAddress !== null && !generatedIsCurrent
+  // Hide an expired unused link so it cannot be copied; Create link mints a new one.
+  const showLink = generatedIsCurrent && linkExpiry?.kind !== 'expired'
   const customAddressResult =
     intent === 'custom' ? parseServerShareAddress(selectedAddress) : { ok: true as const }
   const customAddressInvalid = selectedAddress !== '' && !customAddressResult.ok
-  const canGenerate =
-    selectedAddress !== '' &&
-    (intent !== 'another' ||
-      networkInterfaces.some((networkInterface) => networkInterface.address === selectedAddress)) &&
-    (intent !== 'custom' || customAddressResult.ok)
+  const canGenerate = selectedAddress !== '' && (intent !== 'custom' || customAddressResult.ok)
 
   return (
     <>
@@ -215,12 +203,7 @@ export function RuntimePairingGeneratorForm({
                 )}
                 options={options}
                 value={selectedAddress}
-                onValueChange={(address) => {
-                  if (address !== disconnectedInterface?.address) {
-                    onSelectedAddressChange(address)
-                  }
-                }}
-                onCustomValueChange={onSelectedAddressChange}
+                onValueChange={onSelectedAddressChange}
                 placeholder=""
                 customInputId="runtime-pairing-custom-address"
                 formatCustomLabel={(address) =>
@@ -302,15 +285,6 @@ export function RuntimePairingGeneratorForm({
                 )}
               </p>
             ) : null}
-            {disconnectedInterface ? (
-              <p role="alert" className="text-xs text-destructive">
-                {t(
-                  'auto.components.settings.RuntimePairingUrlGenerator.interfaceDisconnected',
-                  '{{address}} is disconnected. Reconnect it and refresh, or choose another address to create a link.',
-                  { address: disconnectedInterface.address }
-                )}
-              </p>
-            ) : null}
           </div>
         )}
         {staleGeneratedLink && selectedAddress !== '' ? (
@@ -379,10 +353,7 @@ export function RuntimePairingGeneratorForm({
         />
       ) : null}
 
-      {generatedIsCurrent &&
-      runtimePairingUrl &&
-      linkExpiry &&
-      (!grantRemoved || linkExpiry.kind === 'expired') ? (
+      {generatedIsCurrent && runtimePairingUrl && linkExpiry ? (
         <p className="text-xs text-muted-foreground">
           {linkExpiry.kind === 'expired'
             ? t('auto.components.settings.RuntimePairingUrlGenerator.linkExpired', 'Link expired')

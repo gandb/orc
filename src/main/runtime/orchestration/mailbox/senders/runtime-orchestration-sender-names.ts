@@ -13,8 +13,8 @@ import type { TerminalTab } from '../../../../../shared/workspace-layout/termina
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
   liveSenderAgent,
-  liveSenderName,
   observeOrchestrationSender,
+  orchestrationSenderName,
   structuredChatNaming,
   captureMirroredTabs,
   type MirroredTabs,
@@ -25,17 +25,12 @@ import {
   type TerminalSenderNaming
 } from './orchestration-sender-name'
 import { agentMessageSender, observeSenderSnapshot } from './agent-message-sender'
-import { workerIdentity, type WorkerIdentity } from '../../workers/identity/worker-identity'
 import {
   type AgentSessionRecordReader,
   readAgentSessionRecordStore
 } from '../../addressing/session-lineage/structured-session-lineage'
 import { terminalHostConnectionMatches } from '../../workers/transcripts/worker-provider-session'
 import type { RuntimeWorktreeAgentSource } from '../../../workspaces/process-listing/runtime-worktree-agent-source'
-import type { CrewNamingAssignment } from '../../crew/crew-read-dependencies'
-import { savedChatTabFinder } from '../../../session-tabs/chat/structured-conversation-tab-namer'
-
-type SavedChatTab = NonNullable<MirroredTabs['unifiedTabs']>[string][number]
 
 type RuntimeSenderNameDeps = {
   getDb: () => OrchestrationDb | null
@@ -81,8 +76,23 @@ export class RuntimeOrchestrationSenderNames {
     return agentMessageSender(
       address,
       this.deps.getDb(),
-      (party, reported, recorded) => this.snapshotOf(party, reported, recorded),
+      (party, reported) => this.snapshotOf(party, reported),
       reportedDispatchId
+    )
+  }
+
+  nameOf(
+    party: AgentMessageSender['party'],
+    reportedDispatchId?: string,
+    taskName?: string | null,
+    records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
+  ): string | null {
+    return orchestrationSenderName(
+      party,
+      this.namingSources(records),
+      reportedDispatchId,
+      undefined,
+      taskName
     )
   }
 
@@ -92,22 +102,17 @@ export class RuntimeOrchestrationSenderNames {
   }
 
   /** Name and agent share one current chat or terminal observation. */
-  snapshotOf(
-    party: AgentMessageSender['party'],
-    reportedDispatchId?: string,
-    recorded?: WorkerIdentity | null
-  ) {
-    return observeSenderSnapshot(party, this.namingSources(), reportedDispatchId, recorded)
+  snapshotOf(party: AgentMessageSender['party'], reportedDispatchId?: string) {
+    return observeSenderSnapshot(party, this.namingSources(), reportedDispatchId)
   }
 
   snapshotReader(): typeof this.snapshotOf {
     const readLaunch = senderDispatchLaunchReader(this.deps.getDb, this.launchInstallation)
-    return (party, reportedDispatchId, recorded) =>
+    return (party, reportedDispatchId) =>
       observeSenderSnapshot(
         party,
         this.namingSources(readAgentSessionRecordStore(), readLaunch()),
-        reportedDispatchId,
-        recorded
+        reportedDispatchId
       )
   }
 
@@ -168,7 +173,6 @@ export class RuntimeOrchestrationSenderNames {
     }
   }
 
-  /** Names each crew row as its sender card would, by the Dispatch the row shows. */
   captureCrewInputs() {
     const generatedTitlesEnabled = readGeneratedTitlesEnabled(this.deps.getStore())
     const db = this.deps.getDb()
@@ -193,58 +197,50 @@ export class RuntimeOrchestrationSenderNames {
     const terminals = new Map<string, TerminalSenderNaming | null>()
     return (
       party: AgentMessageSender['party'],
-      assignment: CrewNamingAssignment | undefined,
+      taskName: string | null,
       records: AgentSessionRecordReader | null,
       readPane = this.deps.getTerminalPaneKey
-    ) => {
-      const sources: SenderNamingSources = {
-        db,
-        records,
-        generatedTitlesEnabled,
-        chatTab: tabs.chatTab,
-        store: this.deps.getStore(),
-        terminal: (handle) => {
-          if (!terminals.has(handle)) {
-            const naming = this.terminalNaming(
-              handle,
-              tabs.session,
-              tabs.terminalTab,
-              allStatuses ? (pane) => statuses.get(pane) ?? [] : this.statusRowsForPane,
-              readPane,
-              tabs.layout
-            )
-            terminals.set(handle, naming ? structuredClone(naming) : null)
+    ) =>
+      orchestrationSenderName(
+        party,
+        {
+          db,
+          records,
+          generatedTitlesEnabled,
+          chatTab: tabs.chatTab,
+          store: this.deps.getStore(),
+          terminal: (handle) => {
+            if (!terminals.has(handle)) {
+              const naming = this.terminalNaming(
+                handle,
+                tabs.session,
+                tabs.terminalTab,
+                allStatuses ? (pane) => statuses.get(pane) ?? [] : this.statusRowsForPane,
+                readPane,
+                tabs.layout
+              )
+              terminals.set(handle, naming ? structuredClone(naming) : null)
+            }
+            return terminals.get(handle) ?? null
           }
-          return terminals.get(handle) ?? null
-        }
-      }
-      if (assignment?.taskTitle) {
-        return (
-          liveSenderName(observeOrchestrationSender(party, sources), sources) ??
-          assignment.taskTitle
-        )
-      }
-      const worker = db && assignment ? workerIdentity(db, assignment.dispatchId) : null
-      return observeSenderSnapshot(party, sources, undefined, worker).name
-    }
+        },
+        undefined,
+        undefined,
+        taskName
+      )
   }
 
   private chatSources(
     session: SessionLookup = this.deps.getWorkspaceSession,
     records: AgentSessionRecordReader | null = readAgentSessionRecordStore()
   ): Pick<SenderNamingSources, 'records' | 'chatTab' | 'store'> {
-    const finders = new Map<string, ReturnType<typeof savedChatTabFinder<SavedChatTab>>>()
     return {
       records,
       store: this.deps.getStore(),
-      chatTab: (worktreeId, sessionId) => {
-        let find = finders.get(worktreeId)
-        if (!find) {
-          find = savedChatTabFinder(() => session(worktreeId)?.unifiedTabs?.[worktreeId])
-          finders.set(worktreeId, find)
-        }
-        return find(sessionId) ?? null
-      }
+      chatTab: (worktreeId, sessionId) =>
+        session(worktreeId)?.unifiedTabs?.[worktreeId]?.find(
+          (tab) => tab.contentType === 'agent-session' && tab.entityId === sessionId
+        ) ?? null
     }
   }
 

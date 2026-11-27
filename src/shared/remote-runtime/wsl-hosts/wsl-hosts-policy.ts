@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /**
  * Remote kill switch for WSL hosts. `block` closes the internal gate on the next launch, so saved
@@ -8,19 +7,17 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 export const WSL_HOSTS_POLICY_MAX_BYTES = 16 * 1024
 
 // Not strict: a field added later must not make older builds drop the whole policy.
-const WslHostsPolicySchema = lazyZodSchema(() =>
-  z.object({
-    version: z.literal(1),
-    /** Monotonic: a lower or equal revision never replaces the cached one. */
-    revision: z.number().int().positive(),
-    wslHosts: z.enum(['allow', 'block']),
-    /**
-     * With `block` only: `bring-back` returns already-moved projects to this computer. An unknown
-     * value reads as absent (`keep`), so a later value never drops the block itself.
-     */
-    movedProjects: z.enum(['keep', 'bring-back']).optional().catch(undefined)
-  })
-)
+const WslHostsPolicySchema = z.object({
+  version: z.literal(1),
+  /** Monotonic: a lower or equal revision never replaces the cached one. */
+  revision: z.number().int().positive(),
+  wslHosts: z.enum(['allow', 'block']),
+  /**
+   * With `block` only: `bring-back` returns already-moved projects to this computer. An unknown
+   * value reads as absent (`keep`), so a later value never drops the block itself.
+   */
+  movedProjects: z.enum(['keep', 'bring-back']).optional().catch(undefined)
+})
 
 export type WslHostsPolicy = z.infer<typeof WslHostsPolicySchema>
 

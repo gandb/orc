@@ -26,10 +26,7 @@ export type MobileBrowserTab = Pick<
   | 'isActive'
 > &
   Partial<
-    Pick<
-      RuntimeMobileSessionBrowserTab,
-      'faviconUrl' | 'certificateFailure' | 'browserProfileId' | 'clientHost'
-    >
+    Pick<RuntimeMobileSessionBrowserTab, 'faviconUrl' | 'certificateFailure' | 'browserProfileId'>
   >
 
 export type MobileSessionTabType = NonNullable<RuntimeMobileSessionTabsResult['activeTabType']>
@@ -57,8 +54,6 @@ export type MobileSessionTab =
           | 'launchDraft'
           | 'launchDraftCreatedAt'
           | 'terminalTheme'
-          | 'unread'
-          | 'isPinned'
         >
       > & {
         status?: RuntimeMobileSessionTerminalClientTab['status']
@@ -66,15 +61,7 @@ export type MobileSessionTab =
       } & MobileTerminalTabPhoneFields)
   | (Pick<
       RuntimeMobileSessionAgentTab,
-      | 'type'
-      | 'id'
-      | 'title'
-      | 'sessionId'
-      | 'agent'
-      | 'isActive'
-      | 'forked'
-      | 'unread'
-      | 'isPinned'
+      'type' | 'id' | 'title' | 'sessionId' | 'agent' | 'isActive' | 'forked'
     > & {
       chatStatus?: RuntimeMobileSessionAgentTabStatus & MirroredEvidenceReceipt
     })

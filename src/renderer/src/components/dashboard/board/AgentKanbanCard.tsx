@@ -72,8 +72,7 @@ function sameSubagents(a: DashboardCard['subagents'], b: DashboardCard['subagent
     if (
       subagent.id !== other.id ||
       subagent.name !== other.name ||
-      subagent.dotState !== other.dotState ||
-      subagent.failed !== other.failed
+      subagent.dotState !== other.dotState
     ) {
       return false
     }
@@ -181,9 +180,6 @@ function sameRepoIcon(a: RepoIcon | null | undefined, b: RepoIcon | null | undef
   if (a.type === 'emoji') {
     return a.emoji === (b as typeof a).emoji
   }
-  if (a.type === 'letters') {
-    return a.text === (b as typeof a).text
-  }
   const image = b as typeof a
   return a.src === image.src && a.source === image.source && a.label === image.label
 }
@@ -289,7 +285,7 @@ export const AgentKanbanCard = memo(
                     key={subagent.id}
                     className="flex items-center gap-1.5 py-0.5 text-[11px] text-muted-foreground"
                   >
-                    <AgentStateDot state={subagent.failed ? 'failed' : subagent.dotState} />
+                    <AgentStateDot state={subagent.dotState} />
                     <span className="truncate">{subagent.name}</span>
                   </div>
                 ))}

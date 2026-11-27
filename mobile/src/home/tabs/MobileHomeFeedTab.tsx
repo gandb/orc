@@ -28,7 +28,6 @@ export function MobileHomeFeedTab(props: {
   onOpenHost: (host: HostCatalogEntry) => void
   onOpenHostActions: (host: HostCatalogEntry) => void
   onPairDesktop: () => void
-  onPastePairingCode: (code: string) => void
   onOpenTasks: (hostId: string) => void
   onOpenSettings: () => void
 }) {
@@ -59,8 +58,8 @@ export function MobileHomeFeedTab(props: {
         <MobileHomeEmptyState
           contentMaxWidth={contentMaxWidth}
           isWideLayout={isWideLayout}
-          onScanCode={props.onPairDesktop}
-          onPasteCode={props.onPastePairingCode}
+          bottomInset={props.bottomInset}
+          onPairDesktop={props.onPairDesktop}
         />
       </>
     )

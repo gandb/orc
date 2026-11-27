@@ -1,12 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   GoogleAccountView,
-  GoogleSignInAsk,
   GoogleSignInPrompt
 } from '../../../../../shared/google/google-connect-types'
 import type { GoogleServiceChoice } from '../../../../../shared/google/google-scopes'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { BotRef } from '@/lib/bot-hosts'
 import { cancelGoogleSignIn, connectGoogle, type GoogleSignInWay } from './google-connect-client'
 
 export type GoogleSignInState =
@@ -15,18 +13,12 @@ export type GoogleSignInState =
   | { kind: 'waiting'; prompt: GoogleSignInPrompt | null; way?: GoogleSignInWay }
   | { kind: 'failed'; error: string }
 
-/** One Connect Google at a time from this surface: its state, and a cancel that stops it on the host
- *  (only while it's waiting) and clears it. */
-export function useGoogleSignIn(
-  target: RuntimeClientTarget,
-  /** The bot it signs in for, so a server's page opens in that bot's workspace. */
-  bot?: BotRef
-): {
+/** One Connect Google at a time from this surface: its state, and a cancel that stops it on the host. */
+export function useGoogleSignIn(target: RuntimeClientTarget): {
   state: GoogleSignInState
   connect: (
     services: readonly GoogleServiceChoice[],
-    account?: string,
-    options?: Pick<GoogleSignInAsk, 'currentApp'>
+    account?: string
   ) => Promise<GoogleAccountView | null>
   cancel: () => void
 } {
@@ -38,10 +30,7 @@ export function useGoogleSignIn(
       mounted.current = false
     }
   }, [])
-  // Whether the module's running sign-in is this hook's, so cancel never stops another surface's.
-  const waiting = useRef(false)
   const show = (next: GoogleSignInState): void => {
-    waiting.current = next.kind === 'waiting'
     if (mounted.current) {
       setState(next)
     }
@@ -49,22 +38,13 @@ export function useGoogleSignIn(
   // A cancelled run's rejection is what the person asked for, not a failure to show.
   const runs = useRef(0)
   const connect = useCallback(
-    async (
-      services: readonly GoogleServiceChoice[],
-      account?: string,
-      options?: Pick<GoogleSignInAsk, 'currentApp'>
-    ) => {
+    async (services: readonly GoogleServiceChoice[], account?: string) => {
       const run = ++runs.current
       show({ kind: 'waiting', prompt: null })
       try {
         const connected = await connectGoogle(
           target,
-          {
-            services,
-            ...(account ? { account } : {}),
-            ...(options?.currentApp ? { currentApp: true } : {}),
-            ...(bot ? { bot } : {})
-          },
+          { services, ...(account ? { account } : {}) },
           (prompt, way) => show({ kind: 'waiting', prompt, way })
         )
         show({ kind: 'idle' })
@@ -76,13 +56,11 @@ export function useGoogleSignIn(
         return null
       }
     },
-    [target, bot]
+    [target]
   )
   const cancel = useCallback(() => {
     runs.current += 1
-    if (waiting.current) {
-      void cancelGoogleSignIn()
-    }
+    void cancelGoogleSignIn()
     show({ kind: 'idle' })
   }, [])
   return { state, connect, cancel }

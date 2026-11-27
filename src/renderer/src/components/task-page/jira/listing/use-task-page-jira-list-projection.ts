@@ -1,15 +1,12 @@
 import type { TaskPageLinearBoardModel } from '../../linear/issues/use-task-page-linear-board'
 import { useMemo, useCallback } from 'react'
-import { resolveTaskPageJiraIssues } from '@/components/task-page/jira/listing/task-page-jira-cache-selectors'
+import { findTaskPageJiraIssue } from '@/components/task-page/jira/listing/task-page-jira-cache-selectors'
 import {
   getSingleJiraProjectScope,
-  getTaskPageJiraStatusOrderScopeKey
+  getTaskPageJiraStatusOrderScopeKey,
+  getTaskPageJiraStatusOrderRuntimeScopeKey
 } from '@/components/task-page/jira/listing/task-page-jira-status-order'
-import {
-  ipcOrRuntimeTargetForHostId,
-  runtimeTargetEnvironmentId
-} from '@/runtime/rpc/targets/runtime-client-target'
-import { useEnvironmentRuntimeContextKey } from '@/runtime/hosts/observations/provider-runtime-context'
+import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   buildJiraIssueWorkspaceAttachmentIndex,
   collectLinkedJiraIssueRefs,
@@ -70,11 +67,17 @@ export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
   const linkedJiraIssueRefsSignature = JSON.stringify(linkedJiraIssueRefs)
   const displayedJiraIssues = useMemo(
     () =>
-      resolveTaskPageJiraIssues(
-        jiraHasWorkspace ? filterLinkedJiraIssues(jiraIssues, appliedJiraSearch) : jiraIssues,
-        jiraCacheSnapshot.issueCache,
-        jiraCacheSnapshot.searchCache,
-        { sourceContext: jiraTaskSourceContext }
+      (jiraHasWorkspace ? filterLinkedJiraIssues(jiraIssues, appliedJiraSearch) : jiraIssues).map(
+        (issue) =>
+          findTaskPageJiraIssue(
+            jiraCacheSnapshot.issueCache,
+            jiraCacheSnapshot.searchCache,
+            issue.key,
+            {
+              sourceContext: jiraTaskSourceContext,
+              siteId: issue.siteId
+            }
+          ) ?? issue
       ),
     [
       jiraIssues,
@@ -89,16 +92,10 @@ export function useTaskPageJiraListProjection(model: TaskPageLinearBoardModel) {
     () => getSingleJiraProjectScope(displayedJiraIssues),
     [displayedJiraIssues]
   )
-  const statusOrderOwner = ipcOrRuntimeTargetForHostId(
-    jiraTaskSourceContext?.hostId ?? accountBackedTaskSourceHostId
-  )
-  const statusOrderOwnerContextKey = useEnvironmentRuntimeContextKey(
-    statusOrderOwner ? runtimeTargetEnvironmentId(statusOrderOwner) : null
-  )
-  const statusOrderRuntimeScopeKey = JSON.stringify([
+  const statusOrderRuntimeScopeKey = getTaskPageJiraStatusOrderRuntimeScopeKey(
     jiraTaskSourceScopeKey,
-    statusOrderOwner ? statusOrderOwnerContextKey : null
-  ])
+    ipcOrRuntimeTargetForHostId(jiraTaskSourceContext?.hostId ?? accountBackedTaskSourceHostId)
+  )
   const displayedJiraStatusOrderScopeKey = displayedJiraProjectScope
     ? getTaskPageJiraStatusOrderScopeKey(statusOrderRuntimeScopeKey, displayedJiraProjectScope)
     : null

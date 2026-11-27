@@ -1,9 +1,7 @@
 import type { ChildProcess } from 'node:child_process'
-import { setTimeout as delay } from 'node:timers/promises'
 import {
   signalProcessTree,
   forceTerminateProcessTree,
-  posixProcessGroupQuiet,
   processGroupExists
 } from './process-tree-termination'
 
@@ -13,8 +11,7 @@ export const PROCESS_EXIT_GRACE_MS = 2_000
 /** Only for children launched in an owned native POSIX group. Normal close preserves hook daemons. */
 export function createPosixGroupTermination(
   child: ChildProcess,
-  onTerminated: () => void,
-  waitForGroup = false
+  onTerminated: () => void
 ): { stop: () => Promise<boolean>; close: () => void } {
   let stopping = false
   let reported = false
@@ -54,7 +51,7 @@ export function createPosixGroupTermination(
       grace = setTimeout(() => {
         void forceTerminateProcessTree(child)
           .catch(() => false)
-          .then(async (verified) => {
+          .then((verified) => {
             if (verified) {
               report()
             } else {
@@ -63,20 +60,11 @@ export function createPosixGroupTermination(
               } catch {
                 /* handle already closed */
               }
-              if (waitForGroup && child.pid) {
-                // SIGKILL may still be pending on a busy host after the supervisor's proof deadline.
-                while (!reported && !(await posixProcessGroupQuiet(child.pid))) {
-                  await delay(1_000)
-                }
-                report()
-              }
             }
             resolveAttempt?.(verified)
           })
       }, PROCESS_EXIT_GRACE_MS)
-      if (!waitForGroup) {
-        grace.unref?.()
-      }
+      grace.unref?.()
       return attempt
     },
     close() {

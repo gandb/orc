@@ -11,10 +11,9 @@ const PROXY_URL_KEYS = new Set(PROXY_ENV_KEYS.map((key) => key.toLowerCase()))
 // For Go-based CLIs such as glab: unlike buildConfiguredProxyEnv's shared policy, an inherited
 // proxy env wins and NO_PROXY is unioned so no working setup regresses.
 export function withConfiguredProxyEnv(
-  env: NodeJS.ProcessEnv | undefined,
-  settings = readNetworkProxySettings()
+  env: NodeJS.ProcessEnv | undefined
 ): NodeJS.ProcessEnv | undefined {
-  const proxyEnv = buildConfiguredProxyEnv(settings)
+  const proxyEnv = buildConfiguredProxyEnv(readNetworkProxySettings())
   const proxyUrl = proxyEnv.HTTPS_PROXY
   if (!proxyUrl || GO_NET_HTTP_UNSUPPORTED_PROXY_PROTOCOLS.has(new URL(proxyUrl).protocol)) {
     return env

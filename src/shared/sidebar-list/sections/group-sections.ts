@@ -7,7 +7,8 @@ import type { PRGroupKey } from '../../workspace-view/workspace-pr-groups'
 import type { NoticeHostContext } from '../hosts/host-labels'
 import {
   getHostWorktreeIds,
-  getLaneHostWorktreeScope,
+  getLaneHostWorktreeCounts,
+  getLaneHostWorktreeIds,
   getMixedHostContextLabels,
   getProjectHeaderHostRepos
 } from '../hosts/host-labels'
@@ -129,7 +130,18 @@ export function appendOrderedGroups(
                 label: definition?.label ?? workspaceStatus,
                 count: group.items.length + folderPairs.length,
                 icon: { kind: 'workspace-status' as const, status: workspaceStatus },
-                ...getLaneHostWorktreeScope(group.items, folderPairs, repoOf, defaultHostId),
+                hostWorktreeCounts: getLaneHostWorktreeCounts(
+                  group.items,
+                  folderPairs,
+                  repoOf,
+                  defaultHostId
+                ),
+                hostWorktreeIds: getLaneHostWorktreeIds(
+                  group.items,
+                  folderPairs,
+                  repoOf,
+                  defaultHostId
+                ),
                 worktreeIds: group.items.map((worktree) => worktree.id)
               }
             })()
@@ -140,7 +152,18 @@ export function appendOrderedGroups(
                 key,
                 count: group.items.length + folderPairs.length,
                 icon: { kind: 'pr-status' as const, prGroup },
-                ...getLaneHostWorktreeScope(group.items, folderPairs, repoOf, defaultHostId),
+                hostWorktreeCounts: getLaneHostWorktreeCounts(
+                  group.items,
+                  folderPairs,
+                  repoOf,
+                  defaultHostId
+                ),
+                hostWorktreeIds: getLaneHostWorktreeIds(
+                  group.items,
+                  folderPairs,
+                  repoOf,
+                  defaultHostId
+                ),
                 worktreeIds: group.items.map((worktree) => worktree.id)
               }
             })()

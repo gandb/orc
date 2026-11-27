@@ -1,9 +1,9 @@
-import { shallow } from 'zustand/shallow'
+import { useShallow } from 'zustand/react/shallow'
 import { MessagesSquare } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStore } from '@/store/index'
 import { resolveCliChatResumeSource } from '../../tab-bar/session-actions/cli-chat-resume-source'
 import {
   runCliChatResume,
@@ -20,17 +20,20 @@ export function TerminalPaneResumeInChatButton({
   paneKey: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const source = useAppStoreWithHostStatuses(
-    (state, statuses) =>
-      resolveCliChatResumeSource(state, statuses, {
+  const source = useAppStore(
+    useShallow((state) =>
+      resolveCliChatResumeSource(state, {
         tab: { id: tabId, worktreeId },
         paneKey
-      }),
-    shallow
+      })
+    )
   )
   const pending = useCliChatResumePending(source)
   const updateRequired = source?.hostUpdateRequired === true
-  const label = t('components.tab.bar.SortableTabContextMenu.switchToChatView', 'Continue in chat')
+  const label = t(
+    'components.tab.bar.SortableTabContextMenu.switchToChatView',
+    'Continue in Chat UI'
+  )
   const tooltip = updateRequired
     ? t(
         'components.native-chat.resumeInNewChat.hostUpdateRequired',

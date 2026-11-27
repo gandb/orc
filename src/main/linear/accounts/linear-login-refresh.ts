@@ -21,19 +21,15 @@ const refresher = createHostOAuthRefresher<LinearLogin>({
   read: readWorkspaceLogin,
   grantOf: (login) => login,
   save: (workspaceId, login, refreshed) =>
-    saveWorkspaceLogin(
-      workspaceId,
-      {
-        accessToken: refreshed.accessToken,
-        refreshToken: refreshed.refreshToken,
-        expiresAt: refreshed.expiresAt,
-        clientId: login.clientId
-      },
-      login.refreshToken
-    ),
+    saveWorkspaceLogin(workspaceId, {
+      accessToken: refreshed.accessToken,
+      refreshToken: refreshed.refreshToken,
+      expiresAt: refreshed.expiresAt,
+      clientId: login.clientId
+    }),
   // Revoked or expired for good: forget it, so Orca says to connect again instead of failing.
   // Offline needs nothing: the next read or wake tries again; Linear replays a refresh for 30 minutes.
-  ended: (workspaceId, login) => clearWorkspaceLogin(workspaceId, login.refreshToken)
+  ended: (workspaceId) => clearWorkspaceLogin(workspaceId)
 })
 
 /**
@@ -52,9 +48,9 @@ export async function refreshLinearLogin(
 export async function refreshDueLinearLogins(
   deps: HostOAuthRefreshDeps = defaultHostOAuthRefreshDeps
 ): Promise<void> {
-  const workspaces = (await getWorkspaceFile()).workspaces
-  const presence = await Promise.all(workspaces.map((workspace) => hasWorkspaceLogin(workspace.id)))
-  const ids = workspaces.filter((_, index) => presence[index]).map((workspace) => workspace.id)
+  const ids = getWorkspaceFile()
+    .workspaces.map((workspace) => workspace.id)
+    .filter(hasWorkspaceLogin)
   await Promise.all(ids.map((id) => refreshLinearLogin(id, deps)))
 }
 

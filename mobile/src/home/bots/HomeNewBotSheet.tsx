@@ -32,7 +32,7 @@ function OpenHomeNewBotSheet(props: {
   onClose: () => void
   onAfterClose: () => void
 }) {
-  const openBotHome = useOpenBotHome({ standalone: true })
+  const openBotHome = useOpenBotHome()
   const { bots, clientOf } = props
   const computers = useMemo(() => homeNewBotComputers(bots), [bots])
   const byId = useMemo(
@@ -48,26 +48,19 @@ function OpenHomeNewBotSheet(props: {
     const paired = computer ? clientOf(computer.pairedHostId) : null
     return computer && paired ? botPlaceClient(paired, computer) : null
   }
-  const botsOn = (id: string) =>
-    bots.rows.flatMap((row) => (row.kind === 'bot' && row.computerKey === id ? [row.bot] : []))
+  const botNamesOn = (id: string) =>
+    bots.rows.flatMap((row) => (row.kind === 'bot' && row.computerKey === id ? [row.title] : []))
   const first = computers.find((computer) => computer.refusal === undefined) ?? null
   return (
     <MobileNewBotSheet
       visible={props.visible}
       computerId={first?.id ?? null}
       computers={computers}
-      botsOn={botsOn}
+      botNamesOn={botNamesOn}
       clientFor={clientFor}
       pairedClientFor={pairedClientFor}
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
-      onOpenBot={(bot, computer, homeDraft) => {
-        props.onClose()
-        const place = byId.get(computer.id)
-        if (place) {
-          openBotHome(place, bot, { homeDraft })
-        }
-      }}
       onCreated={(bot, computer) => {
         props.onClose()
         const place = byId.get(computer.id)

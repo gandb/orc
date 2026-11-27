@@ -44,18 +44,17 @@ export async function startKeepingFailedPane<T>(
 }
 
 export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCreateTerminal {
-  /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
-  protected abstract markPaneLiveTitlesDirty(ref: string): void
+  protected abstract markPaneLiveTitlesDirty(): void
   abstract applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
 
   /** Switch point: main's starts into panes it already holds, published until each binds. */
   protected readonly paneStartStatuses = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? new PaneStartStatuses((paneKey) => this.markPaneLiveTitlesDirty(paneKey))
+    ? new PaneStartStatuses(() => this.markPaneLiveTitlesDirty())
     : null
 
   /** Switch point: whether main's start of a pane resumed its agent, published while it stays bound. */
   protected readonly paneResumeOutcomes = ORCA_LAYOUT_OWNER_IS_MAIN
-    ? new PaneResumeOutcomes((paneKey) => this.markPaneLiveTitlesDirty(paneKey))
+    ? new PaneResumeOutcomes(() => this.markPaneLiveTitlesDirty())
     : null
 
   /**

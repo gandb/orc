@@ -5,7 +5,6 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import type { AppState } from '@/store/types'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   resolveAgentLaunchOwner,
   type ProspectiveWorkspace
@@ -20,8 +19,7 @@ import {
   acquire,
   snapshotKey,
   cachedSnapshot,
-  effectiveAgentLaunchPreferences,
-  isInheritedAgentLaunchPreferences
+  effectiveAgentLaunchPreferences
 } from './host-agent-launch-preferences-resource'
 
 const cancelled = (): DOMException => new DOMException('Agent preferences cancelled', 'AbortError')
@@ -40,8 +38,9 @@ function preferencesForWorkspace(state: AppState, workspace: ProspectiveWorkspac
       ? {
           environmentId: host.environmentId,
           pairingRevision: getRuntimeEnvironmentRevision(host.environmentId),
-          runtimeId: lastVerifiedRuntimeStatus(readRuntimeStatuses().get(host.environmentId))
-            ?.runtimeId
+          runtimeId: lastVerifiedRuntimeStatus(
+            state.runtimeStatusByEnvironmentId.get(host.environmentId)
+          )?.runtimeId
         }
       : null
   return { desktop, owner }
@@ -170,8 +169,7 @@ export function useHostAgentMenuSettings(
       preferences.agentDefaultArgs,
       preferences.agentPermissionDefault,
       preferences.agentPermissionOverrides,
-      snapshot === null,
-      isInheritedAgentLaunchPreferences(preferences)
+      snapshot === null
     ] as const
   })
   const [
@@ -181,8 +179,7 @@ export function useHostAgentMenuSettings(
     agentDefaultArgs,
     agentPermissionDefault,
     agentPermissionOverrides,
-    pending,
-    inherited
+    pending
   ] = useAppViewExternalStore(
     useCallback(
       (listener: () => void) => subscribeHostPreferences(subscription, listener),
@@ -192,11 +189,10 @@ export function useHostAgentMenuSettings(
     () => effectiveSnapshot(undefined)
   )
   if (!environmentId) {
-    return { settings: desktopSettings, pending: false, inherited: false }
+    return { settings: desktopSettings, pending: false }
   }
   return {
     pending,
-    inherited,
     settings: {
       ...desktopSettings,
       defaultTuiAgent,

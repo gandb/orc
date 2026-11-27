@@ -3,9 +3,7 @@ import { encrypt } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-cry
 import type { MobileE2EEDesktopOutboundOwner } from './mobile-e2ee-desktop-outbound-owner'
 import {
   isMobileE2EEBinaryPayloadWithinLimit,
-  isMobileE2EETextPayloadWithinLimit,
-  mobileE2EEReplyMethod,
-  type MobileE2EEOutboundBudgetClose
+  isMobileE2EETextPayloadWithinLimit
 } from './mobile-e2ee-outbound-admission'
 import type { RpcBinarySender } from '../../transports/rpc-binary-sender'
 
@@ -13,12 +11,9 @@ import type { RpcBinarySender } from '../../transports/rpc-binary-sender'
 export function createLegacyReplySenders(args: {
   ws: WebSocket
   outbound: MobileE2EEDesktopOutboundOwner
-  /** The request these replies answer; its method names an overflow in telemetry. */
-  request: string
   getSharedKey: () => Uint8Array | null
-  onOversize: (close: MobileE2EEOutboundBudgetClose) => void
+  onOversize: () => void
 }): { text: (response: string) => void; binary: RpcBinarySender } {
-  const method = mobileE2EEReplyMethod(args.request)
   return {
     // Why: streaming emits can outlive destroy(), so late replies must not encrypt with a cleared key.
     text: (response) => {
@@ -27,10 +22,10 @@ export function createLegacyReplySenders(args: {
         return
       }
       if (!isMobileE2EETextPayloadWithinLimit(response)) {
-        args.onOversize({ emitter: 'size', cap: 'maxFrameBytes', top_method: method })
+        args.onOversize()
         return
       }
-      args.outbound.enqueueLegacyText(encrypt(response, sharedKey), method)
+      args.outbound.enqueueLegacyText(encrypt(response, sharedKey))
     },
     binary: (response, options) => {
       const sharedKey = args.getSharedKey()
@@ -38,10 +33,10 @@ export function createLegacyReplySenders(args: {
         return false
       }
       if (!isMobileE2EEBinaryPayloadWithinLimit(response)) {
-        args.onOversize({ emitter: 'size', cap: 'maxFrameBytes', top_method: method })
+        args.onOversize()
         return false
       }
-      return args.outbound.enqueueLegacyBinary(response, sharedKey, method, options)
+      return args.outbound.enqueueLegacyBinary(response, sharedKey, options)
     }
   }
 }

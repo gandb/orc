@@ -1,6 +1,5 @@
 // A bot's settings: one view with a root and drill-in subpages, shown by two hosts, the bot's right panel
 // (its header gear) and Settings › Bots. Hosts differ only in width, scrolling and where Back goes from the root.
-import { useResetOtherBotConnectorPage } from '../bot-connector-page'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { ChevronLeft, CloudOff } from 'lucide-react'
 import { BreadcrumbButton } from '@/components/ui/breadcrumb-button'
@@ -98,11 +97,7 @@ function Crumb({
 }
 
 /** Focus after a screen change: the row Back came from, else the screen itself, unless it is elsewhere. */
-function focusScreen(
-  node: HTMLElement,
-  cameFrom: BotSettingsPage | null,
-  preventScroll: boolean
-): void {
+function focusScreen(node: HTMLElement, cameFrom: BotSettingsPage | null): void {
   const active = document.activeElement
   if (active && active !== document.body && !node.contains(active)) {
     return
@@ -110,22 +105,7 @@ function focusScreen(
   const row = cameFrom
     ? node.querySelector<HTMLElement>(`[data-settings-page="${cameFrom}"]`)
     : null
-  ;(row ?? node.querySelector<HTMLElement>('[data-settings-screen]'))?.focus({ preventScroll })
-}
-
-function findScrollContainer(screen: HTMLElement, host: BotSettingsHost): HTMLElement | null {
-  if (host === 'panel') {
-    return screen
-  }
-  let parent = screen.parentElement
-  while (parent) {
-    const overflowY = getComputedStyle(parent).overflowY
-    if (overflowY === 'auto' || overflowY === 'scroll') {
-      return parent
-    }
-    parent = parent.parentElement
-  }
-  return document.scrollingElement instanceof HTMLElement ? document.scrollingElement : null
+  ;(row ?? node.querySelector<HTMLElement>('[data-settings-screen]'))?.focus()
 }
 
 export function BotSettingsView({
@@ -140,7 +120,6 @@ export function BotSettingsView({
   onExit: () => void
   onDeleted: () => void
 }): React.JSX.Element {
-  useResetOtherBotConnectorPage(bot)
   const place = useBotSettingsPlace(host, bot.id)
   const page = place?.page ?? null
   const home = useBotHome(bot)
@@ -153,18 +132,10 @@ export function BotSettingsView({
     [bot]
   )
   const guards = useMemo(() => createBotSettingsLeaveGuards(), [])
-  // The subpage Back left, whose row takes focus on the root, and the root scroll position to restore.
+  // The subpage Back left, whose row takes focus on the root.
   const cameFrom = useRef<BotSettingsPage | null>(null)
-  const screenRef = useRef<HTMLElement | null>(null)
-  const rootScrollTop = useRef<number | null>(null)
 
   const open = (next: BotSettingsPage): void => {
-    if (!page && screenRef.current) {
-      const scroller = findScrollContainer(screenRef.current, host)
-      if (scroller) {
-        rootScrollTop.current = scroller.scrollTop
-      }
-    }
     cameFrom.current = null
     setBotSettingsPlace(host, { botId: bot.id, page: next })
   }
@@ -203,26 +174,11 @@ export function BotSettingsView({
     return () => document.removeEventListener('keydown', onKeyDown, true)
   }, [back, host, page])
 
-  const showScreen = useCallback(
-    (node: HTMLDivElement | null): void => {
-      if (!node) {
-        return
-      }
-      const screen = node.querySelector<HTMLElement>('[data-settings-screen]')
-      screenRef.current = screen
-      const scroller = screen ? findScrollContainer(screen, host) : null
-      let restoredScroll = false
-      if (!page && rootScrollTop.current !== null && scroller) {
-        scroller.scrollTop = rootScrollTop.current
-        rootScrollTop.current = null
-        restoredScroll = true
-      } else if (page && host === 'page' && scroller) {
-        scroller.scrollTop = 0
-      }
-      focusScreen(node, cameFrom.current, restoredScroll)
-    },
-    [host, page]
-  )
+  const showScreen = useCallback((node: HTMLDivElement | null): void => {
+    if (node) {
+      focusScreen(node, cameFrom.current)
+    }
+  }, [])
 
   return (
     <BotSettingsLeaveGuardContext.Provider value={guards}>
@@ -276,11 +232,7 @@ export function BotSettingsView({
             {place?.page ? (
               <fieldset
                 disabled={offline}
-                className={cn(
-                  'flex min-w-0 flex-col gap-[18px]',
-                  place.page === 'soul' && host === 'panel' ? 'min-h-0 flex-1' : null,
-                  offline ? 'opacity-60' : null
-                )}
+                className={cn('flex min-w-0 flex-col gap-[18px]', offline ? 'opacity-60' : null)}
               >
                 <BotSettingsSubpage
                   bot={bot}
@@ -291,8 +243,7 @@ export function BotSettingsView({
               </fieldset>
             ) : (
               <div
-                data-bot-settings-root
-                className={cn('flex min-w-0 flex-col gap-3', offline ? 'opacity-60' : null)}
+                className={cn('flex min-w-0 flex-col gap-[18px]', offline ? 'opacity-60' : null)}
               >
                 <BotSettingsRoot
                   bot={bot}

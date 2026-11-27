@@ -169,12 +169,10 @@ export class SlackMirror extends SlackMirrorLinks {
       return false
     }
     const body = await this.deps.readMessage(sessionId, itemId)
-    // Read again after the wait: the link may have changed meanwhile (a mute), and is written whole.
-    const current = this.linkOfSession(sessionId)
-    if (!body || !current) {
+    if (!body) {
       return false
     }
-    this.record(current, itemId, { state: 'posting', at: Date.now() })
+    this.record(linked, itemId, { state: 'posting', at: Date.now() })
     await this.postOnce(sessionId, itemId, clientMessageId, body)
     return true
   }

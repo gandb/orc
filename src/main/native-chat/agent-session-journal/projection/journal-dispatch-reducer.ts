@@ -45,11 +45,7 @@ export function applyJournalDispatchRow(
   ) {
     submission.keptAsQueuedMessageId = row.keptAsQueuedMessageId
   }
-  // Accepted: the running turn it joined, kept only when named.
-  if (
-    (row.state === 'rejected' && row.answeredInTurn !== undefined) ||
-    (row.state === 'accepted' && row.answeredInTurn)
-  ) {
+  if (row.state === 'rejected' && row.answeredInTurn !== undefined) {
     submission.answeredInTurn = readAnsweredTurn(row.answeredInTurn)
   } else {
     delete submission.answeredInTurn

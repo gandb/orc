@@ -47,6 +47,27 @@ function isTrustedFloatingWorkspaceDirectory(
   return getTrustedFloatingWorkspaceDirectories(settings).has(path.resolve(canonicalDirPath))
 }
 
+export function isTrustedConversationDirectory(
+  directory: string,
+  settings: FloatingTerminalSettings
+): boolean {
+  return path.isAbsolute(directory) && isTrustedFloatingWorkspaceDirectory(directory, settings)
+}
+
+/** A conversation can only use its exact, still-accessible picker-approved directory. */
+export async function resolveTrustedConversationDirectory(
+  directory: string,
+  settings: FloatingTerminalSettings
+): Promise<string> {
+  if (isTrustedConversationDirectory(directory, settings)) {
+    const current = await canonicalizeAccessibleDirectory(directory)
+    if (current === path.resolve(directory)) {
+      return current
+    }
+  }
+  throw new Error('directory_conversation_path_unavailable')
+}
+
 /** Default folder for floating Markdown documents. */
 export function getDefaultFloatingWorkspacePath(): string {
   // Headless runtime uses this resolver too.
@@ -139,11 +160,11 @@ export async function resolveFloatingTerminalCwd(
 export async function trustFloatingWorkspaceDirectory(
   store: Pick<Store, 'getSettings' | 'updateSettings'>,
   dirPath: string
-): Promise<void> {
+): Promise<string | null> {
   const resolvedDir = resolveFloatingWorkspaceInput(dirPath)
   const canonicalDir = await canonicalizeAccessibleDirectory(resolvedDir)
   if (!canonicalDir) {
-    return
+    return null
   }
   // Why spelling only for existing entries: re-resolving them would re-point a trusted folder since swapped for a link.
   const trustedDirectories = getTrustedFloatingWorkspaceDirectories(store.getSettings())
@@ -151,6 +172,7 @@ export async function trustFloatingWorkspaceDirectory(
   store.updateSettings({
     floatingTerminalTrustedCwds: [...trustedDirectories]
   })
+  return canonicalDir
 }
 
 export async function sanitizeFloatingWorkspaceDirectorySetting(

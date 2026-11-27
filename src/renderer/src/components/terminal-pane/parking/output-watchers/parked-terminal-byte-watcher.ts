@@ -142,10 +142,12 @@ export function startParkedTerminalByteWatcher(
   // Byte mode and fact mode share policy so switching authority preserves behavior.
   const sideEffectCallbacks = {
     onTitleChange: (title: string): void => {
+      const state = useAppStore.getState()
       wroteRuntimeTitleSlot = true
-      useAppStore
-        .getState()
-        .setRuntimePaneTitle(tabId, paneId, title, { alsoTabTitle: drivesTabTitle })
+      state.setRuntimePaneTitle(tabId, paneId, title)
+      if (drivesTabTitle) {
+        state.updateTabTitle(tabId, title)
+      }
     },
     onBell: (): void => {
       useAppStore.getState().markTerminalBell({ worktreeId, tabId, paneKey })

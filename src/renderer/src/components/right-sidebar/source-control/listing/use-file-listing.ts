@@ -11,11 +11,6 @@ import type { SourceControlStatusRefresh } from '../sync/use-status-refresh'
 import { useSourceControlFileProjection } from './use-file-projection'
 import { useSourceControlRowOpening } from './use-row-opening'
 import type { SourceControlWorktreeContext } from './use-worktree-context'
-import {
-  changeScopeKey,
-  type SourceControlChangeScope,
-  type SourceControlCommitScopeFiles
-} from '../panel/change-scope'
 
 export function useSourceControlFileListing({
   activeRemoteActionSequence,
@@ -24,17 +19,14 @@ export function useSourceControlFileListing({
   branchEntries,
   branchName,
   branchSummary,
-  changeScope,
   collapsedSections,
   collapsedTreeDirs,
-  commitScopeFiles,
   compareBaseRef,
   entries,
   filterQuery,
-  headOid,
   isBranchVisible,
   isFolder,
-  isGitHistoryNeeded,
+  isGitHistoryExpanded,
   isMac,
   refreshActiveGitStatusAfterMutation,
   remoteActionError,
@@ -52,17 +44,14 @@ export function useSourceControlFileListing({
   branchEntries: SourceControlWorktreeContext['branchEntries']
   branchName: string
   branchSummary: SourceControlWorktreeContext['branchSummary']
-  changeScope: SourceControlChangeScope
   collapsedSections: Set<string>
   collapsedTreeDirs: Set<string>
-  commitScopeFiles: SourceControlCommitScopeFiles | null
   compareBaseRef: string | null
   entries: SourceControlWorktreeContext['entries']
   filterQuery: string
-  headOid: string | null | undefined
   isBranchVisible: boolean
   isFolder: boolean
-  isGitHistoryNeeded: boolean
+  isGitHistoryExpanded: boolean
   isMac: boolean
   refreshActiveGitStatusAfterMutation: SourceControlStatusRefresh['refreshActiveGitStatusAfterMutation']
   remoteActionError: SourceControlActionError | null
@@ -96,13 +85,6 @@ export function useSourceControlFileListing({
   } = useSourceControlFileProjection({
     entries,
     branchEntries,
-    changeScopeKind: changeScope.kind,
-    commitScopeEntries:
-      changeScope.kind === 'commit' &&
-      commitScopeFiles?.status === 'ready' &&
-      commitScopeFiles.commitId === changeScope.commit.id
-        ? commitScopeFiles.entries
-        : null,
     filterQuery,
     sourceControlGroupOrder,
     activeWorktreeId,
@@ -114,41 +96,27 @@ export function useSourceControlFileListing({
     sourceControlViewMode,
     collapsedSections
   })
-  const { gitHistoryContextKey, gitHistoryState, refreshGitHistory, refreshGitHistoryRef } =
-    useSourceControlGitHistory({
-      activeRepoTarget,
-      activeWorktreeId,
-      worktreePath,
-      branchName,
-      compareBaseRef,
-      // Unknown while compare loads; null when it settled without a base OID.
-      compareBaseOid: !compareBaseRef
-        ? null
-        : !branchSummary || branchSummary.status === 'loading'
-          ? undefined
-          : (branchSummary.baseOid ?? null),
-      headOid,
-      isFolder,
-      isBranchVisible,
-      isGitHistoryNeeded,
-      isGitHistoryVisible,
-      worktreeMap
-    })
+  const { gitHistoryState, refreshGitHistory, refreshGitHistoryRef } = useSourceControlGitHistory({
+    activeRepoTarget,
+    activeWorktreeId,
+    worktreePath,
+    branchName,
+    compareBaseRef,
+    isFolder,
+    isBranchVisible,
+    isGitHistoryExpanded,
+    isGitHistoryVisible,
+    worktreeMap
+  })
 
   const visibleBranchRowKeys = useMemo(() => {
-    if (collapsedSections.has('branch') || changeScope.kind === 'commit') {
+    if (collapsedSections.has('branch')) {
       return []
     }
     return sourceControlViewMode === 'tree'
       ? visibleBranchTreeRows.filter((node) => node.type === 'file').map((node) => node.key)
       : filteredBranchEntries.map((entry) => `branch::${entry.path}`)
-  }, [
-    changeScope.kind,
-    collapsedSections,
-    sourceControlViewMode,
-    visibleBranchTreeRows,
-    filteredBranchEntries
-  ])
+  }, [collapsedSections, sourceControlViewMode, visibleBranchTreeRows, filteredBranchEntries])
 
   // Modifier-click opens a right split to preserve the current pane.
   const { resolveSplitTargetGroupId, activeOpenRowKeys, handleOpenDiff, openCommittedDiff } =
@@ -176,12 +144,6 @@ export function useSourceControlFileListing({
   useEffect(() => {
     clearSelection()
   }, [sourceControlViewMode, clearSelection])
-
-  // A scope can hide selected rows; bulk actions must never act on rows the user cannot see.
-  const scopeKey = changeScopeKey(changeScope)
-  useEffect(() => {
-    clearSelection()
-  }, [scopeKey, clearSelection])
 
   useEffect(() => {
     clearSelection()
@@ -247,7 +209,6 @@ export function useSourceControlFileListing({
     fileFilterState,
     filteredBranchEntries,
     flatEntriesByKey,
-    gitHistoryContextKey,
     gitHistoryState,
     grouped,
     handleBulkStage,

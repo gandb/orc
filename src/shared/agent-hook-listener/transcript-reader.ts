@@ -1,6 +1,5 @@
 import { closeSync, openSync, readSync } from 'node:fs'
 import { parseAgentHookJson } from './request-body'
-import { CopilotReplyLineReader } from './providers/copilot/copilot-transcript-reply'
 import { extractAssistantTextFromLine } from './transcript-entry-text'
 import { scanFileRegionsBackward, scanFileRegionsBackwardAsync } from './reverse-file-region-scan'
 
@@ -38,20 +37,8 @@ export function readFirstTranscriptRecord(transcriptPath: string): unknown {
   return undefined
 }
 
-/** Copilot's events.jsonl has its own turn records; every other transcript reads with the shared rules. */
-export type AssistantTranscriptFormat = 'shared' | 'copilot'
-
-export function readLastAssistantFromTranscriptOnce(
-  transcriptPath: string,
-  format: AssistantTranscriptFormat = 'shared'
-): string | undefined {
-  return readLastTextFromTranscriptOnce(transcriptPath, assistantLineExtractor(format)) || undefined
-}
-
-function assistantLineExtractor(
-  format: AssistantTranscriptFormat
-): (line: string) => string | undefined {
-  return format === 'copilot' ? new CopilotReplyLineReader().extract : extractAssistantTextFromLine
+export function readLastAssistantFromTranscriptOnce(transcriptPath: string): string | undefined {
+  return readLastTextFromTranscriptOnce(transcriptPath, extractAssistantTextFromLine)
 }
 
 export function readLastTextFromTranscriptOnce(
@@ -66,23 +53,21 @@ export function readLastTextFromTranscriptOnce(
 }
 
 /** For event-loop callers: the same scan as readLastAssistantFromTranscriptOnce, without blocking. */
-export async function readLastAssistantFromTranscriptAsync(
+export function readLastAssistantFromTranscriptAsync(
   transcriptPath: string,
   keepReading?: () => boolean,
   /** A retry passes the size its last scan saw: only lines reaching past it are searched again. */
   floor?: number,
-  onError?: () => void,
-  format: AssistantTranscriptFormat = 'shared'
+  onError?: () => void
 ): Promise<string | undefined> {
-  const extractLineText = assistantLineExtractor(format)
-  const text = await scanFileRegionsBackwardAsync(
+  return scanFileRegionsBackwardAsync(
     transcriptPath,
     { chunkBytes: TRANSCRIPT_CHUNK_BYTES, maxScanBytes: TRANSCRIPT_MAX_SCAN_BYTES, floor },
-    (region) => findLastExtractedTranscriptLineText(region.toString('utf8'), extractLineText),
+    (region) =>
+      findLastExtractedTranscriptLineText(region.toString('utf8'), extractAssistantTextFromLine),
     keepReading,
     onError
   )
-  return text || undefined
 }
 
 export function findLastExtractedTranscriptLineText(

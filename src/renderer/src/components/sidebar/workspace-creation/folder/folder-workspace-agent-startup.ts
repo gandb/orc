@@ -6,7 +6,6 @@ import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspa
 import { resolveRepoExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
 import type { ExecutionHostPlatformFact } from '@/runtime/hosts/platform/execution-host-platform-fact'
 import type { AppState } from '@/store/types'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
 import {
   buildAgentDraftLaunchPlan,
@@ -20,13 +19,14 @@ import type { AgentStartupShell } from '../../../../../../shared/agent-launch/st
 
 /** OS of the host that owns a folder group; its agents are quoted for that host's shell. */
 export function getFolderWorkspaceAgentLaunchFact(
-  state: Pick<AppState, 'sshConnectionStates' | 'sshStateByEnvironment'>,
-  statuses: RuntimeStatuses,
+  state: Pick<
+    AppState,
+    'sshConnectionStates' | 'sshStateByEnvironment' | 'runtimeStatusByEnvironmentId'
+  >,
   projectGroup: Pick<ProjectGroup, 'connectionId' | 'executionHostId' | 'parentPath'>
 ): ExecutionHostPlatformFact {
   return resolveRepoExecutionHostPlatform(
     state,
-    statuses,
     {
       connectionId: projectGroup.connectionId,
       executionHostId: projectGroup.executionHostId,

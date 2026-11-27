@@ -24,7 +24,7 @@ export function handleMarkdownPreviewSystemLinkClick({
   filePath,
   context
 }: {
-  event: React.MouseEvent
+  event: React.MouseEvent<HTMLAnchorElement>
   href: string
   filePath: string
   context: MarkdownPreviewLinkContext

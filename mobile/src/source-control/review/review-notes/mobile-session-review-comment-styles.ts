@@ -58,6 +58,9 @@ export const mobileSessionReviewCommentStyles = themedStyleSheet(() => ({
     marginRight: spacing.sm,
     marginTop: spacing.xs
   },
+  markdownButtonDisabled: {
+    opacity: 0.45
+  },
   markdownFloatingBar: {
     position: 'absolute',
     left: spacing.md,
@@ -96,6 +99,15 @@ export const mobileSessionReviewCommentStyles = themedStyleSheet(() => ({
     borderRadius: radii.control,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xs
+  },
+  markdownCopyButton: {
+    backgroundColor: colors.bgRaised,
+    borderWidth: 0
+  },
+  markdownKeyboardDismissButton: {
+    width: 34,
+    justifyContent: 'center',
+    paddingHorizontal: 0
   },
   markdownSaveButton: {
     backgroundColor: colors.bgRaised

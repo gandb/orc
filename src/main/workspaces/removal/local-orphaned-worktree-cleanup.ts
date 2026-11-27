@@ -1,13 +1,11 @@
-import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/removal'
 import type { LocalWorktreeFilesystemOptions } from './local-worktree-filesystem'
 import {
   getLocalWorktreePathAccess,
   removeLocalWorktreePath,
   toLocalWorktreeRuntimePaths
 } from './local-worktree-filesystem'
-import { proveOrphanedCheckoutGuard } from './worktree-removal-gitdir-identity'
-import { provesLocalOrphanedWorktree } from './local-orphaned-worktree-proof'
 import {
+  canSafelyRemoveOrphanedWorktreeDirectory,
   isWorktreePathMissing,
   ORPHANED_WORKTREE_DIRECTORY_MESSAGE
 } from './worktree-removal-safety'
@@ -19,35 +17,27 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
   path: string,
   options: LocalWorktreeFilesystemOptions,
   closeWatchers: (path: string) => Promise<void>,
-  signal?: AbortSignal,
-  markerOptions: { expectedMarker?: string; forbidAnyMarker?: boolean } = {}
+  signal?: AbortSignal
 ): Promise<void> {
   throwIfSignalAborted(signal)
-  const access = getLocalWorktreePathAccess(options, path)
+  const access = getLocalWorktreePathAccess(options)
   const [runtimePath, runtimeRepoPath] = await toLocalWorktreeRuntimePaths(
     [path, repoPath],
     options,
     signal
   )
-  const guard = await proveOrphanedCheckoutGuard(
-    path,
-    options,
-    () =>
-      provesLocalOrphanedWorktree(path, repoPath, options, CLIENT_REMOVAL_HOME, [
-        runtimePath,
-        runtimeRepoPath
-      ]),
-    markerOptions
+  const safe = await canSafelyRemoveOrphanedWorktreeDirectory(
+    runtimePath,
+    runtimeRepoPath,
+    CLIENT_REMOVAL_HOME,
+    access
   )
   throwIfSignalAborted(signal)
-  if (guard) {
+  if (safe) {
     await closeWatchers(path)
     throwIfSignalAborted(signal)
-    await removeLocalWorktreePath(path, options, signal, guard).catch((error: unknown) => {
+    await removeLocalWorktreePath(path, options, signal).catch(() => {
       throwIfSignalAborted(signal)
-      if (error instanceof CheckoutIdentityRefusal) {
-        throw error
-      }
     })
   } else {
     console.warn(`[worktrees] Refusing recursive cleanup for unproven worktree directory: ${path}`)

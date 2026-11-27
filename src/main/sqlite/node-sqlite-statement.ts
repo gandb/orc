@@ -1,7 +1,6 @@
 import type { StatementResultingChanges } from 'node:sqlite'
 import { SqliteIntegerReader } from './sqlite-integer-reader'
 import type { SqliteBindings, SqliteRow, SqliteStatement } from './sqlite-statement'
-import { enterSyncCall, exitSyncCall } from '../diagnostics/main-sync-calls'
 
 // SQLite retains bound text/blob values until rebinding or statement finalization.
 const LARGE_BINDING_BYTES = 64 * 1024
@@ -23,12 +22,7 @@ export class NodeSqliteStatement implements SqliteStatement {
 
   private readonly statement: SqliteStatement
 
-  constructor(
-    private readonly prepare: () => SqliteStatement,
-    /** Database and SQL named in main-thread stall reports. */
-    private readonly database = '',
-    private readonly sql = ''
-  ) {
+  constructor(private readonly prepare: () => SqliteStatement) {
     this.statement = this.prepareStatement()
   }
 
@@ -44,13 +38,7 @@ export class NodeSqliteStatement implements SqliteStatement {
   }
 
   all(...parameters: SqliteBindings): SqliteRow[] {
-    const call = enterSyncCall()
-    let rows: SqliteRow[]
-    try {
-      rows = this.execution(parameters).all(...parameters)
-    } finally {
-      exitSyncCall(call, this.database, this.sql)
-    }
+    const rows = this.execution(parameters).all(...parameters)
     for (const row of rows) {
       this.integers.row(row)
     }
@@ -58,23 +46,12 @@ export class NodeSqliteStatement implements SqliteStatement {
   }
 
   get(...parameters: SqliteBindings): SqliteRow | undefined {
-    const call = enterSyncCall()
-    let row: SqliteRow | undefined
-    try {
-      row = this.execution(parameters).get(...parameters)
-    } finally {
-      exitSyncCall(call, this.database, this.sql)
-    }
+    const row = this.execution(parameters).get(...parameters)
     return row === undefined ? undefined : this.integers.row(row)
   }
 
   run(...parameters: SqliteBindings): StatementResultingChanges {
-    const call = enterSyncCall()
-    try {
-      return this.integers.result(this.execution(parameters).run(...parameters))
-    } finally {
-      exitSyncCall(call, this.database, this.sql)
-    }
+    return this.integers.result(this.execution(parameters).run(...parameters))
   }
 
   *iterate(...parameters: SqliteBindings): IterableIterator<SqliteRow> {

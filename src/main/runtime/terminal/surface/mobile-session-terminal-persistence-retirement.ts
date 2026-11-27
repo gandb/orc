@@ -7,12 +7,7 @@ import {
 } from './mobile-session-terminal-retirement'
 import { retireLeavesFromTerminalLayout } from '../../../../shared/workspace-layout/terminal-topology/terminal-layout-leaf-retirement'
 import { rebaseWorkspaceSessionTerminalMembership } from './workspace-session-terminal-membership-authority'
-import type { MembershipRewrites } from './workspace-session-membership-rewrites'
 import { advanceTerminalTopologyRevision } from '../../../persistence/terminal-topology/pane-ownership/terminal-topology-membership'
-import {
-  changedRelayKeys,
-  forgetDesktopRelayKeys
-} from '../../../../shared/workspace-session/desktop-relay-ownership'
 
 function visibleTypeForContentType(
   contentType: string | undefined
@@ -203,12 +198,7 @@ export function retireTerminalSurfaceFromPersistence(
   }
   return recordTerminalSurfaceRetirement(
     {
-      ...forgetDesktopRelayKeys(
-        session,
-        changedRelayKeys(session.remoteSessionIdsByTabId, remoteSessionIdsByTabId, [
-          surface.parentTabId
-        ])
-      ),
+      ...session,
       activeTabId:
         session.activeTabId === surface.parentTabId ? nextActiveTabId : session.activeTabId,
       tabsByWorktree: {
@@ -229,11 +219,9 @@ export function retireTerminalSurfaceFromPersistence(
   )
 }
 
-/** `rewrites`, when given, collects what the rebase changed beyond `incoming`. */
 export function sanitizeWorkspaceSessionTerminalRetirements(
   incoming: WorkspaceSessionState,
-  prior: WorkspaceSessionState | undefined,
-  rewrites?: MembershipRewrites
+  prior: WorkspaceSessionState | undefined
 ): WorkspaceSessionState {
   if (
     !prior?.terminalSurfaceTombstonesByPaneKey &&
@@ -251,10 +239,6 @@ export function sanitizeWorkspaceSessionTerminalRetirements(
     ...incoming.terminalSurfaceTombstonesByPaneKey
   }
   const hasLegacyTombstones = Object.keys(tombstones).length > 0
-  if (rewrites && hasLegacyTombstones) {
-    // A legacy retirement can change any workspace.
-    rewrites.whole = true
-  }
   let next: WorkspaceSessionState = {
     ...incoming,
     terminalPtyIncarnationsByPaneKey: hasLegacyTombstones
@@ -267,7 +251,6 @@ export function sanitizeWorkspaceSessionTerminalRetirements(
   }
   return rebaseWorkspaceSessionTerminalMembership(
     { ...next, terminalSurfaceTombstonesByPaneKey: {} },
-    prior,
-    rewrites
+    prior
   )
 }

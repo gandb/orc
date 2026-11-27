@@ -59,8 +59,7 @@ export function createGitRemoteStatus(
             worktreePath,
             connectionId
           },
-          pushTarget,
-          { background: options?.background }
+          pushTarget
         )
         if (options?.applyUpstreamStatus !== false) {
           get().setUpstreamStatus(worktreeId, status)

@@ -5,15 +5,12 @@ import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import { runtimeBotChats } from '../../../../../bots/bot-chat-session'
-import {
-  failureHeldChat,
-  heldChatSentNext,
-  type HeldChat
-} from '../../../../../bots/bot-held-chat-request'
-import { admitInNewChat, sessionAddress } from './bot-request-conversation'
+import { chatHoldsAgentMail } from '../../../../../bots/bot-chat-mail-hold'
+import { heldChatSentNext, namedChatHeld } from '../../../../../bots/bot-held-chat-request'
+import { admitInOwnConversation, sessionAddress } from './bot-request-conversation'
+import { actsForOwner } from '../../../../../../shared/bots/bot-acts-for'
 import { ownerChatCard } from './bot-request-owner-card'
-import { botRequestPayload, type BotRequestRecord } from '../../../../../bots/bot-request-view'
-import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
+import { botRequestView, type BotRequestRecord } from '../../../../../bots/bot-request-view'
 import type { BotRequestAdmission } from '../../../../orchestration/db/bot-requests/bot-request-store'
 import {
   BOT_REQUEST_TYPE_REFUSAL,
@@ -35,15 +32,13 @@ import {
   receivingBot,
   refuse,
   toOtherChat,
-  type ActingMail,
   type ActingSender,
   type ReceivingBot
 } from './bot-recipient'
 import { exposeMessage } from './mailbox-message-receipt'
 import { recordReceiptForPostCommitNudge } from './mutation-replay-nudge'
 import { botRequestChain, botRequestSendKey } from './bot-request-chain'
-import { answersRequest, askedInConversation, botRequestSender } from './bot-request-record'
-import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
+import { askedInConversation } from './bot-request-record'
 import { resolveBareOrchestrationRecipient } from './recipient-routing'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 
@@ -64,10 +59,11 @@ export function mayReachBot(
 /** Mail that reaches a bot, by any address, is held to who the sending turn is for; null for other mail. */
 export async function sendToBot(
   context: Pick<RpcContext, 'runtime' | 'orchestrationCaller' | 'recordMutationReceipt'>,
-  mail: ActingMail & {
+  mail: {
     params: SendParamsInput
     from: string
     to: string
+    sender: OrchestrationCallerIdentity
     routing: { run: RunRow | undefined }
     /** `--chat new`: the request opens a new chat on the receiving bot. */
     newChat?: boolean
@@ -75,7 +71,12 @@ export async function sendToBot(
     messageId?: string
     /** The recipient isn't woken until the caller runs `nudge`: an item it names is made first. */
     holdNudge?: boolean
-  } & Pick<SendBotRequestArgs, 'senderSnapshot' | 'pairedSender' | 'images' | 'onAdmitted'>
+    /** About something in the addressed chat (a comment on its item): lands there, a teammate's
+     *  request included, instead of in a conversation of its own. */
+    keepChat?: boolean
+    /** Who sent it as the card shows them, for a sender this Orca has no record of (another computer's). */
+    senderSnapshot?: string
+  }
 ): Promise<{ receipt: unknown; nudge: () => void } | null> {
   const { runtime } = context
   const db = runtime.getOrchestrationDb()
@@ -92,7 +93,7 @@ export async function sendToBot(
       'Group bot sessions accept peer requests only from current members of their own group.'
     )
   }
-  const acting = await readActingSender(runtime, db, callerSessionId, mail, receiving)
+  const acting = await readActingSender(runtime, db, callerSessionId, mail.sender, receiving)
   if (!acting) {
     return null
   }
@@ -123,24 +124,17 @@ type SendBotRequestArgs = {
   senderPaneKey: string | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
   messageId?: string
-  /** Who sent it as the card shows them, for a sender this Orca has no record of (another computer's). */
+  keepChat?: boolean
   senderSnapshot?: string
-  /** Its sender is an agent on a computer paired with this one, either side of the pairing. */
-  pairedSender?: PairedSender
-  /** Store images claimed for the receiving chat (`send --item --file`). */
-  images?: readonly string[]
   /** Nudges the sender runs later instead of now. */
   held?: (() => void)[]
-  /** Commits with the request's admission, before anyone is woken for it. */
-  onAdmitted?: () => void
 }
 
 /** Every refusal, from the first check to a blocked admission, leaves the owner's card. */
 async function sendBotRequest(args: SendBotRequestArgs): Promise<unknown> {
-  const asked = askedInConversation(args.runtime, args.acting)
-  const card = ownerChatCard(args.acting, args.receiving, args.params, asked)
+  const card = ownerChatCard(args.acting, args.receiving, args.params)
   try {
-    return await admitBotRequestMail(args, card, asked)
+    return await admitBotRequestMail(args, card)
   } catch (error) {
     card.refused(error)
     throw error
@@ -149,8 +143,7 @@ async function sendBotRequest(args: SendBotRequestArgs): Promise<unknown> {
 
 async function admitBotRequestMail(
   args: SendBotRequestArgs,
-  card: ReturnType<typeof ownerChatCard>,
-  asked: Pick<BotRequestRecord, 'askedInConversation'>
+  card: ReturnType<typeof ownerChatCard>
 ): Promise<unknown> {
   const { runtime, db, params, receiving, acting } = args
   const chain = botRequestChain(db, acting.sessionId, acting.turn)
@@ -194,22 +187,24 @@ async function admitBotRequestMail(
           }
         }
       : {}),
-    ...botRequestSender(acting.bot, args.pairedSender),
+    fromBotId: acting.bot?.id ?? null,
+    fromBotName: acting.bot?.name ?? null,
     ...(acting.worker ? { fromWorker: true } : {}),
     toBotId: target.id,
     toBotName: target.name,
     purpose,
     depth: chain.depth,
-    askers: requestAskersOf(acting.turn),
+    askers: acting.turn.askers,
     askedBy: acting.turn.askedBy,
     request: groupScope?.originalHumanInstruction ?? acting.turn.request,
     conversation: acting.conversation,
     ...(acting.triggeredBy ? { triggeredBy: acting.triggeredBy } : {}),
     ...(acting.turn.origin ? { origin: acting.turn.origin } : {}),
-    ...(acting.turn.originPlace ? { originPlace: acting.turn.originPlace } : {}),
-    ...asked,
-    ...answersRequest(db, acting)
+    ...askedInConversation(runtime, acting)
   }
+  // A teammate's request never enters the owner's Chat, whatever address it was sent to.
+  const ownConversation =
+    !groupScope && (receiving.newChat === true || (!args.keepChat && !actsForOwner(record.askers)))
   // A worker's send is its own: another worker asking the same still gets an answer.
   const sendTurn = acting.worker ? `dispatch:${acting.worker}` : chain.turnKey
   const key = {
@@ -239,7 +234,7 @@ async function admitBotRequestMail(
     return blockedReceipt(blocked).receipt
   }
   // The whole payload is Orca's, so the receiving bot never reads the sender's own fields as these.
-  const payload = botRequestPayload(record, messageId, args.images)
+  const payload = JSON.stringify({ botRequest: botRequestView(record, messageId) })
   const request = {
     ...key,
     fromBotId: record.fromBotId,
@@ -247,8 +242,8 @@ async function admitBotRequestMail(
     record: JSON.stringify(record)
   }
   /** `reserved`: the request's place is already held, so only its mail is stored. */
-  /** `held`: the chat a failed turn holds that this request queues in, named to the sender. */
-  const admit = (address: string, reserved = false, held?: HeldChat | null) => {
+  /** `held`: the chat a failed turn holds that this request was kept out of, named to the sender. */
+  const admit = (address: string, reserved = false, held: string | null = null) => {
     const recipient =
       address.startsWith('run:') && receiving.via === 'address'
         ? { ok: true as const, to: address, runId: address.slice('run:'.length) }
@@ -263,7 +258,9 @@ async function admitBotRequestMail(
     }
     // The bot may have been paused or removed while the Chat was found.
     check()
-    runtimeBotGroups(runtime).assertPeerScope(groupScope)
+    if (groupScope) {
+      runtimeBotGroups(runtime).assertPeerScope(groupScope)
+    }
     const mail = {
       id: messageId,
       from: args.from,
@@ -274,23 +271,21 @@ async function admitBotRequestMail(
       priority: params.priority,
       threadId: params.threadId,
       payload,
-      orcaAuthored: 'bot-request' as const,
       senderPaneKey: args.senderPaneKey,
       runId: recipient.runId,
       answerSenderSnapshot: args.senderSnapshot
     }
     const admission: BotRequestAdmission = reserved
-      ? { kind: 'sent', message: db.admitReservedBotRequest(mail, args.onAdmitted) }
-      : db.admitBotRequest({ ...request, message: mail, onAdmitted: args.onAdmitted })
+      ? { kind: 'sent', message: db.admitReservedBotRequest(mail) }
+      : db.admitBotRequest({ ...request, message: mail })
     if (admission.kind !== 'sent') {
       return blockedReceipt(admission)
     }
     const { message } = admission
-    runtimeBotGroups(runtime).noteMailed(groupScope?.operationId, target.id)
     card.write({ messageId: message.id })
     const sent = recordReceiptForPostCommitNudge(
       args.recordMutationReceipt,
-      { message: exposeMessage(message), next: heldChatSentNext(record, held) },
+      { message: exposeMessage(message), next: heldChatSentNext(record, held, recipient.to) },
       () => runtime.notifyMessageArrived(message.to_handle, message.type)
     )
     if (args.held) {
@@ -300,33 +295,39 @@ async function admitBotRequestMail(
     }
     return { sent: true, receipt: sent.receipt }
   }
-  /** `--chat new`: the request opens a chat the bot starts for it, shown in its tab bar. */
-  const inNewChat = () => {
+  /** `home`: the owner's Chat, told where a request it would have had went; null tells none. */
+  const inOwnConversation = (home: { chat: string | null } | null, held: string | null = null) => {
     // Held before the chat is made, so a competing send makes none.
     const reservation = db.reserveBotRequest({ ...request, messageId })
     if (reservation.kind !== 'reserved') {
       return Promise.resolve(blockedReceipt(reservation).receipt)
     }
-    return admitInNewChat(runtime, target, record, params.subject, {
-      admit: (address) => admit(address, true),
+    return admitInOwnConversation(runtime, target, record, params.subject, home, {
+      admit: (address) => admit(address, true, held),
       release: () => db.releaseBotRequest(messageId)
     })
   }
   if (groupScope) {
     return admit(sessionAddress(groupScope.target.sessionId)).receipt
   }
-  // Whoever the sending turn acts for, the request lands where it was addressed; its record says who asked.
-  if (receiving.newChat) {
-    return inNewChat()
+  if (ownConversation) {
+    // Only a teammate's request Orca kept out of the Chat is noted there; `--chat new` was the sender's choice.
+    return inOwnConversation(receiving.newChat === true ? null : { chat: target.chatSessionId })
   }
-  // A chat whose last turn failed queues it like its owner's own follow-ups; the sender is told.
   if (receiving.via === 'address') {
-    const home = receiving.chat !== null && receiving.chat === target.chatSessionId
-    return admit(args.to, false, await failureHeldChat(runtime, receiving.chat, home)).receipt
+    // A chat the sender named holds it the same way; status asks for nothing, so it may wait there.
+    const held = await namedChatHeld(runtime, purpose, receiving.chat)
+    return held ? inOwnConversation({ chat: held }, held) : admit(args.to).receipt
   }
   // Held through the store, so a new Chat can't retire this one between choosing it and mailing it.
-  return runtimeBotChats(runtime).withChat(target.id, async (sessionId) => {
-    const held = await failureHeldChat(runtime, sessionId, true)
-    return admit(sessionAddress(sessionId), false, held).receipt
-  })
+  const chosen = await runtimeBotChats(runtime).withChat<{ held: string } | { receipt: unknown }>(
+    target.id,
+    async (sessionId) =>
+      (await chatHoldsAgentMail(runtime, sessionId))
+        ? { held: sessionId }
+        : { receipt: admit(sessionAddress(sessionId)).receipt }
+  )
+  // A Chat whose last turn failed holds mail until its owner sends, so the request starts a chat of its
+  // own, noted in the Chat that was chosen. Read once as it is chosen: a turn failing later still holds it.
+  return 'held' in chosen ? inOwnConversation({ chat: chosen.held }, chosen.held) : chosen.receipt
 }

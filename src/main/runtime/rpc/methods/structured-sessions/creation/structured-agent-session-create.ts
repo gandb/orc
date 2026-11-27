@@ -39,6 +39,7 @@ import { resolveUncommittedStructuredCreate } from './structured-agent-session-p
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../../shared/workspace-layout/layout-owner-switch'
 import { structuredAgentSessionClosedBeforeCreate } from './structured-agent-session-close-before-create'
 import type { ChatTabPlacement } from '../../../../session-tabs/chat/agent-session-tab-layout'
+import { directoryFromConversationSelector } from '../../../../../../shared/workspace/identity/directory-conversation-id'
 
 export type PreparedStructuredAgentSessionCreate = {
   host: StructuredAgentSessionHost
@@ -162,7 +163,10 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
           }
         }
       : {}),
-    tab: { workspaceId: resolved.location.workspaceId, agent: resolved.agent }
+    tab:
+      directoryFromConversationSelector(resolved.location.workspaceId) === null
+        ? { workspaceId: resolved.location.workspaceId, agent: resolved.agent }
+        : null
   }
 }
 

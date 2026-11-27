@@ -34,12 +34,11 @@ export async function searchLinearIssuesForAgents(args: {
   workspaceId?: (string & {}) | 'all'
 }): Promise<LinearSearchResult> {
   const limit = clampLinearSearchLimit(args.limit)
-  const workspaceId = await resolveSearchWorkspaceId(args.workspaceId)
-  const { entries, failures: entryFailures } = await (workspaceId === 'all'
-    ? getFanoutClientEntries()
-    : getExplicitClientEntries(workspaceId))
+  const workspaceId = resolveSearchWorkspaceId(args.workspaceId)
+  const { entries, failures: entryFailures } =
+    workspaceId === 'all' ? getFanoutClientEntries() : getExplicitClientEntries(workspaceId)
   if (entries.length === 0) {
-    await throwIfExplicitWorkspaceHasConnectedAlternatives(workspaceId)
+    throwIfExplicitWorkspaceHasConnectedAlternatives(workspaceId)
     if (entryFailures[0]) {
       throw entryFailures[0].error
     }
@@ -83,14 +82,14 @@ export async function resolveIssue(
   selectors: { workspaceId?: string | null; organizationUrlKey?: string | null },
   signal?: AbortSignal
 ): Promise<ResolvedIssue> {
-  const workspace = resolveWorkspaceSelector(selectors, await getConnectedWorkspaces())
+  const workspace = resolveWorkspaceSelector(selectors, getConnectedWorkspaces())
   const selection = workspace?.id ?? selectors.workspaceId ?? 'all'
   const { entries, failures: entryFailures } =
     selection === 'all'
-      ? await getFanoutClientEntries(signal)
-      : await getExplicitClientEntries(selection, signal)
+      ? getFanoutClientEntries(signal)
+      : getExplicitClientEntries(selection, signal)
   if (entries.length === 0) {
-    await throwIfExplicitWorkspaceHasConnectedAlternatives(selection)
+    throwIfExplicitWorkspaceHasConnectedAlternatives(selection)
     if (entryFailures[0]) {
       throw entryFailures[0].error
     }
@@ -111,29 +110,28 @@ export async function resolveIssue(
   return results[0]
 }
 
-export const getConnectedWorkspaces = async (): Promise<LinearWorkspace[]> =>
-  (await getStatus()).workspaces ?? []
+export const getConnectedWorkspaces = (): LinearWorkspace[] => getStatus().workspaces ?? []
 
-export async function getRequiredEntry(
+export function getRequiredEntry(
   workspaceId: string,
   signal?: AbortSignal
-): Promise<LinearClientForWorkspace> {
-  const entry = (await getClients(workspaceId, signal))[0]
+): LinearClientForWorkspace {
+  const entry = getClients(workspaceId, signal)[0]
   if (!entry) {
     throw linearNotConnectedError()
   }
   return entry
 }
 
-async function getExplicitClientEntries(
+function getExplicitClientEntries(
   workspaceId?: string,
   signal?: AbortSignal
-): Promise<{
+): {
   entries: LinearClientForWorkspace[]
   failures: WorkspaceReadFailure[]
-}> {
+} {
   try {
-    return { entries: await getClients(workspaceId, signal), failures: [] }
+    return { entries: getClients(workspaceId, signal), failures: [] }
   } catch (error) {
     if (error instanceof LinearAgentAccessError) {
       throw error
@@ -142,24 +140,23 @@ async function getExplicitClientEntries(
   }
 }
 
-async function resolveSearchWorkspaceId(
+function resolveSearchWorkspaceId(
   workspaceId?: (string & {}) | 'all'
-): Promise<(string & {}) | 'all' | undefined> {
+): (string & {}) | 'all' | undefined {
   if (!workspaceId || workspaceId === 'all') {
     return workspaceId
   }
-  const workspaces = await getConnectedWorkspaces()
-  return resolveWorkspaceSelector({ workspaceId }, workspaces)?.id ?? workspaceId
+  return resolveWorkspaceSelector({ workspaceId }, getConnectedWorkspaces())?.id ?? workspaceId
 }
 
-async function throwIfExplicitWorkspaceHasConnectedAlternatives(
+function throwIfExplicitWorkspaceHasConnectedAlternatives(
   workspaceId?: (string & {}) | 'all'
-): Promise<void> {
+): void {
   if (!workspaceId || workspaceId === 'all') {
     return
   }
   try {
-    if ((await getClients('all')).length > 0) {
+    if (getClients('all').length > 0) {
       throw unknownWorkspace(workspaceId)
     }
   } catch (error) {
@@ -182,7 +179,7 @@ export async function withLinearRead<T>(
     return await read()
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
+      clearToken(entry.workspace.id)
       throw linearError('linear_auth_expired', 'Linear authentication expired.', {
         nextSteps: ['Reconnect Linear from Orca settings.']
       })

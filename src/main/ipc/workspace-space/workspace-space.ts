@@ -1,5 +1,4 @@
 import { ipcMain } from 'electron'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   WorkspaceSpaceAnalysis,
@@ -24,18 +23,13 @@ type InFlightWorkspaceSpaceScan = {
   promise: Promise<WorkspaceSpaceAnalyzeResult>
 }
 
-export function registerWorkspaceSpaceHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerWorkspaceSpaceHandlers(store: Store): void {
   const snapshotDirectory = store.getProfileStorageDirectory()
   let inFlightScan: InFlightWorkspaceSpaceScan | null = null
-  if (ipc === ipcMain) {
-    ipcMain.removeHandler('workspaceSpace:cancel')
-    ipcMain.removeHandler('workspaceSpace:analyze')
-    ipcMain.removeHandler('workspaceSpace:getCachedAnalysis')
-  }
-  ipc.handle('workspaceSpace:analyze', async (event): Promise<WorkspaceSpaceAnalyzeResult> => {
+  ipcMain.removeHandler('workspaceSpace:cancel')
+  ipcMain.removeHandler('workspaceSpace:analyze')
+  ipcMain.removeHandler('workspaceSpace:getCachedAnalysis')
+  ipcMain.handle('workspaceSpace:analyze', async (event): Promise<WorkspaceSpaceAnalyzeResult> => {
     if (!inFlightScan) {
       // A scan is always a user's click, so it is also the retry after repeated worker crashes.
       retryHeavyWorkers()
@@ -118,11 +112,11 @@ export function registerWorkspaceSpaceHandlers(
     return inFlightScan.promise
   })
 
-  ipc.handle('workspaceSpace:getCachedAnalysis', (): Promise<WorkspaceSpaceAnalysis | null> =>
+  ipcMain.handle('workspaceSpace:getCachedAnalysis', (): Promise<WorkspaceSpaceAnalysis | null> =>
     readWorkspaceSpaceAnalysisSnapshot(snapshotDirectory)
   )
 
-  ipc.handle('workspaceSpace:cancel', async (): Promise<boolean> => {
+  ipcMain.handle('workspaceSpace:cancel', async (): Promise<boolean> => {
     if (!inFlightScan || inFlightScan.controller.signal.aborted) {
       return false
     }

@@ -1,8 +1,5 @@
 import type { OrcadActivationRecord } from './orcad-activation-record'
-import {
-  isAnsweredOrcadTerminalCensus,
-  type OrcadTerminalCensus
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   assessOrcadLiveDaemonCrossing,
   describeDaemonProtocols
@@ -17,30 +14,7 @@ type OrcadUpdateDecision =
       preservesLiveDaemon: boolean
       notes: string[]
     }
-  | {
-      action: 'defer'
-      code: OrcadUpdateDeferCode
-      reason: string
-      /** Full force may pass this: an answered, uncounted census, once the candidate proves no daemon. */
-      forceable?: true
-    }
-
-/** A recount that lost the first census's in-process count cannot show no in-process terminal is starting. */
-export function recountLostInProcessCount(
-  first: OrcadTerminalCensus,
-  recounted: OrcadTerminalCensus
-): OrcadUpdateDecision | null {
-  return typeof first.inProcessSessions === 'number' &&
-    typeof recounted.inProcessSessions !== 'number'
-    ? {
-        action: 'defer',
-        code: 'orcad_update_terminal_census_unavailable',
-        reason:
-          'The server could not count the terminals it runs itself right before the stop, so ' +
-          'nothing was stopped. Orca will try the update again.'
-      }
-    : null
-}
+  | { action: 'defer'; code: OrcadUpdateDeferCode; reason: string }
 
 /** `live-terminals` passes only a counted live-terminal deferral, never an uncounted census. */
 export type OrcadUpdateForce = boolean | 'live-terminals'
@@ -58,7 +32,7 @@ export function planOrcadUpdate(input: {
   candidateVersion: string
   census: OrcadTerminalCensus
   candidateDaemonProtocol: OrcadDaemonProtocolFacts
-  /** Daemon generations the candidate found alive on the host; consulted when the census cannot name them, or under force when it is uncounted. */
+  /** Daemon generations the candidate found alive on the host; consulted only when the census cannot name them. */
   hostDaemonProtocols?: readonly number[]
   force?: OrcadUpdateForce
 }): OrcadUpdateDecision {
@@ -68,16 +42,15 @@ export function planOrcadUpdate(input: {
       reason: `${input.candidateVersion} is already the active version; nothing to restart.`
     }
   }
-  // An uncounted or pre-field in-process count stays unknown here; only force may pass it, below.
   const inProcess = input.census.inProcessSessions ?? 0
-  // In-process terminals cannot survive restart; force cannot override a counted one, with or without a daemon.
+  // In-process terminals cannot survive restart; force cannot override this even if daemon census is empty.
   if (inProcess > 0) {
     return {
       action: 'defer',
       code: 'orcad_update_ends_in_process_terminals',
       reason:
         `${inProcess} terminal${inProcess === 1 ? ' runs' : 's run'} inside the orcad process ` +
-        'itself because its terminal daemon is degraded or not running. Any restart ends ' +
+        'itself because its terminal daemon is degraded. Any restart ends ' +
         `${inProcess === 1 ? 'it' : 'them'}, and forcing the update cannot keep ` +
         `${inProcess === 1 ? 'it' : 'them'} alive. Close ${inProcess === 1 ? 'it' : 'them'}, ` +
         'then update.'
@@ -100,35 +73,14 @@ export function planOrcadUpdate(input: {
     }
   }
   const { liveSessions } = input.census
-  // The census answered and the candidate proved every daemon generation dead: no daemon terminal can be stranded.
-  if (
-    liveSessions === null &&
-    input.force === true &&
-    input.hostDaemonProtocols?.length === 0 &&
-    isAnsweredOrcadTerminalCensus(input.census)
-  ) {
-    return {
-      action: 'proceed',
-      preservesLiveDaemon: false,
-      notes: [
-        input.census.inProcessSessions === 0
-          ? 'Forced while no terminal daemon is running and orcad runs no terminals itself.'
-          : 'Forced while no terminal daemon is running. This orcad cannot count the terminals ' +
-            'it runs itself, and they end with the restart.'
-      ]
-    }
-  }
-  // Only an uncounted census the server answered can pass on a later force; a counted one never can.
-  const forceable = liveSessions === null && isAnsweredOrcadTerminalCensus(input.census)
   if (input.force && crossing.state === 'unverifiable') {
     return {
       action: 'defer',
       code: 'orcad_update_daemon_protocol_unverifiable',
-      ...(forceable ? { forceable: true } : {}),
       reason:
         'The terminal daemon did not report its protocol, so this update cannot show that ' +
         `orcad ${input.candidateVersion} will reach the terminals it is forced past. Retry ` +
-        'when the daemon answers or has stopped.'
+        'when the daemon answers.'
     }
   }
   if (liveSessions === null) {
@@ -136,11 +88,10 @@ export function planOrcadUpdate(input: {
       return {
         action: 'defer',
         code: 'orcad_update_terminal_census_unavailable',
-        ...(forceable ? { forceable: true } : {}),
         reason:
           'The terminal daemon did not answer a session count, so this update cannot tell ' +
-          'whether work is running on the host. Retry, or force the update: it goes ahead only ' +
-          'if no terminal daemon is running, and terminals orcad runs itself end.'
+          'whether work is running on the host. Retry, or force the update knowing terminals ' +
+          'may be mid-flight.'
       }
     }
     return {

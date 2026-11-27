@@ -5,32 +5,9 @@ import {
   importCookieFileIntoClientRoutePartition,
   importCookiesIntoClientRoutePartition
 } from '../../browser/cookies/client-route/browser-client-route-cookie-import'
-import {
-  clientRouteCookieImportSources,
-  sshCookieImportRoute
-} from '../../browser/cookies/client-route/client-route-cookie-import-source-store'
+import { clientRouteCookieImportSources } from '../../browser/cookies/client-route/client-route-cookie-import-source-store'
 import { pickCookieFile } from '../../browser/cookies/imports/cookie-file-picker'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
-
-type ClientHostCookieImportTargetArgs = {
-  environmentId: string
-  profileId: string
-  /** The server's metadata for profileId; checked in main like page creation checks it. */
-  profile?: unknown
-  /** Set when a page imports into its own jar. */
-  browserPageId?: unknown
-}
-
-function clientHostCookieImportTarget(args: ClientHostCookieImportTargetArgs) {
-  return {
-    environmentId: args.environmentId,
-    browserProfileId: args.profileId,
-    ...(args.profile ? { profile: args.profile } : {}),
-    ...(typeof args.browserPageId === 'string' && args.browserPageId.length > 0
-      ? { browserPageId: args.browserPageId }
-      : {})
-  }
-}
 
 export function registerClientHostCookieImportHandlers(): void {
   for (const channel of [
@@ -46,7 +23,9 @@ export function registerClientHostCookieImportHandlers(): void {
     'browser:session:importFromBrowserForClientHost',
     async (
       event,
-      args: ClientHostCookieImportTargetArgs & {
+      args: {
+        environmentId: string
+        profileId: string
         browserFamily: string
         browserProfile?: string
       }
@@ -55,7 +34,8 @@ export function registerClientHostCookieImportHandlers(): void {
         return browserCookieImportFailure('notAuthorized')
       }
       return importCookiesIntoClientRoutePartition({
-        ...clientHostCookieImportTarget(args),
+        environmentId: args.environmentId,
+        browserProfileId: args.profileId,
         browserFamily: args.browserFamily,
         browserProfile: args.browserProfile
       })
@@ -67,31 +47,27 @@ export function registerClientHostCookieImportHandlers(): void {
     'browser:session:importCookiesForClientHost',
     async (
       event,
-      args: ClientHostCookieImportTargetArgs
+      args: { environmentId: string; profileId: string }
     ): Promise<BrowserCookieImportResult | null> => {
       if (!isTrustedBrowserRenderer(event.sender)) {
         return browserCookieImportFailure('notAuthorized')
       }
       const parent = BrowserWindow.fromWebContents(event.sender)
-      return importCookieFileIntoClientRoutePartition(clientHostCookieImportTarget(args), () =>
-        pickCookieFile(parent)
+      return importCookieFileIntoClientRoutePartition(
+        { environmentId: args.environmentId, browserProfileId: args.profileId },
+        () => pickCookieFile(parent)
       )
     }
   )
 
-  // Overlay desktop imports unavailable to the server's profile records, or to an SSH host's.
+  // Overlay desktop imports unavailable to the server's profile records.
   ipcMain.handle(
     'browser:session:clientRouteImportSources',
-    (event, args: { environmentId?: unknown; sshTargetId?: unknown }) => {
-      if (!isTrustedBrowserRenderer(event.sender)) {
+    (event, args: { environmentId: string }) => {
+      if (!isTrustedBrowserRenderer(event.sender) || typeof args?.environmentId !== 'string') {
         return {}
       }
-      if (typeof args?.environmentId === 'string') {
-        return clientRouteCookieImportSources(args.environmentId)
-      }
-      return typeof args?.sshTargetId === 'string'
-        ? clientRouteCookieImportSources(sshCookieImportRoute(args.sshTargetId))
-        : {}
+      return clientRouteCookieImportSources(args.environmentId)
     }
   )
 }

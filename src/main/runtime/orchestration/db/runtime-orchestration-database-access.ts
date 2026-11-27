@@ -1,4 +1,3 @@
-import type { TerminalIdentityReadContext } from '../../terminal/query/terminal-identity-read-context'
 import { getWorkerTerminalAutoReleaseScheduler } from '../terminal-authority/release/worker-terminal-auto-release-scheduler'
 import { OrchestrationDb } from './orchestration-db'
 import { OrchestrationDbMaintenance } from './maintenance/orchestration-db-maintenance'
@@ -20,13 +19,8 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   ): void
 
   protected abstract scheduleRestoredMessageRepoints(): void
-  protected abstract publishSleepingMail(scope?: { mailboxes?: Iterable<string> }): void
-  protected abstract owesAnySleepingMail(): boolean
 
-  abstract hasLiveTerminalForPaneKey(
-    paneKey: string,
-    context?: TerminalIdentityReadContext
-  ): boolean
+  abstract hasLiveTerminalForPaneKey(paneKey: string): boolean
 
   /** Mail a worker left unread when it reported before a restart still continues it. */
   protected abstract continueRestoredWorkerMail(db: OrchestrationDb): void
@@ -90,14 +84,6 @@ export abstract class RuntimeOrchestrationDatabaseAccess extends OrcaRuntimeWith
   }
 
   private bindMailHandBack(db: OrchestrationDb): void {
-    db.mailReadListener = (mailboxes) =>
-      queueMicrotask(() => {
-        if (this._orchestrationDb === db) {
-          this.publishSleepingMail({ mailboxes })
-        }
-      })
-    // Nobody asleep: a read can release no sleeping-mail hold, so it costs nothing extra.
-    db.mailReadWanted = () => this.owesAnySleepingMail()
     db.mailHandBackListener = (handBack) => this.offerHandedBackMail(db, handBack)
   }
 

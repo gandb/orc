@@ -49,8 +49,6 @@ type NewWorkspaceComposerProjectSectionProps = Pick<
   handleProjectHostSetupChange: (setupId: string) => void
   handleAddSshHost: () => void
   handleAddRemoteServer: () => void
-  /** A distro picked under Add host › WSL distro; the Add WSL distro dialog sets it up. */
-  handleAddWslDistro?: (distro: string) => void
   handleConnectRunTargetHost: (option: NeedsSetupProjectHostOption) => Promise<void>
   handleSetLocation: (option: NeedsSetupProjectHostOption) => void
   sshStatusLabel: string
@@ -83,7 +81,6 @@ export function NewWorkspaceComposerProjectSection({
   onEphemeralVmRecipeChange,
   handleAddSshHost,
   handleAddRemoteServer,
-  handleAddWslDistro,
   handleConnectRunTargetHost,
   handleSetLocation,
   ephemeralVmRecipeError,
@@ -226,9 +223,6 @@ export function NewWorkspaceComposerProjectSection({
               onRecipeChange={onEphemeralVmRecipeChange}
               onAddSshHost={handleAddSshHost}
               onAddRemoteServer={handleAddRemoteServer}
-              onAddWslDistro={
-                handleAddWslDistro ? (distro) => handleAddWslDistro(distro.name) : undefined
-              }
               onConnectHost={handleConnectRunTargetHost}
               onSetLocation={handleSetLocation}
             />

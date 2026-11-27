@@ -21,7 +21,6 @@ import {
   structuredAgentSessionRowStateStartedAt
 } from '../../../shared/agent-session/view/structured-agent-session-status-started-at'
 import { structuredStatusLegacyEvent } from './server-structured-status-row'
-import { childWorkBackgroundCommands } from '../../../shared/agent-status/lifecycle/agent-background-wait'
 import { AgentHookServerIngestTerminal } from './server-ingest-terminal'
 
 export abstract class AgentHookServerIngestStructured extends AgentHookServerIngestTerminal {
@@ -92,16 +91,12 @@ export abstract class AgentHookServerIngestStructured extends AgentHookServerIng
     }
     const priorStatus = previous?.status
     // Read canonical children; the summary's task list loses information.
-    const childWork = this.canonicalStatusStore.getChildren(parsed)
     const agentStatus = structuredAgentSessionAgentStatus({
       status: summary.status,
-      childWork,
+      childWork: this.canonicalStatusStore.getChildren(parsed),
       turnOutcome: summary.turnOutcome,
       ...(summary.stopping ? { stopping: summary.stopping } : {}),
-      ...(summary.awaitsAnswer ? { awaitsAnswer: summary.awaitsAnswer } : {}),
-      ...(summary.attentionAsksOnlyQuestions
-        ? { attentionAsksOnlyQuestions: summary.attentionAsksOnlyQuestions }
-        : {})
+      ...(summary.awaitsAnswer ? { awaitsAnswer: summary.awaitsAnswer } : {})
     })
     const { state, workingMode } = agentStatus
     // Journal dates preserve main-agent continuity across republishing after restart.
@@ -126,9 +121,6 @@ export abstract class AgentHookServerIngestStructured extends AgentHookServerIng
       ...(summary.providerSession ? { providerSession: summary.providerSession } : {}),
       state,
       ...(workingMode ? { workingMode } : {}),
-      ...(workingMode === 'monitoring'
-        ? { backgroundCommands: childWorkBackgroundCommands(childWork) }
-        : {}),
       mainAgent,
       // Older readers use interrupted instead of mainAgent.
       interrupted: mainAgentTurnInterrupted(mainAgent),

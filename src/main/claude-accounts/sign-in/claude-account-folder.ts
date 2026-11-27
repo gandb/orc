@@ -1,4 +1,3 @@
-import { fileStatSignature } from '../../filesystem/file-stat-signature'
 import {
   existsSync,
   lstatSync,
@@ -12,7 +11,6 @@ import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude-folder-trust-file'
 import { execSecurityCommand } from '../../macos-keychain/generic-password'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
@@ -24,20 +22,16 @@ export type ClaudeFolderLogin = {
   organizationName: string | null
 }
 
-const text = lazyZodSchema(() =>
-  z
-    .string()
-    .transform((value) => value.trim() || null)
-    .nullish()
-    .catch(null)
-)
-const oauthAccount = lazyZodSchema(() =>
-  z.object({
-    emailAddress: text,
-    organizationUuid: text,
-    organizationName: text
-  })
-)
+const text = z
+  .string()
+  .transform((value) => value.trim() || null)
+  .nullish()
+  .catch(null)
+const oauthAccount = z.object({
+  emailAddress: text,
+  organizationUuid: text,
+  organizationName: text
+})
 
 export function claudeStateFile(
   configDir: string | undefined,
@@ -66,10 +60,8 @@ export async function claudeStateFileAsync(
 // Cache large, frequently rewritten state files across account-list refreshes.
 const logins = new Map<
   string,
-  { signature: string; readAt: number; login: ClaudeFolderLogin | null }
+  { mtimeMs: number; size: number; readAt: number; login: ClaudeFolderLogin | null }
 >()
-const loginObservations = new Map<string, { generation: number; readers: number }>()
-let loginObservationSequence = 0
 
 /** Missing organization IDs permit an email-only match. */
 export function isSameClaudeLogin(
@@ -102,84 +94,54 @@ export function readClaudeFolderLogin(stateFile: string, maxAgeMs = 0): ClaudeFo
   if (recent && Date.now() - recent.readAt < maxAgeMs) {
     return recent.login
   }
-  const observation = loginObservations.get(stateFile)
-  if (observation) {
-    observation.generation = ++loginObservationSequence
-  }
-  pendingLogins.delete(stateFile)
-  let signature: string
+  let stat: { mtimeMs: number; size: number }
   try {
-    signature = fileStatSignature(statSync(stateFile, { bigint: true }))
+    stat = statSync(stateFile)
   } catch {
     logins.delete(stateFile)
     return null
   }
-  if (recent?.signature === signature) {
+  if (recent?.mtimeMs === stat.mtimeMs && recent.size === stat.size) {
     recent.readAt = Date.now()
     return recent.login
   }
   const read = readClaudeProfileObject(stateFile)
   const login = read.kind === 'present' ? claudeStateLogin(read.value) : null
-  logins.set(stateFile, { signature, readAt: Date.now(), login })
+  logins.set(stateFile, { mtimeMs: stat.mtimeMs, size: stat.size, readAt: Date.now(), login })
   return login
 }
 
 // Concurrent chat reads of one state-file revision share a single read and parse.
 const pendingLogins = new Map<
   string,
-  { signature: string; generation: number; login: Promise<ClaudeFolderLogin | null> }
+  { mtimeMs: number; size: number; login: Promise<ClaudeFolderLogin | null> }
 >()
 
 /** Avoid blocking main on state files across WSL shares. */
 export async function readClaudeFolderLoginAsync(
   stateFile: string
 ): Promise<ClaudeFolderLogin | null> {
-  const observation = loginObservations.get(stateFile) ?? { generation: 0, readers: 0 }
-  loginObservations.set(stateFile, observation)
-  observation.readers += 1
-  try {
-    return await readObservedLogin(stateFile, observation, ++loginObservationSequence)
-  } finally {
-    observation.readers -= 1
-    if (observation.readers === 0) {
-      loginObservations.delete(stateFile)
-    }
-  }
-}
-
-async function readObservedLogin(
-  stateFile: string,
-  observation: { generation: number; readers: number },
-  generation: number
-): Promise<ClaudeFolderLogin | null> {
-  const current = await stat(stateFile, { bigint: true }).catch(() => null)
-  if (observation.generation > generation) {
-    return pendingLogins.get(stateFile)?.login ?? logins.get(stateFile)?.login ?? null
-  }
-  observation.generation = generation
+  const current = await stat(stateFile).catch(() => null)
   if (!current) {
     logins.delete(stateFile)
     pendingLogins.delete(stateFile)
     return null
   }
-  const signature = fileStatSignature(current)
   const recent = logins.get(stateFile)
-  if (recent?.signature === signature) {
-    pendingLogins.delete(stateFile)
+  if (recent?.mtimeMs === current.mtimeMs && recent.size === current.size) {
     return recent.login
   }
   const pending = pendingLogins.get(stateFile)
-  if (pending?.signature === signature) {
-    pending.generation = generation
+  if (pending?.mtimeMs === current.mtimeMs && pending.size === current.size) {
     return pending.login
   }
-  const read = { signature, generation, login: readStateLogin(stateFile) }
+  const read = { mtimeMs: current.mtimeMs, size: current.size, login: readStateLogin(stateFile) }
   pendingLogins.set(stateFile, read)
   const login = await read.login
   // A read superseded by a newer revision (or a deleted file) must not repopulate the cache.
-  if (observation.generation === read.generation && pendingLogins.get(stateFile) === read) {
+  if (pendingLogins.get(stateFile) === read) {
     pendingLogins.delete(stateFile)
-    logins.set(stateFile, { signature: read.signature, readAt: Date.now(), login })
+    logins.set(stateFile, { mtimeMs: read.mtimeMs, size: read.size, readAt: Date.now(), login })
   }
   return login
 }

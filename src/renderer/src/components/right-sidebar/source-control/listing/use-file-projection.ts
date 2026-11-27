@@ -38,7 +38,6 @@ import type { GitStatusSourceControlTreeNode } from './directory-action-paths'
 import { getSubmoduleEmptyLabel, getSubmoduleLoadingLabel } from './row-layout'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SourceControlChangeScope } from '../panel/change-scope'
 
 export type SourceControlFileProjection = {
   grouped: SourceControlEntryGroups
@@ -73,14 +72,10 @@ const EMPTY_LIST_ROWS_BY_SECTION: Readonly<
 > = Object.freeze({})
 const EMPTY_BRANCH_TREE_NODES: readonly SourceControlTreeNode<GitBranchChangeEntry, 'branch'>[] =
   Object.freeze([])
-const EMPTY_BRANCH_ENTRIES: GitBranchChangeEntry[] = []
-const EMPTY_DISPLAY_SECTIONS: SourceControlDisplaySection[] = []
 
 export function useSourceControlFileProjection({
   entries,
   branchEntries,
-  changeScopeKind = 'all',
-  commitScopeEntries = null,
   filterQuery,
   sourceControlGroupOrder,
   activeWorktreeId,
@@ -94,9 +89,6 @@ export function useSourceControlFileProjection({
 }: {
   entries: GitStatusEntry[]
   branchEntries: GitBranchChangeEntry[]
-  /** Uncommitted hides committed rows; commit shows only that commit's files in the branch slot. */
-  changeScopeKind?: SourceControlChangeScope['kind']
-  commitScopeEntries?: GitBranchChangeEntry[] | null
   filterQuery: string
   sourceControlGroupOrder: readonly SourceControlDisplaySectionArea[]
   activeWorktreeId: string | null
@@ -113,13 +105,10 @@ export function useSourceControlFileProjection({
 
   const fileFilterState = useMemo(() => getSourceControlFileFilterState(filterQuery), [filterQuery])
   const normalizedFilter = fileFilterState.normalizedFilter
-  const isGitHistoryVisible = Boolean(activeWorktreeId && worktreePath && !isFolder)
-  const scopedBranchEntries =
-    changeScopeKind === 'all'
-      ? branchEntries
-      : changeScopeKind === 'commit'
-        ? (commitScopeEntries ?? EMPTY_BRANCH_ENTRIES)
-        : EMPTY_BRANCH_ENTRIES
+  const isGitHistoryVisible =
+    !normalizedFilter &&
+    !fileFilterState.tooLarge &&
+    Boolean(activeWorktreeId && worktreePath && !isFolder)
 
   const unfilteredDisplaySections = useMemo(
     () => buildSourceControlDisplaySections(grouped, sourceControlGroupOrder),
@@ -127,15 +116,13 @@ export function useSourceControlFileProjection({
   )
   const displaySections = useMemo(
     () =>
-      changeScopeKind === 'commit'
-        ? EMPTY_DISPLAY_SECTIONS
-        : unfilteredDisplaySections
-            .map((section) => ({
-              ...section,
-              items: filterSourceControlPathEntries(section.items, fileFilterState)
-            }))
-            .filter((section) => section.items.length > 0),
-    [changeScopeKind, fileFilterState, unfilteredDisplaySections]
+      unfilteredDisplaySections
+        .map((section) => ({
+          ...section,
+          items: filterSourceControlPathEntries(section.items, fileFilterState)
+        }))
+        .filter((section) => section.items.length > 0),
+    [fileFilterState, unfilteredDisplaySections]
   )
   const unfilteredDisplaySectionsById = useMemo(
     () => new Map(unfilteredDisplaySections.map((section) => [section.id, section])),
@@ -144,8 +131,8 @@ export function useSourceControlFileProjection({
 
   // Stable sorting commutes with filtering, including ties; sort once to keep collator work off keystrokes.
   const sortedBranchEntries = useMemo(
-    () => [...scopedBranchEntries].sort((a, b) => compareFileNames(a.path, b.path)),
-    [scopedBranchEntries]
+    () => [...branchEntries].sort((a, b) => compareFileNames(a.path, b.path)),
+    [branchEntries]
   )
   const filteredBranchEntries = useMemo(
     () => filterSourceControlPathEntries(sortedBranchEntries, fileFilterState),

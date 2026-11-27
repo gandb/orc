@@ -1,8 +1,6 @@
 import { useEffect, useReducer } from 'react'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { BotRef } from '@/lib/bot-hosts'
-import { callBotGroupRpc } from '@/lib/bot-group-rpc'
-import { botGroupRoomConcerned } from '../../../../shared/bots/bot-change-scope'
+import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import {
   reduceBotGroupTranscript,
   type BotGroupTranscript
@@ -13,15 +11,14 @@ function readPage(
   threadId: string | undefined,
   beforeSequence?: number
 ): Promise<BotGroupTranscript> {
-  return callBotGroupRpc(group, 'bots.groups.read', {
+  return callBotRpc(group, 'bots.groups.read', {
     groupId: group.id,
     threadId,
     beforeSequence
   })
 }
 
-/** The room's transcript while visible: re-read on each host groups change that names this room (or
- *  names none), older pages on request.
+/** The room's transcript while visible: re-read on every host bots change, older pages on request.
  *  A thread's room is read when `threadId` is set. */
 export function useBotGroupTranscript(
   group: BotRef | undefined,
@@ -51,15 +48,7 @@ export function useBotGroupTranscript(
         .catch((error: unknown) => !closed && setError(String(error)))
     }
     read()
-    const stopListening = onBotsChanged(
-      (_host, scope) => {
-        if (botGroupRoomConcerned(scope, groupId)) {
-          read()
-        }
-      },
-      hostId,
-      { kinds: ['groups'] }
-    )
+    const stopListening = onBotsChanged(read, hostId, { kinds: ['groups'] })
     return () => {
       closed = true
       stopListening()

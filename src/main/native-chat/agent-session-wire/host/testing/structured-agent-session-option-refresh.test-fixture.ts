@@ -7,7 +7,6 @@ import type { AgentSessionOptionsResult } from '../../../../../shared/agent-sess
 import type { AgentModelCatalogService } from '../../../agent-model-catalog/agent-model-catalog-service-contract'
 import type { StructuredAgentSessionMutationContext } from '../../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionLiveOptions } from '../../options/structured-agent-session-option-models'
-import type { StructuredAgentDefinition } from '../../providers/structured-agent-definition'
 import {
   hostTestCatalogReadOperation,
   hostTestRestingOptionsRecord,
@@ -30,19 +29,12 @@ const levels = (values: string[]) => values.map((value) => ({ value, label: valu
 const gap = levels(['off', 'minimal', 'low', 'xhigh'])
 const precise = levels(['off', 'minimal', 'low', 'high', 'xhigh'])
 
-type OptionRefreshAgent = {
-  provider: string
-  options: Record<string, string>
-  definition: StructuredAgentDefinition
-}
-
 /** Exercise the host's actual rest/live reader; only transport completion is held. */
-export function optionRefreshHost(agent: OptionRefreshAgent) {
-  const sessionId = 'session-1'
+export function piOptionRefreshHost(sessionId = 'session-1') {
   const record = {
     ...hostTestRestingOptionsRecord(sessionId),
-    provider: agent.provider,
-    options: { ...agent.options }
+    provider: 'pi',
+    options: { model: 'openai/model', effort: 'medium' }
   }
   const row = { id: record.options.model, label: 'Model', isDefault: false, efforts: gap }
   let live: StructuredAgentSessionLiveOptions | null = null
@@ -89,7 +81,7 @@ export function optionRefreshHost(agent: OptionRefreshAgent) {
       host.hostReads += 1
       const conversation = {
         child: host.live ? { fence: 2, phase: 'ready' } : null,
-        params: { provider: record.provider },
+        params: { provider: 'pi' },
         journal: hostTestRestingOptionsJournal()
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the real reader accesses only these injected ports; no provider process is launched.
@@ -101,7 +93,7 @@ export function optionRefreshHost(agent: OptionRefreshAgent) {
               return host.live
             }
           },
-          agents: { definition: () => agent.definition, capabilities: () => null },
+          agents: { definition: () => null, capabilities: () => null },
           store: hostTestOptionsReadStore(() => record),
           modelCatalog: host.modelCatalog ?? {
             captureRead: hostTestCatalogReadOperation,

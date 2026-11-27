@@ -40,17 +40,15 @@ export { pluginRepositoryOrigin }
 const THEME_POINTS = ['themes', 'iconThemes', 'terminalThemes'] as const
 
 /**
- * Publisher confirmation for catalogs without Orca or team approval.
+ * The confirmation a catalog install needs, or null for an official plugin. Every other plugin
+ * asks, content included, because only Orca's own catalog vouches for its author.
  */
 export function catalogInstallTrustPrompt(
   listing: PluginMarketplaceHostListing,
   preview: PluginMarketplaceHostInstallPreview
 ): PluginInstallTrustPrompt | null {
   // Why both: main derives each from the catalog it read; either saying no is enough to ask.
-  if (
-    (listing.official && preview.official) ||
-    (listing.managedByTeams && preview.managedByTeams)
-  ) {
+  if (listing.official && preview.official) {
     return null
   }
   const { manifest } = preview

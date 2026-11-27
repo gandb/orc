@@ -71,7 +71,8 @@ export function normalizePiCompatibleEvent(
   let stateName =
     isPiCompatibleAsk || isOmpApprovalRequest || isOmpPlanReview
       ? 'blocked'
-      : isPiCompactionStart ||
+      : isOmpApprovalResolution ||
+          isPiCompactionStart ||
           eventName === 'before_agent_start' ||
           eventName === 'agent_start' ||
           eventName === 'tool_call' ||
@@ -85,7 +86,7 @@ export function normalizePiCompatibleEvent(
 
   if (isPiUiPrompt) {
     stateName = 'waiting'
-  } else if (isPiUiPromptEnd || isOmpPlanReviewEnd || isOmpApprovalResolution) {
+  } else if (isPiUiPromptEnd || isOmpPlanReviewEnd) {
     stateName = hookPayload.is_idle === true ? 'done' : 'working'
   }
 

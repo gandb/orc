@@ -191,7 +191,8 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
       subscriptions: this.subscriptions,
       mobileNotifications: this.mobileNotifications,
       accounts: this.accounts,
-      mobileSpeechOwners: this.mobileSpeechOwners,
+      mobileSpeech: this.mobileSpeech,
+      mobileDictation: this.mobileDictation,
       browserDrivers: this.browserDrivers,
       messageWaiters: this.messageWaiters
     })
@@ -260,7 +261,6 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBots {
       deps?.getAgentProviderSessionSnapshot ?? deps?.getAgentStatusSnapshot ?? null
     this.getAgentProviderSessionRowsForSessionFn =
       deps?.getAgentProviderSessionRowsForSession ?? null
-    this.getPaneAgentIdentityFn = deps?.getPaneAgentIdentity ?? null
     this.getAgentProviderSessionRowsForPaneFn = deps?.getAgentProviderSessionRowsForPane ?? null
     this.getAcceptedAgentReply = deps?.getAcceptedAgentReply ?? (() => undefined)
     this.subscribeAgentStatusRowChanges = deps?.subscribeAgentStatusRowChanges ?? (() => () => {})

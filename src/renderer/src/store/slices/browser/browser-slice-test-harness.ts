@@ -20,9 +20,7 @@ export type BrowserMockApi = {
     sessionDetectBrowsersForClientHost: Mock
     sessionImportFromBrowser: Mock
     sessionImportFromBrowserForClientHost: Mock
-    sessionClearCookies: Mock
-    sessionClearCookiesForClientHost: Mock
-    sessionClearCookiesForSshHost: Mock
+    sessionClearDefaultCookies: Mock
     notifyActiveTabChanged: Mock
   }
   runtimeEnvironments: { call: Mock }
@@ -42,9 +40,7 @@ export function createBrowserMockApi(runtimeEnvironmentTransportCall: Mock): Bro
       sessionImportFromBrowser: vi.fn().mockResolvedValue({ ok: false, reason: 'canceled' }),
       // Why: null means this desktop hosts no pages for the server, so the RPC path runs.
       sessionImportFromBrowserForClientHost: vi.fn().mockResolvedValue(null),
-      sessionClearCookies: vi.fn().mockResolvedValue(false),
-      sessionClearCookiesForClientHost: vi.fn().mockResolvedValue(null),
-      sessionClearCookiesForSshHost: vi.fn().mockResolvedValue(false),
+      sessionClearDefaultCookies: vi.fn().mockResolvedValue(false),
       notifyActiveTabChanged: vi.fn().mockResolvedValue(undefined)
     },
     runtimeEnvironments: {

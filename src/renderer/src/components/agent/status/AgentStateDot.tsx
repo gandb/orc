@@ -2,7 +2,7 @@ import React from 'react'
 import { Activity, CircleCheck, CircleDashed } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import {
@@ -20,32 +20,31 @@ import type { AgentListStatus } from '../../../../../shared/agent-status/present
 
 export type AgentDotState = AgentListStatus
 
-/** Return the accessible label shared by every visual agent-state marker. Pass the render's t
- *  where a memoized caller must follow a language switch. */
-export function agentStateLabel(state: AgentDotState, t: Translate = translate): string {
+/** Return the accessible label shared by every visual agent-state marker. */
+export function agentStateLabel(state: AgentDotState): string {
   switch (state) {
     case 'working':
-      return t('auto.components.AgentStateDot.working', 'Working')
+      return translate('auto.components.AgentStateDot.working', 'Working')
     case 'monitoring':
-      return t('auto.components.AgentStateDot.monitoring', 'Monitoring background tasks')
+      return translate('auto.components.AgentStateDot.monitoring', 'Monitoring background tasks')
     case 'blocked':
-      return t('auto.components.AgentStateDot.blocked', 'Blocked')
+      return translate('auto.components.AgentStateDot.blocked', 'Blocked')
     case 'waiting':
-      return t('auto.components.AgentStateDot.waiting', 'Waiting for input')
+      return translate('auto.components.AgentStateDot.waiting', 'Waiting for input')
     case 'interrupted':
-      return t('auto.components.AgentStateDot.interrupted', 'Interrupted')
+      return translate('auto.components.AgentStateDot.interrupted', 'Interrupted')
     case 'failed':
-      return t('auto.components.AgentStateDot.failed', 'Failed')
+      return translate('auto.components.AgentStateDot.failed', 'Failed')
     case 'done':
-      return t('auto.components.AgentStateDot.done', 'Done')
+      return translate('auto.components.AgentStateDot.done', 'Done')
     case 'idle':
-      return t('auto.components.AgentStateDot.idle', 'Idle')
+      return translate('auto.components.AgentStateDot.idle', 'Idle')
     case 'unverifiable':
-      return t('auto.components.AgentStateDot.unverifiable', 'No recent update')
+      return translate('auto.components.AgentStateDot.unverifiable', 'No recent update')
     case 'unconfirmed':
-      return t('auto.components.AgentStateDot.unconfirmed', 'Couldn’t confirm')
+      return translate('auto.components.AgentStateDot.unconfirmed', 'Couldn’t confirm')
     case 'permission':
-      return t('auto.components.AgentStateDot.permission', 'Needs attention')
+      return translate('auto.components.AgentStateDot.permission', 'Needs attention')
   }
 }
 
@@ -160,8 +159,7 @@ export const AgentStateDot = React.memo(function AgentStateDot({
         <CircleDashed className={cn('text-amber-500', icon)} aria-hidden="true" />
       </span>
     )
-  } else if (state === 'permission' || state === 'waiting' || state === 'blocked') {
-    // Blocked waits on the user like waiting/permission, so it shares the needs-you glyph; red stays for failed.
+  } else if (state === 'permission' || state === 'waiting') {
     indicator = (
       <span
         className={cn('inline-flex shrink-0 items-center justify-center', box, className)}
@@ -180,7 +178,7 @@ export const AgentStateDot = React.memo(function AgentStateDot({
           className={cn(
             'block rounded-full',
             inner,
-            state === 'failed'
+            state === 'blocked' || state === 'failed'
               ? 'bg-red-500'
               : // User Stop is muted, not a fault or completion.
                 state === 'interrupted'

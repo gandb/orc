@@ -85,7 +85,7 @@ function classifyCreateError(error: unknown): CreateHostedReviewResult {
       reason: 'existing_review'
     }
   }
-  if (error instanceof HostedReviewApiRequestError && error.unconfirmed) {
+  if (error instanceof HostedReviewApiRequestError && error.timedOut) {
     return {
       ok: false,
       code: 'unknown_completion',

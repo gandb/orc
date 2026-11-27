@@ -2,11 +2,7 @@ import { useAppStore } from '@/store/index'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  ClaudeAccountSelectResult,
-  ClaudeHostRunningSessionsMove
-} from '../../../../shared/agent-accounts/managed-account-types'
-import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
 import {
   announceHostMove,
   announceRestart,
@@ -15,7 +11,6 @@ import {
   warnUncheckedSessions
 } from './claude-account-switch-toasts'
 import { getClaudeAccountLabel } from './claude-account-label'
-import { moveUnheldClaudeSessions } from './claude-account-switch-unheld-sessions'
 import {
   claudeLaunchAccountId,
   type ClaudeHostFolders
@@ -119,17 +114,7 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
 }): Promise<'show-confirmation' | 'handled'> {
   // Why: a server moves its own sessions and reports them; nothing here runs on it.
   if (args.owner.kind !== 'local') {
-    const { owner, after } = args
-    return announceHostMove(args.hostMove, args.before, after, async () => {
-      // Answers the Ask the server left open; it does nothing once a later switch has replaced it.
-      const reply = await callRuntimeRpc<ClaudeAccountSelectResult>(
-        owner,
-        'accounts.selectClaude',
-        { accountId: after.accountId, runningSessions: 'restart', answersAsk: true },
-        { timeoutMs: 30_000 }
-      )
-      return reply.runningSessions
-    })
+    return announceHostMove(args.hostMove, args.before, args.after)
   }
   const fromAccountId = claudeLaunchAccountId(args.before.state, args.before.accountId)
   const toAccountId = claudeLaunchAccountId(args.after.state, args.after.accountId)
@@ -150,25 +135,9 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
   })) {
     store.consumePendingPaneAccountRestart(ptyId)
   }
-  if (readClaudeRunningSessionsPolicy() === 'keep') {
+  if (readPolicy() === 'keep') {
     return 'show-confirmation'
   }
-  const { target, before, after } = args
-  // Why: terminals no pane here is bound to have no other owner; the host moves them by this window's rule.
-  const unheld = moveUnheldClaudeSessions({
-    target,
-    before,
-    after,
-    runningSessions: readClaudeRunningSessionsPolicy(args.madeElsewhere)
-  })
-  const restartUnheld = () =>
-    moveUnheldClaudeSessions({
-      target,
-      before,
-      after,
-      runningSessions: 'restart',
-      answersAskFor: after.accountId
-    })
   let uncheckedCount = 0
   let sharedCount = 0
   let strandedPtyIds: ReadonlySet<string> = new Set()
@@ -195,12 +164,11 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
     console.warn('[claude-account-switch] session scan failed:', error)
     return null
   })
-  const hostMove = await unheld
   if (generation !== switchGeneration) {
     return 'handled'
   }
   // Why re-read: the setting may change while the scan runs.
-  const policy = readClaudeRunningSessionsPolicy(args.madeElsewhere)
+  const policy = readPolicy(args.madeElsewhere)
   if (policy === 'keep') {
     return 'show-confirmation'
   }
@@ -247,26 +215,25 @@ export async function handleRunningClaudeSessionsAfterSwitch(args: {
         })
       )
     }
-    return announceHostMove(hostMove, before, after, restartUnheld)
+    return 'show-confirmation'
   }
   if (policy === 'restart') {
     queueClaudeRestarts(sessions.onAccount.map((candidate) => candidate.ptyId))
-    const listed = sessions.elsewhere.length + sessions.cantMove.length
-    const restarting = sessions.onAccount.length + (hostMove?.restarting ?? 0)
-    // The host's terminals have no rows here, so Review lists only this window's.
-    const review = listed > 0 ? () => openReview() : undefined
-    announceRestart(restarting, nextAccountLabel, listed + (hostMove?.notMoved ?? 0), review)
+    const others = sessions.elsewhere.length + sessions.cantMove.length
+    announceRestart(sessions.onAccount.length, nextAccountLabel, others, () => openReview())
     return 'handled'
   }
   setPrompt({ id: generation, sessions, ...labels })
-  announceHostMove(hostMove, before, after, restartUnheld)
   return 'handled'
 }
 
-export function readClaudeRunningSessionsPolicy(
-  madeElsewhere?: true
-): ClaudeAccountSwitchRunningSessions {
+function readPolicy(madeElsewhere?: true): ClaudeAccountSwitchRunningSessions {
   const policy = useAppStore.getState().settings?.claudeAccountSwitchRunningSessions ?? 'ask'
   // Why: no one at the phone sees a dialog here.
   return policy === 'ask' && madeElsewhere ? 'restart' : policy
+}
+
+export function resetClaudeAccountSwitchSessionsForTests(): void {
+  switchGeneration = 0
+  setPrompt(null)
 }

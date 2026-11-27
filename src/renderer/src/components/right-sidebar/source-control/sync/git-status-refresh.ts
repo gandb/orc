@@ -18,6 +18,7 @@ import {
   beginAutomaticUpstreamRefresh,
   beginStrictUpstreamRefresh,
   claimAutomaticUpstreamRefreshApply,
+  clearGitStatusRefreshOrderingStateForTests,
   finishAutomaticUpstreamRefresh,
   shouldApplyAutomaticUpstreamRefresh,
   type AutomaticRefreshOrder
@@ -39,7 +40,6 @@ export type GitStatusRefreshDeps = {
     options?: {
       runtimeTarget?: RuntimeClientTarget | null
       applyUpstreamStatus?: boolean
-      background?: boolean
     }
   ) => Promise<GitUpstreamStatus | null>
 }
@@ -52,8 +52,7 @@ async function fetchAndApplyAutomaticUpstreamStatus({
   pushTarget,
   deps,
   order,
-  shouldApply,
-  background
+  shouldApply
 }: {
   /** The worktree owner's transport. */
   target: RuntimeClientTarget
@@ -64,7 +63,6 @@ async function fetchAndApplyAutomaticUpstreamStatus({
   deps: GitStatusRefreshDeps
   order: AutomaticRefreshOrder
   shouldApply?: () => boolean
-  background?: boolean
 }): Promise<GitUpstreamStatus | null> {
   if (!shouldApplyAutomaticUpstreamRefresh(worktreeId, order, shouldApply)) {
     return null
@@ -74,7 +72,10 @@ async function fetchAndApplyAutomaticUpstreamStatus({
     worktreePath,
     connectionId,
     pushTarget,
-    { runtimeTarget: target, applyUpstreamStatus: false, background }
+    {
+      runtimeTarget: target,
+      applyUpstreamStatus: false
+    }
   )
   if (!upstreamStatus) {
     if (pushTarget) {
@@ -94,6 +95,11 @@ async function fetchAndApplyAutomaticUpstreamStatus({
   }
   deps.setUpstreamStatus(worktreeId, upstreamStatus)
   return upstreamStatus
+}
+
+export function clearGitStatusRefreshOrderingForTests(): void {
+  clearGitStatusRefreshOrderingStateForTests()
+  clearAutomaticPushTargetUpstreamStatusCache()
 }
 
 export async function refreshGitStatusForWorktree({
@@ -177,8 +183,7 @@ export async function refreshGitStatusForWorktree({
         pushTarget,
         deps,
         order: refreshOrder,
-        shouldApply: request?.shouldApply,
-        background: request?.admissionTier === 'background'
+        shouldApply: request?.shouldApply
       })
       if (upstreamStatus) {
         // Briefly reuse unchanged automatic comparisons because explicit targets require several Git subprocesses.
@@ -210,8 +215,7 @@ export async function refreshGitStatusForWorktree({
           connectionId,
           deps,
           order: refreshOrder,
-          shouldApply: request?.shouldApply,
-          background: request?.admissionTier === 'background'
+          shouldApply: request?.shouldApply
         })
         return
       }
@@ -228,8 +232,7 @@ export async function refreshGitStatusForWorktree({
       pushTarget,
       deps,
       order: refreshOrder,
-      shouldApply: request?.shouldApply,
-      background: request?.admissionTier === 'background'
+      shouldApply: request?.shouldApply
     })
   } finally {
     finishAutomaticUpstreamRefresh(worktreeId)

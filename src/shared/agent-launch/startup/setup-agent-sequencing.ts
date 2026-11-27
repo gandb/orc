@@ -2,7 +2,6 @@ import { quotePosixShellUnlessPlainNoAt } from '../../shell/launch/shell-argumen
 import { encodePowerShellCommand } from '../../shell/launch/powershell-command-encoding'
 import { getPosixCodexShellLaunchPreflight } from '../../shell/launch/agents/codex-shell-function'
 import { getPosixClaudeShellFunction } from '../../shell/launch/agents/claude-shell-function'
-import { getPowerShellAgentWrappers } from '../../shell/launch/agents/powershell-agent-wrappers'
 import {
   nativeWindowsPathToPosixShellPath,
   resolveSetupRunnerCommand,
@@ -11,13 +10,9 @@ import {
 } from './setup-runner-command'
 import { createNonSecureContextUuid } from '../../identifiers/non-secure-context-uuid'
 import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
-import { setupCompletionMarkerPrefix } from './setup-completion-marker'
 
-export const SETUP_AGENT_WAIT_TIMEOUT_SECONDS = 2 * 60 * 60
-export const SETUP_WAIT_MESSAGE = 'Waiting for setup to finish before starting agent...'
+const DEFAULT_WAIT_TIMEOUT_SECONDS = 2 * 60 * 60
 export const SETUP_COMPLETE_MESSAGE = 'Setup finished; starting agent.'
-export const SETUP_FAILED_MESSAGE_PREFIX = 'Setup failed (exit '
-export const SETUP_WAIT_TIMEOUT_MESSAGE = 'Timed out waiting for setup before starting agent.'
 export const SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV = 'ORCA_SEQUENCED_STARTUP_COMMAND'
 export const SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV = 'ORCA_SEQUENCED_STARTUP_SCRIPT'
 export const SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV = 'ORCA_SEQUENCED_SETUP_SCRIPT'
@@ -48,8 +43,6 @@ export function createSequencedSetupAgentCommands(args: {
   shell?: SetupRunnerShell
   nonce?: string
   waitTimeoutSeconds?: number
-  /** Setup also prints its completion line, so the runtime sees it finish (`isSetupTerminalRunning`). */
-  completionToken?: string
 }): SequencedSetupAgentCommands {
   const nonce = args.nonce ?? createSetupAgentSequenceNonce()
   const resolution = resolveSetupRunnerCommand(args.runnerScriptPath, args.platform, args.shell)
@@ -61,21 +54,18 @@ export function createSequencedSetupAgentCommands(args: {
     : resolution.runnerScriptPathForShell
   // Use distinct markers for overlapping launches of one setup runner.
   const markerPath = `${markerBasePath}.${nonce}.done`
-  const waitTimeoutSeconds = args.waitTimeoutSeconds ?? SETUP_AGENT_WAIT_TIMEOUT_SECONDS
+  const waitTimeoutSeconds = args.waitTimeoutSeconds ?? DEFAULT_WAIT_TIMEOUT_SECONDS
 
   if (resolution.shell === 'windows' && !posixGateForWindowsRunner) {
     return {
       setupCommand: buildWindowsSetupCommand(
         resolution.runnerScriptPathForShell,
         markerPath,
-        nonce,
-        args.completionToken
+        nonce
       ),
       startupCommand: buildWindowsStartupCommand(markerPath, nonce, waitTimeoutSeconds),
       startupEnv: {
-        [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand,
-        // Why env: inlined, the wrappers push the encoded gate past the pane's command-line budget.
-        [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: getPowerShellAgentWrappers()
+        [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand
       }
     }
   }
@@ -93,8 +83,7 @@ export function createSequencedSetupAgentCommands(args: {
       [SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV]: buildPosixSetupScript(
         resolution.command,
         markerPath,
-        nonce,
-        args.completionToken
+        nonce
       )
     },
     startupCommand: `bash -lc 'eval "$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}"'`,
@@ -105,12 +94,7 @@ export function createSequencedSetupAgentCommands(args: {
   }
 }
 
-function buildPosixSetupScript(
-  setupCommand: string,
-  markerPath: string,
-  nonce: string,
-  completionToken?: string
-): string {
+function buildPosixSetupScript(setupCommand: string, markerPath: string, nonce: string): string {
   const marker = quotePosixShellUnlessPlainNoAt(markerPath)
   const tmp = quotePosixShellUnlessPlainNoAt(`${markerPath}.tmp`)
   const nonceValue = quotePosixShellUnlessPlainNoAt(nonce)
@@ -121,11 +105,6 @@ function buildPosixSetupScript(
     'status=$?',
     `printf '%s:%s\\n' ${nonceValue} "$status" > ${tmp}`,
     `mv -f ${tmp} ${marker}`,
-    ...(completionToken
-      ? [
-          `printf '\\n%s%s\\n' ${quotePosixShellUnlessPlainNoAt(setupCompletionMarkerPrefix(completionToken))} "$status"`
-        ]
-      : []),
     'exit "$status"'
   ].join('; ')
 }
@@ -144,7 +123,7 @@ function buildPosixStartupScript(
   // Keep the interactive wrapper one line to avoid visible quote-continuation prompts.
   const script = [
     `deadline=$((SECONDS + ${timeout}));`,
-    `echo ${quotePosixShellUnlessPlainNoAt(SETUP_WAIT_MESSAGE)} >&2;`,
+    'echo "Waiting for setup to finish before starting agent..." >&2;',
     'while :; do',
     `if [ -f ${marker} ]; then`,
     `IFS=: read -r seen status < ${marker} || true;`,
@@ -153,12 +132,12 @@ function buildPosixStartupScript(
     // Announce success so “Waiting for setup...” does not linger. Install launch functions only after setup
     // may have supplied codex; fresh bash -lc does not read Orca’s wrapper.
     `if [ "$status" = "0" ]; then echo ${quotePosixShellUnlessPlainNoAt(SETUP_COMPLETE_MESSAGE)} >&2;\n${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}if [ -n "\${${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}:-}" ]; then eval "\$${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}"; exit "$?"; else ${startupSuccessCommand}; fi; fi;`,
-    `echo "${SETUP_FAILED_MESSAGE_PREFIX}\${status:-1}); skipping agent startup. See the Setup terminal for details." >&2;`,
+    `echo "Setup failed (exit \${status:-1}); skipping agent startup. See the Setup terminal for details." >&2;`,
     'exit "${status:-1}";',
     'fi;',
     'fi;',
     'if [ "$SECONDS" -ge "$deadline" ]; then',
-    `echo ${quotePosixShellUnlessPlainNoAt(SETUP_WAIT_TIMEOUT_MESSAGE)} >&2;`,
+    'echo "Timed out waiting for setup before starting agent." >&2;',
     'exit 124;',
     'fi;',
     'sleep 1;',
@@ -214,8 +193,7 @@ function hasUnquotedPosixCommandSeparator(command: string): boolean {
 function buildWindowsSetupCommand(
   runnerScriptPath: string,
   markerPath: string,
-  nonce: string,
-  completionToken?: string
+  nonce: string
 ): string {
   // Why: delayed expansion keeps path metacharacters as data when cmd invokes the batch runner.
   const script = [
@@ -235,11 +213,6 @@ function buildWindowsSetupCommand(
     '$utf8 = [System.Text.UTF8Encoding]::new($false)',
     '[System.IO.File]::WriteAllText($tmp, ($nonce + ":" + $setupStatus + [Environment]::NewLine), $utf8)',
     'Move-Item -LiteralPath $tmp -Destination $marker -Force',
-    ...(completionToken
-      ? [
-          `Write-Output (${quotePowerShellLiteral(setupCompletionMarkerPrefix(completionToken))} + $setupStatus)`
-        ]
-      : []),
     'exit $setupStatus'
   ].join('; ')
 
@@ -253,7 +226,6 @@ function buildWindowsStartupCommand(
 ): string {
   const timeout = Math.max(1, Math.floor(waitTimeoutSeconds))
   // Use PowerShell for safe bounded marker polling; native Windows runners still launch through cmd.
-  // Indentation is trimmed below: the encoded gate must fit the pane's 6000-char startup command budget.
   const script = [
     // User startup may invoke policy-gated .ps1; apply relief in-payload to avoid the flagged command-line switch.
     // Silence/restore module-autoload progress so stderr stays clean. Stop routes nonterminating autoload errors
@@ -272,7 +244,7 @@ function buildWindowsStartupCommand(
     '$tmp = $marker + ".tmp"',
     `$nonce = ${quotePowerShellLiteral(nonce)}`,
     `$deadline = (Get-Date).AddSeconds(${timeout})`,
-    `[Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_WAIT_MESSAGE)})`,
+    '[Console]::Error.WriteLine("Waiting for setup to finish before starting agent...")',
     'while ($true) {',
     '  if (Test-Path -LiteralPath $marker) {',
     '    $content = Get-Content -LiteralPath $marker -TotalCount 1',
@@ -280,7 +252,7 @@ function buildWindowsStartupCommand(
     '      $setupStatus = [int]$Matches[2]',
     '      Remove-Item -LiteralPath $marker, $tmp -Force -ErrorAction SilentlyContinue',
     '      if ($setupStatus -ne 0) {',
-    `        [Console]::Error.WriteLine("${SETUP_FAILED_MESSAGE_PREFIX}$setupStatus); skipping agent startup. See the Setup terminal for details.")`,
+    '        [Console]::Error.WriteLine("Setup failed (exit $setupStatus); skipping agent startup. See the Setup terminal for details.")',
     '        exit $setupStatus',
     '      }',
     `      $startup = $env:${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}`,
@@ -289,10 +261,6 @@ function buildWindowsStartupCommand(
     '        exit 1',
     '      }',
     `      [Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_COMPLETE_MESSAGE)})`,
-    // This powershell.exe lacks the pane bootstrap's agent wrappers, so 5.1 would split prompts at embedded quotes.
-    // Define them after setup, which may install the agent. No FullLanguage guard: setup already needs it.
-    `      $wrappers = $env:${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}`,
-    `      if ($wrappers) { Invoke-Expression $wrappers; Remove-Item Env:${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV} }`,
     '      Invoke-Expression $startup',
     '      if ($global:LASTEXITCODE -ne $null) { exit $global:LASTEXITCODE }',
     '      if (-not $?) { exit 1 }',
@@ -300,14 +268,12 @@ function buildWindowsStartupCommand(
     '    }',
     '  }',
     '  if ((Get-Date) -ge $deadline) {',
-    `    [Console]::Error.WriteLine(${quotePowerShellLiteral(SETUP_WAIT_TIMEOUT_MESSAGE)})`,
+    '    [Console]::Error.WriteLine("Timed out waiting for setup before starting agent.")',
     '    exit 124',
     '  }',
     '  Start-Sleep -Seconds 1',
     '}'
-  ]
-    .map((line) => line.trimStart())
-    .join('; ')
+  ].join('; ')
 
   return encodePowerShellInvocation(script)
 }

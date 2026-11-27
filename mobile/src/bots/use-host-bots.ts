@@ -9,20 +9,19 @@ import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-fe
 import { rpcClientForExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import { newBotRefusal, shownHostBotListings, type HostBotListing } from './host-bot-listing'
+import { shownHostBotListings, type HostBotListing, type NewBotRefusal } from './host-bot-listing'
+import { readBotAvatarUploads } from './bot-avatar-uploads'
 import {
   botHomeLinksRead,
   botOwnChatsRead,
   botUpNextUnseenRead,
   workspaceLineageRead
 } from './host-bots-operations'
-import { hostBotsKey, readHostBots } from './host-bots-read'
+import { hostBotsKey, readHostBots, type HostBotsRead } from './host-bots-read'
 import { groupList } from './bot-group-operations'
-import { readHostAccessRequests } from './bot-access-request-operations'
 import { HOST_REFRESH_FALLBACK_MS } from '../worktree/execution-hosts/host-worktree-refresh'
 import { useKeptServerBotListings } from './use-kept-server-bot-listings'
 import { createHostCountTimers } from './host-bot-count-timers'
-import { createFailedReadRetries } from './host-bot-failed-read-retries'
 
 const NO_LISTINGS: readonly HostBotListing[] = []
 
@@ -36,37 +35,47 @@ export type ListingTarget = {
   installationId?: string
 }
 
-/** A host's bots with their workers' lineage; a host older than the page gets a line instead, and
- *  this computer's failed read says so. */
+function newBotRefusal(
+  bots: Extract<HostBotsRead, { kind: 'bots' }>,
+  target: ListingTarget
+): NewBotRefusal | undefined {
+  if (!bots.enabled) {
+    return 'bots-off'
+  }
+  if (!bots.takesCreate) {
+    return 'update'
+  }
+  return target.relaysCreate ? undefined : 'update-desktop'
+}
+
+/** A host's bots with their workers' lineage; a server older than the page gets a line instead. */
 export async function readHostBotListing(
   target: ListingTarget,
+  avatarCache: Map<string, string>,
   isServer: boolean,
   /** Whether to read thread links and side chats too. */
   threads = true
 ): Promise<HostBotListing | null> {
-  const named = { hostId: target.hostId, hostLabel: target.hostLabel }
-  // A server's failed read keeps its folders in Projects, as `shownHostBotListings` says.
-  const failed: HostBotListing | null = isServer ? null : { kind: 'read-failed', ...named }
   const bots = await readHostBots(target.client, target.key)
   if (bots.kind === 'no-capability') {
-    return { kind: 'update-needed', ...named }
+    return isServer
+      ? { kind: 'update-needed', hostId: target.hostId, hostLabel: target.hostLabel }
+      : null
   }
   if (bots.kind !== 'bots') {
-    return failed
+    return null
   }
   // Only a host with bots is asked for their workers' lineage.
   const lineageReply = await workspaceLineageRead.request(target.client).catch(() => null)
   const lineage = lineageReply && readHostMethodReply(lineageReply, workspaceLineageRead.interpret)
   if (lineage?.kind !== 'answered') {
-    return failed
+    return null
   }
   const links = lineage.value
-  const [unseenReply, linksReply, ownChatsReply, accessRequests] = await Promise.all([
+  const [unseenReply, linksReply, ownChatsReply] = await Promise.all([
     botUpNextUnseenRead.request(target.client).catch(() => null),
     threads ? botHomeLinksRead.request(target.client).catch(() => null) : null,
-    threads ? botOwnChatsRead.request(target.client).catch(() => null) : null,
-    // Off, the host lists no bots and its list would ask the cloud for nothing it shows.
-    bots.enabled && bots.bots.length > 0 ? readHostAccessRequests(target.client) : null
+    threads ? botOwnChatsRead.request(target.client).catch(() => null) : null
   ])
   const ownChats = ownChatsReply && readHostMethodReply(ownChatsReply, botOwnChatsRead.interpret)
   const threadLinks = linksReply && readHostMethodReply(linksReply, botHomeLinksRead.interpret)
@@ -75,13 +84,12 @@ export async function readHostBotListing(
     .then((reply) => groupList.interpret(reply).groups)
     .catch(() => null)
   const unseen = unseenReply && readHostMethodReply(unseenReply, botUpNextUnseenRead.interpret)
-  const createRefusal = newBotRefusal(bots, target.relaysCreate)
+  const createRefusal = newBotRefusal(bots, target)
   return {
     kind: 'listed',
     ...(unseen?.kind === 'answered' ? { unseen: unseen.value.unseen } : {}),
     ...(threadLinks?.kind === 'answered' ? { links: threadLinks.value } : {}),
     ...(ownChats?.kind === 'answered' ? { ownChats: ownChats.value.chats } : {}),
-    ...(accessRequests ? { accessRequests } : {}),
     waits: bots.waits,
     needsYou: bots.needsYou,
     needsYouChangeInMs: bots.needsYouChangeInMs,
@@ -93,6 +101,7 @@ export async function readHostBotListing(
     view: bots.view,
     workspaceLineage: links.workspaceLineage,
     worktreeLineage: links.lineage,
+    avatarUris: await readBotAvatarUploads(target.client, bots.bots, avatarCache),
     ...(createRefusal ? { createRefusal } : {}),
     takesTemplates: bots.takesTemplates,
     // Groups read on their own: a failed read leaves them out, and the list reads again.
@@ -113,10 +122,11 @@ type BotListingReads = {
  *  after, so the answer postdates the ask without reads piling up behind each other. */
 function startBotListingReads(args: {
   hosts: readonly ListingTarget[]
+  avatarCache: Map<string, string>
   setListings: (update: (previous: readonly HostBotListing[]) => readonly HostBotListing[]) => void
   setGroupsUnread: (unread: boolean) => void
 }): BotListingReads {
-  const { hosts, setListings, setGroupsUnread } = args
+  const { hosts, avatarCache, setListings, setGroupsUnread } = args
   // Each host with a read out, and whether it was asked again meanwhile.
   const askedAgain = new Map<ExecutionHostId, boolean>()
   // Each host whose threads' facts the next read owes.
@@ -133,11 +143,7 @@ function startBotListingReads(args: {
     // A failed read keeps the host's last listing, and a failed groups read its last groups, so
     // neither flashes back into folders. Hosts this read doesn't cover keep theirs: a server that
     // went down lists its last read, dimmed. A read without threads keeps the last threads' facts.
-    if (listing?.kind === 'read-failed') {
-      setListings((previous) =>
-        previous.some((entry) => entry.hostId === hostId) ? previous : [...previous, listing]
-      )
-    } else if (listing) {
+    if (listing) {
       setListings((previous) => {
         const last = previous.find((entry) => entry.hostId === hostId)
         const kept = listing.kind === 'listed' && last && last.kind === 'listed' ? last : null
@@ -163,7 +169,6 @@ function startBotListingReads(args: {
     }
     setGroupsUnread(groupsUnread.size > 0)
   }
-  const retries = createFailedReadRetries((host: ListingTarget) => void readHost(host, true))
   const readHost = async (host: ListingTarget, threads: boolean): Promise<void> => {
     if (threads) {
       threadsOwed.add(host.hostId)
@@ -177,6 +182,7 @@ function startBotListingReads(args: {
       const withThreads = threadsOwed.delete(host.hostId)
       const listing = await readHostBotListing(
         host,
+        avatarCache,
         host.hostId !== LOCAL_EXECUTION_HOST_ID,
         withThreads
       ).catch(() => null)
@@ -186,7 +192,6 @@ function startBotListingReads(args: {
       apply(host.hostId, listing, withThreads)
       // A failed or unlisted read drops the timer; the read that follows a reconnect sets it again.
       countTimers.readAfter(host, listing?.kind === 'listed' ? listing : null)
-      retries.readAfter(host, listing?.kind === 'read-failed')
     } while (askedAgain.get(host.hostId))
     askedAgain.delete(host.hostId)
   }
@@ -203,7 +208,6 @@ function startBotListingReads(args: {
     stop: () => {
       stopped = true
       countTimers.stop()
-      retries.stop()
     }
   }
 }
@@ -248,6 +252,7 @@ export function useHostBots(args: {
   }
   const [groupsUnread, setGroupsUnread] = useState(false)
   const [groupsRetry, setGroupsRetry] = useState(0)
+  const avatarCache = useRef(new Map<string, string>())
   const reads = useRef<BotListingReads | null>(null)
   const readyServers = serverHosts.filter((host) => host.relay === 'ready')
   const serversKey = readyServers
@@ -294,6 +299,7 @@ export function useHostBots(args: {
     }
     const started = startBotListingReads({
       hosts,
+      avatarCache: avatarCache.current,
       setListings,
       setGroupsUnread
     })

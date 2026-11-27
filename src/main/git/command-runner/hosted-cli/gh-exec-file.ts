@@ -18,7 +18,6 @@ import {
   resolveHostGitHubCli
 } from './github-cli-host-fallback'
 import { execFileCaptureToTermination } from '../process-capture/exec-file-capture'
-import { withConfiguredProxyEnv } from '../../../network/configured-proxy-child-env'
 import { logHostedCliDeadlineKill } from './hosted-cli-deadline-log'
 import type { GitExecOptions } from '../git-exec-options'
 import { argsLookIdempotent } from './gh-idempotency'
@@ -189,8 +188,6 @@ export async function ghExecFileWithScopeAsync(
       if (availability) {
         await availability
       }
-      // gh holds no mutation fence, so a lost worker ends its lifetime as a termination does.
-      const reportChildEnded = lifetime?.capture()
       // gh may be a shim chain; terminate the whole tree so descendants cannot outlive the deadline.
       const { stdout, stderr } = await execFileCaptureToTermination(
         resolved.binary,
@@ -200,12 +197,10 @@ export async function ghExecFileWithScopeAsync(
           encoding: (options.encoding ?? 'utf-8') as BufferEncoding,
           maxBuffer: options.maxBuffer,
           timeout: timeoutMs,
-          // WSLENV is not extended, so wsl.exe-routed gh keeps the distro's proxy like WSL terminals.
-          env: nonInteractiveGhEnv(withConfiguredProxyEnv(boundEnv ?? options.env)),
+          env: nonInteractiveGhEnv(boundEnv ?? options.env),
           signal: options.signal,
           stdin: options.stdin,
-          onChildTerminated: reportChildEnded,
-          workerLossEndsLifetime: true,
+          onChildTerminated: lifetime?.capture(),
           onDeadlineKill: () => logHostedCliDeadlineKill('gh', resolved.binary, args, timeoutMs)
         },
         resolved.termination

@@ -30,10 +30,13 @@ export function installPreviewTerminalCompatibility(
   })
   // Register Arabic joining only after RTL arrives; DOM previews need no WebGL atlas compensation.
   const disposeArabicShapingJoiner = configureLazyArabicShapingJoiner(terminal, () => false)
-  const disposeImeCandidateAnchor = installTerminalImeCandidateAnchor(terminal)
+  const imeAnchorHandler = installTerminalImeCandidateAnchor(terminal)
 
   return () => {
-    disposeImeCandidateAnchor?.()
+    if (imeAnchorHandler && terminal.element) {
+      terminal.element.removeEventListener('compositionstart', imeAnchorHandler)
+      terminal.element.removeEventListener('compositionupdate', imeAnchorHandler)
+    }
     disposeArabicShapingJoiner()
   }
 }

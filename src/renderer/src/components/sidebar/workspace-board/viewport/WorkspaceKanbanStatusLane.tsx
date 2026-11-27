@@ -14,11 +14,17 @@ import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import WorkspaceKanbanLaneCardList from './WorkspaceKanbanLaneCardList'
+import {
+  DirectoryConversationRows,
+  directoryConversationLabel,
+  useDirectoryConversations
+} from '../../directory-conversations/DirectoryConversations'
 import { serializeWorkspaceLaneFullIds } from '../drag/workspace-kanban-filtered-drop-index'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { getWorkspaceStatusVisualMeta } from '../../workspace-status/presentation/workspace-status'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
+import { useDirectoryConversationWorkflow } from '../../directory-conversations/directory-conversation-workflow'
 
 type WorkspaceKanbanStatusLaneProps = {
   status: WorkspaceStatusDefinition
@@ -26,6 +32,7 @@ type WorkspaceKanbanStatusLaneProps = {
   /** Lane membership before search filtering; defaults to the rendered items. */
   totalCount?: number
   hasQuery?: boolean
+  query?: string
   fullWorktreeIds?: readonly string[]
   repoMap: Map<string, Repo>
   activeWorktreeIdentity: string | null
@@ -56,6 +63,7 @@ function WorkspaceKanbanStatusLane({
   items,
   totalCount,
   hasQuery = false,
+  query = '',
   fullWorktreeIds,
   repoMap,
   activeWorktreeIdentity,
@@ -82,7 +90,17 @@ function WorkspaceKanbanStatusLane({
   const laneScrollRef = useRef<HTMLDivElement | null>(null)
   const meta = getWorkspaceStatusVisualMeta(status, t)
   // Only filtered-away cards justify No matches; intrinsically empty lanes remain Empty.
-  const laneTotalCount = totalCount ?? items.length
+  const workflow = useDirectoryConversationWorkflow()
+  const folderThreads = useDirectoryConversations().filter(
+    ({ sessionId }) => workflow.isVisible(sessionId) && workflow.statusOf(sessionId) === status.id
+  )
+  const phrase = query.trim().toLowerCase()
+  const directoryConversations = folderThreads.filter(
+    (row) =>
+      directoryConversationLabel(row).toLowerCase().includes(phrase) ||
+      row.directory.toLowerCase().includes(phrase)
+  )
+  const laneTotalCount = (totalCount ?? items.length) + folderThreads.length
   const isFiltered = hasQuery && laneTotalCount > 0
   // Memoize full-lane ID serialization to avoid rebuilding large strings on unrelated board renders.
   const laneFullIdsAttribute = useMemo(() => {
@@ -169,7 +187,9 @@ function WorkspaceKanbanStatusLane({
             {status.label}
           </div>
           <div className="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-medium leading-none text-muted-foreground">
-            {isFiltered ? `${items.length} / ${laneTotalCount}` : items.length}
+            {isFiltered
+              ? `${items.length + directoryConversations.length} / ${laneTotalCount}`
+              : items.length + directoryConversations.length}
           </div>
         </div>
         <Tooltip>
@@ -185,6 +205,9 @@ function WorkspaceKanbanStatusLane({
         data-workspace-board-lane-scroll=""
         className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-1.5 py-2 scrollbar-sleek"
       >
+        {directoryConversations.length > 0 ? (
+          <DirectoryConversationRows rows={directoryConversations} onOpen={onActivate} />
+        ) : null}
         {items.length > 0 ? (
           renderCards ? (
             <WorkspaceKanbanLaneCardList
@@ -201,13 +224,13 @@ function WorkspaceKanbanStatusLane({
               onAssignWorkspaceStatus={onAssignWorkspaceStatus}
             />
           ) : null
-        ) : (
+        ) : directoryConversations.length === 0 ? (
           <div className="flex h-20 items-center justify-center rounded-md border border-dashed border-border/70 text-[11px] text-muted-foreground">
             {isFiltered
               ? t('auto.components.sidebar.WorkspaceKanbanStatusLane.2df01a03ff', 'No matches')
               : t('auto.components.sidebar.WorkspaceKanbanStatusLane.8ad104642b', 'Empty')}
           </div>
-        )}
+        ) : null}
         <Tooltip>
           <TooltipTrigger asChild>
             <Button

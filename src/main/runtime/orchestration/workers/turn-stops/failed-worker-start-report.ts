@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
-import { observeWorker } from './worker-presence-report'
+import { reportWorkerTurnStop } from './worker-turn-stop-report'
 
 /** What a failed start left behind, as its residual resources name it. */
 function describeLeftover(residualResources: string): string | undefined {
@@ -58,40 +58,28 @@ export function failedWorkerStartHasOutput(
 export function reportFailedWorkerStart(
   db: OrchestrationDb,
   worker: WorkerDispatchRow,
-  notify: (handle: string, messageType: string) => void,
-  restartCutReason?: string
-): WorkerDispatchRow {
+  notify: (handle: string, messageType: string) => void
+): void {
   const dispatch = db.getDispatchContextById(worker.dispatch_id)
-  if (!dispatch || worker.state !== (restartCutReason ? 'starting' : 'failed')) {
-    return worker
+  if (!dispatch || worker.state !== 'failed') {
+    return
   }
-  let result = worker
-  observeWorker(
+  const settled =
+    dispatch.status === 'failed' || dispatch.status === 'circuit_broken'
+      ? dispatch.status
+      : undefined
+  reportWorkerTurnStop(
     db,
     { kind: 'local', dispatch },
     {
-      presence: 'gone',
-      fence: 'start',
-      legacyStopKey: 'gone',
-      gone: {
-        from: `dispatch:${dispatch.id}`,
-        reason: 'start-failed',
-        cause: restartCutReason ?? worker.last_error ?? undefined,
-        lastOutput: undefined,
-        leftover: describeLeftover(worker.residual_resources),
-        ...(failedWorkerStartHasOutput(db, worker, dispatch) ? {} : { neverStarted: true })
-      },
-      settle: () => {
-        if (restartCutReason) {
-          result = db.failWorkerStart(dispatch.id, worker.stage, restartCutReason)
-        }
-        const status = restartCutReason
-          ? db.getDispatchContextById(dispatch.id)?.status
-          : dispatch.status
-        return status === 'failed' || status === 'circuit_broken' ? status : undefined
-      }
+      from: `dispatch:${dispatch.id}`,
+      reason: 'lost',
+      cause: `it never started: ${worker.last_error ?? 'its start failed'}`,
+      lastOutput: undefined,
+      leftover: describeLeftover(worker.residual_resources),
+      ...(failedWorkerStartHasOutput(db, worker, dispatch) ? {} : { neverStarted: true }),
+      ...(settled ? { settled } : {})
     },
     { getDb: () => db, isWaitingForMail: () => false, notify }
   )
-  return result
 }

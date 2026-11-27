@@ -1,5 +1,3 @@
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   useCallback,
   useEffect,
@@ -12,6 +10,7 @@ import {
   readLocalRuntimeCapabilityObservation,
   subscribeLocalRuntimeCapabilityObservation
 } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { useAppStore } from '@/store/index'
 import {
   capturePRCheckContract,
   type PRCheckContract
@@ -54,10 +53,10 @@ export function useTaskPagePRCheckHydration(
       [localSelected]
     )
   )
-  const runtimeStatuses = useAppStoreWithHostStatuses((_state, statuses) =>
+  const runtimeStatuses = useAppStore((state) =>
     sourceContracts
       .map(({ source, target }) => {
-        const contract = capturePRCheckContract(() => statuses, target, source)
+        const contract = capturePRCheckContract(() => state, target, source)
         return `${contract.scope}:${contract.complete}`
       })
       .join('|')
@@ -103,7 +102,7 @@ export function useTaskPagePRCheckHydration(
         }
         const sourceContext = getTaskPageRepoSourceContext(repo, 'github')
         const runtimeContract = capturePRCheckContract(
-          readRuntimeStatuses,
+          useAppStore.getState,
           getGitHubSourceRuntimeTarget(sourceContext),
           sourceContext
         )

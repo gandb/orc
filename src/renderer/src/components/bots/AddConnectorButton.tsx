@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
-import { LazyAddConnectorDialog } from './lazy-bot-dialogs'
+import { AddConnectorDialog } from './AddConnectorDialog'
 import { useConnectorSetup } from './ConnectorSetupDialogs'
 import { takeConnectorSetup, useConnectorSetupWaiting } from './connector-setup-handoff'
 import type { Bot } from '../../../../shared/bot-types'
@@ -29,17 +29,15 @@ export function AddConnectorButton({
   return (
     <>
       {trigger(() => setOpen(true))}
-      {open ? (
-        <LazyAddConnectorDialog
-          bot={bot}
-          open={open}
-          onOpenChange={setOpen}
-          onAdd={(connector) => {
-            setOpen(false)
-            setup.start(connector)
-          }}
-        />
-      ) : null}
+      <AddConnectorDialog
+        bot={bot}
+        open={open}
+        onOpenChange={setOpen}
+        onAdd={(connector) => {
+          setOpen(false)
+          setup.start(connector)
+        }}
+      />
       {setup.dialogs}
     </>
   )

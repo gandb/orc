@@ -20,7 +20,7 @@ export const readCodexCliVersion: AgentCliVersionReader = (input) =>
 export async function requireSupportedCodexCli(
   input: Parameters<AgentCliVersionReader>[0],
   readVersion: AgentCliVersionReader = readCodexCliVersion
-): Promise<string | null> {
+): Promise<void> {
   const check = await checkAgentCliVersion(input, [CODEX_MINIMUM_SUPPORTED_VERSION], readVersion)
   if (check.status === 'tooOld') {
     throw AgentCliInstallationError.tooOld('codex', check)
@@ -28,7 +28,6 @@ export async function requireSupportedCodexCli(
   if (check.status !== 'ready') {
     console.warn(`[codex-cli-version] Could not verify ${input.program}; allowing structured chat`)
   }
-  return check.version
 }
 
 /** Check every acquired child against the same sealed launch the app-server will use. */
@@ -40,7 +39,7 @@ export function withSupportedCodexCli<
 ): StructuredAgentLaunchResolver<L> {
   return async (request) => {
     const launch = await resolveLaunch(request)
-    const codexVersion = await requireSupportedCodexCli(
+    await requireSupportedCodexCli(
       {
         program: launch.command,
         prefixArgs: launch.prefixArgs,
@@ -49,7 +48,6 @@ export function withSupportedCodexCli<
       },
       readVersion
     )
-    // A shared app-server pool keys on the version, so an upgrade starts new servers.
-    return codexVersion ? { ...launch, codexVersion } : launch
+    return launch
   }
 }

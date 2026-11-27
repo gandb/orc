@@ -17,15 +17,11 @@ import { agentSessionRefusalReasonWords } from '../../../../../../shared/agent-s
 import type { AgentSessionWriteRefusal } from '../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { isStructuredAgentSessionStartFailureRow } from '../../../../../../shared/agent-session/failures/structured-agent-session-start-failure-row-key'
 import { sayAgentSessionFailureTranslated } from './agent-session-failure-words-text'
-import { rowsBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import {
   cliMissingSentence,
   notSignedInSentence
 } from '../../../../../../shared/agent-session/failures/agent-session-availability-sentences'
-import {
-  nativeChatNotSignedInSentence,
-  nativeChatSignInNoticeView
-} from '../../host-access/native-chat-sign-in-notice'
+import { nativeChatAntigravitySignInContent } from '../../host-access/native-chat-antigravity-settings'
 import type { NativeChatComposerNotice } from '../../composer/controls/native-chat-composer-notice'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -80,9 +76,7 @@ export function useNativeChatAvailabilityNotice(input: {
   deliveryNotices?: ReadonlyMap<string, unknown>
 }): NativeChatComposerNotice | null {
   const t = useTranslate()
-  const { unavailable } = input
-  // Both reasons read status rows and ids only, so a streamed reply's text revision keeps them.
-  const journalItems = input.journalItems && rowsBesideStreamedText(input.journalItems)
+  const { unavailable, journalItems } = input
   const key = !unavailable
     ? null
     : unavailable.reason === 'notSignedIn'
@@ -115,24 +109,6 @@ export function useNativeChatAvailabilityNotice(input: {
     return null
   }
   const agentName = structuredAgentLabel(input.agent)
-  const signIn = nativeChatSignInNoticeView(
-    {
-      kind: unavailable.reason,
-      agent: input.agent,
-      account: unavailable.reason === 'notSignedIn' ? unavailable.account : undefined,
-      setup: input.setup
-    },
-    t
-  )
-  // No dismiss: it clears once signed in or once a send says why it wasn't sent.
-  if (signIn) {
-    return {
-      key: 'availability',
-      kind: 'error',
-      text: nativeChatNotSignedInSentence(agentName, t),
-      signIn
-    }
-  }
   return {
     key: 'availability',
     action: nativeChatSetupAction(unavailable.reason, input.setup, t),
@@ -146,13 +122,18 @@ export function useNativeChatAvailabilityNotice(input: {
             },
             sayAgentSessionFailureTranslated
           )
-        : unavailable.reason === 'agentCommandNotRunnable'
-          ? sayAgentSessionFailureTranslated('agentCommandNotRunnable', { agent: agentName })
-          : notSignedInSentence(
-              { agentName },
-              { kind: 'notSignedIn', account: unavailable.account },
-              sayAgentSessionFailureTranslated
-            ),
+        : notSignedInSentence(
+            { agentName },
+            { kind: 'notSignedIn', account: unavailable.account },
+            sayAgentSessionFailureTranslated
+          ),
+    content: nativeChatAntigravitySignInContent(
+      unavailable.reason,
+      input.agent,
+      unavailable.reason === 'notSignedIn' ? unavailable.account : undefined,
+      t,
+      input.setup?.host
+    ),
     onDismiss: () => setDismissal({ key, dismissed: true })
   }
 }

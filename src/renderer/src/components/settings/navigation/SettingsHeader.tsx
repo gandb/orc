@@ -8,8 +8,7 @@ type SettingsHeaderProps = {
   title: string
   subPageTitle?: string
   hostPicker?: ReactNode
-  /** The middle crumb: back from a sub-page to its section. */
-  onParent: () => void
+  onGeneral: () => void
   onClose: () => void
 }
 
@@ -17,7 +16,7 @@ export function SettingsHeader({
   title,
   subPageTitle,
   hostPicker,
-  onParent,
+  onGeneral,
   onClose
 }: SettingsHeaderProps): React.JSX.Element {
   const t = useTranslate()
@@ -35,7 +34,7 @@ export function SettingsHeader({
         </span>
         {subPageTitle ? (
           <>
-            <BreadcrumbButton onClick={onParent}>{title}</BreadcrumbButton>
+            <BreadcrumbButton onClick={onGeneral}>{title}</BreadcrumbButton>
             <span aria-hidden="true" className="text-muted-foreground">
               /
             </span>

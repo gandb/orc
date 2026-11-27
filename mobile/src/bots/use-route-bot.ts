@@ -8,6 +8,7 @@ import {
 } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
+import { readBotAvatarUploads } from './bot-avatar-uploads'
 import { botActivityRead, type SheetActivity, type SheetBot } from './bot-sheet-operations'
 import { mobileBotAvatarSource, type MobileBotAvatarSource } from './host-bot-row-facts'
 import { startHostBotRefresh } from './host-bot-refresh'
@@ -40,8 +41,6 @@ export type RouteBot = {
   /** Counts the reads that may have moved its items (an items or workers notice, reconnect,
    *  foreground), so its item list and page re-read with these only, not with each pane's phase. */
   itemReads: number
-  /** The store key for the route's execution host (`hostBotsKey`). */
-  hostKey: string
 }
 
 /** The notices that can change what an item list or page shows: its items, and their linked workers. */
@@ -67,6 +66,7 @@ export function useRouteBot({
     entry?.bots.find(
       (candidate) => folderWorkspaceKey(candidate.folderWorkspaceId) === worktreeId
     ) ?? null
+  const [uploadUri, setUploadUri] = useState<string | undefined>(undefined)
   const scope = `${hostKey}\n${worktreeId}`
   const [activityScope, setActivityScope] = useState(scope)
   const [activity, setActivity] = useState<SheetActivity | null>(null)
@@ -75,6 +75,7 @@ export function useRouteBot({
   const [reads, setReads] = useState(0)
   const [itemReads, setItemReads] = useState(0)
   const previousScope = useRef(scope)
+  const avatarCache = useRef(new Map<string, string>())
   const readRef = useRef<() => void>(() => {})
   const ready = enabled && client !== null && connState === 'connected'
 
@@ -139,13 +140,16 @@ export function useRouteBot({
           return
         }
         routeBotId = found.id
-        const answer = await botActivityRead.request(client, { botId: found.id }).then(
-          (reply) => readHostMethodReply(reply, botActivityRead.interpret),
-          (error: unknown): HostMethodReply<never> => ({
-            kind: 'failed',
-            message: errorText(error)
-          })
-        )
+        const [uploads, answer] = await Promise.all([
+          readBotAvatarUploads(client, [found], avatarCache.current),
+          botActivityRead.request(client, { botId: found.id }).then(
+            (reply) => readHostMethodReply(reply, botActivityRead.interpret),
+            (error: unknown): HostMethodReply<never> => ({
+              kind: 'failed',
+              message: errorText(error)
+            })
+          )
+        ])
         // A failed read keeps what the sheet shows rather than blanking it.
         if (current) {
           setReads((count) => count + 1)
@@ -153,6 +157,7 @@ export function useRouteBot({
             itemsDue = false
             setItemReads((count) => count + 1)
           }
+          setUploadUri(uploads.get(found.id))
           if (answer.kind === 'answered') {
             setActivity(answer.value.activity)
           } else {
@@ -180,11 +185,10 @@ export function useRouteBot({
       appState: AppState,
       refresh: read,
       listed: () => listedBots,
-      // Until the first read finds the bot, every bot's change could be its. `access`: its waiting
-      // access requests re-read with each route read.
+      // Until the first read finds the bot, every bot's change could be its.
       interest: () => ({
         ...(routeBotId ? { botId: routeBotId } : {}),
-        kinds: [...BOT_VIEW_KINDS, 'items', 'access']
+        kinds: [...BOT_VIEW_KINDS, 'items']
       })
     })
     return () => {
@@ -202,7 +206,7 @@ export function useRouteBot({
   }
   return {
     bot,
-    avatar: mobileBotAvatarSource(bot),
+    avatar: mobileBotAvatarSource(bot, uploadUri),
     activity: activityScope === scope ? activity : null,
     activityLoading: activityScope === scope ? activityLoading : ready,
     activityError: activityScope === scope ? activityError : null,
@@ -211,8 +215,7 @@ export function useRouteBot({
     applyBot,
     refresh,
     reads,
-    itemReads,
-    hostKey
+    itemReads
   }
 }
 

@@ -19,19 +19,13 @@ export type MobileRichMarkdownEditorMessage =
   | { type: 'ready' }
   | { type: 'change'; markdown: string; generation: number }
   | { type: 'openLink'; url: string }
-  | { type: 'formatState'; focused: boolean; active: MobileRichMarkdownCommand[] }
-
-/** Whether the editor has focus, and the toolbar commands whose style is under the caret. */
-export type MobileRichMarkdownFormatState = {
-  focused: boolean
-  active: readonly MobileRichMarkdownCommand[]
-}
+  | { type: 'keyboardInset'; bottom: number }
 
 export type MobileRichMarkdownEditorProps = {
   content: string
   editable: boolean
   onChange: (content: string) => void
-  onFormatStateChange?: (state: MobileRichMarkdownFormatState) => void
+  onKeyboardInsetChange?: (bottom: number) => void
   onOpenLink: (url: string) => void
 }
 

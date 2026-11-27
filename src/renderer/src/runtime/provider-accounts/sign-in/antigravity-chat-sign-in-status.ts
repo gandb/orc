@@ -213,17 +213,17 @@ export async function cancelAntigravityChatSignIn(owner: RuntimeClientTarget): P
   }
 }
 
-/** Sends what Google showed after sign-in, its code or the page's address, to the host's agy.
+/** Sends the address the browser ended on to the host, for a browser on another computer.
  *  Resolves to the host's refusal, empty when it gave no reason, or null once it took it. */
 export async function completeAntigravityChatSignIn(
   owner: RuntimeClientTarget,
-  pasted: string
+  callbackUrl: string
 ): Promise<string | null> {
   const flowId = ownFlowId(owner)
   if (!flowId) {
     return ''
   }
-  return callAntigravityChatSignIn(owner, 'Complete', { flowId, callbackUrl: pasted }).then(
+  return callAntigravityChatSignIn(owner, 'Complete', { flowId, callbackUrl }).then(
     () => null,
     message
   )

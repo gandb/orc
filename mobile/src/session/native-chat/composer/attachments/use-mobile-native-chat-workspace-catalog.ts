@@ -9,10 +9,7 @@ export function useMobileNativeChatWorkspaceCatalog(
     hostId: string
     client: RpcClient | null
     worktreeId: string
-    agentSessionHostSupport?: Pick<
-      StructuredAgentSessionHostSupport,
-      'discoverWorkspaceSkills'
-    > | null
+    agentSessionHostSupport?: StructuredAgentSessionHostSupport | null
   },
   agent: string | null
 ): ReturnType<typeof useMobileNativeChatFileSearch> & ReturnType<typeof useMobileNativeChatSkills> {

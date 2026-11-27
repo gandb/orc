@@ -32,8 +32,6 @@ import {
   getKiroManagedScriptPath,
   getKiroRemoteAgentsDir,
   getKiroRemoteManagedCommand,
-  getKiroRemoteStandaloneManagedCommand,
-  getKiroStandaloneManagedCommand,
   isKiroAgentConfigFileName,
   isKiroHooksConfigSupported,
   KIRO_HOOK_EVENTS,
@@ -213,7 +211,7 @@ export class KiroHookService {
       })
     }
     // V3 applies it to every agent, including the built-in default.
-    installKiroStandaloneHooks(getKiroStandaloneManagedCommand(scriptPath))
+    installKiroStandaloneHooks(command)
     return this.getStatus()
   }
 
@@ -232,7 +230,7 @@ export class KiroHookService {
       const standalone = await installKiroStandaloneHooksRemote(
         sftp,
         getKiroRemoteStandaloneHooksFilePath(remoteHome, kiroHomeDir),
-        getKiroRemoteStandaloneManagedCommand(scriptPath)
+        command
       )
       const fileNames = ((await listRemoteDirectory(sftp, agentsDir)) ?? [])
         .filter(isKiroAgentConfigFileName)

@@ -120,7 +120,11 @@ export async function refreshGitHubChecksTab(
     }
     ctx.setChecksState((current) =>
       current.contextOwner === refreshContextOwner
-        ? updateGitHubChecksTabLocalChecks(resetGitHubChecksTabForSource(current), nextChecks)
+        ? updateGitHubChecksTabLocalChecks(
+            resetGitHubChecksTabForSource(current),
+            nextChecks,
+            observation.owner
+          )
         : current
     )
     ctx.onChecksUpdated(nextChecks)

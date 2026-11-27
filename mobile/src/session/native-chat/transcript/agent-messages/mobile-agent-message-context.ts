@@ -4,8 +4,7 @@ import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
 import {
   agentMessageSavedKind,
-  agentMessageSavedName,
-  resolveAgentMessageSenderName,
+  agentMessageSenderLabel,
   agentMessageSenderView,
   type AgentMessageSenderView
 } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
@@ -72,14 +71,15 @@ export function createMobileAgentMessageSource() {
         listeners.delete(notify)
       }
     },
-    name(sender: Sender): string | null {
+    name(sender: Sender, fallback: string): string {
       const tab = indexed.get(senderKey(sender))?.tab
-      return resolveAgentMessageSenderName({
+      return agentMessageSenderLabel({
         localChat: tab?.type === 'agent-session',
-        botName: sender.bot ? agentMessageSavedName(sender) : null,
+        botName: sender.bot ? sender.name : null,
         customLabel: tab?.title,
         snapshotName: sender.name,
-        tabLabel: tab?.title
+        tabLabel: tab?.title,
+        fallback
       })
     },
     view(sender: Sender | undefined): AgentMessageSenderView {
@@ -129,11 +129,13 @@ export const MobileAgentMessageOpenContext = createContext<
   ((from: AgentMessageSource, sender: Sender) => void) | undefined
 >(undefined)
 const noopSubscribe = () => () => {}
-export function useMobileAgentMessageName(sender: Sender | undefined): string | null {
+export function useMobileAgentMessageName(sender: Sender, fallback: string): string {
   const source = useContext(MobileAgentMessageContext)
   const read = useCallback(
-    () => (sender && source ? source.name(sender) : agentMessageSavedName(sender)),
-    [source, sender]
+    () =>
+      source?.name(sender, fallback) ??
+      agentMessageSenderLabel({ localChat: false, snapshotName: sender.name, fallback }),
+    [source, sender, fallback]
   )
   return useSyncExternalStore(source?.subscribe ?? noopSubscribe, read, read)
 }

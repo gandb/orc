@@ -5,7 +5,8 @@ import { setRuntimeDesktopSurface } from '../runtime/construction/runtime-deskto
 import { installElectronBrowserCommands } from './electron-browser-commands'
 import { electronHttpClient } from './electron-http-client'
 import { setMainHttpClient } from '../network/http-client'
-import { setSpeechServiceFactoriesLoader } from '../speech/speech-runtime-service'
+import { electronSpeechServiceFactories } from './electron-speech-services'
+import { setSpeechServiceFactories } from '../speech/speech-runtime-service'
 import { setWorktreeWatcherRemoval } from '../workspaces/removal/worktree-watcher-removal'
 import { desktopWorktreeWatcherRemoval } from '../ipc/filesystem/watchers/filesystem-watcher'
 import { setDefaultProxySessionResolver } from '../network/electron-default-proxy-session'
@@ -26,9 +27,7 @@ export function installElectronNativeServices(): void {
   // Desktop integrations use Chromium networking; Node differs in proxy environment and user agent.
   setMainHttpClient(electronHttpClient)
   // Only Electron supplies streaming speech services; other hosts reject speech calls.
-  setSpeechServiceFactoriesLoader(() =>
-    import('./electron-speech-services').then((module) => module.electronSpeechServiceFactories)
-  )
+  setSpeechServiceFactories(electronSpeechServiceFactories)
   setWorktreeWatcherRemoval(desktopWorktreeWatcherRemoval)
   installElectronJournalReaderHost()
   installElectronHeavyWorkerHost()

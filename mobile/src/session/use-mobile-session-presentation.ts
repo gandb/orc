@@ -1,6 +1,10 @@
 import { useMemo } from 'react'
 import type { MobileAnimatedInterpolation } from '../platform/animated-handles'
-import { useRelayRecoveryStatus } from '../transport/connection/client-context-connection-metrics'
+import {
+  classifyConnection,
+  isConnectionOutage,
+  verdictDisplayLabel
+} from '../transport/connection/connection-health'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useInitialSessionTerminalAutoCreate } from '../terminal/session/creation/use-initial-session-terminal-autocreate'
 import { MOBILE_SESSION_STATUS_LABELS } from '../transport/connection/mobile-session-connection-copy'
@@ -8,30 +12,14 @@ import type { MobileSessionBulkCloseModel } from './tabs/use-mobile-session-bulk
 import { useReducedMotionEnabled } from '../platform/accessibility/use-reduced-motion'
 import { useDirectionPadAvailable, useShellSideRail } from '../layout/use-shell-side-rail'
 import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
-import {
-  isSessionErrorVerdict,
-  sessionConnectionVerdict,
-  sessionRetryAvailable,
-  sessionStatusDot,
-  sessionStatusLine
-} from './session-connection-verdict'
 
 // The toast rises this far as it fades in; Reduce Motion keeps the fade alone.
 const TOAST_RISE_PX = 8
-
-function sessionPlaceLabel(name: string, branch: string | null, repo: string | null) {
-  if (branch && branch !== name) {
-    return branch
-  }
-  return repo && repo !== name ? repo : branch
-}
 
 export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel) {
   const t = useMobileTranslation()
   const {
     created,
-    hostId,
-    hostName,
     worktreeId,
     router,
     insets,
@@ -72,42 +60,32 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
   })
 
   // Offer explicit retry after reconnect backoff reaches 90s so recovery need not wait for the next attempt.
-  const relayRecovery = useRelayRecoveryStatus(hostId)
-  const connectionVerdict = sessionConnectionVerdict({
+  const connectionVerdict = classifyConnection({
     state: connState,
     reconnectAttempts,
     lastConnectedAt,
-    endpoint: hostEndpoint,
-    hostName,
-    ...relayRecovery
+    endpoint: hostEndpoint
   })
-  // Errors, refused pairings included, keep the title block visible beside side-rail tabs.
-  const connectionEscalated = isSessionErrorVerdict(connectionVerdict)
-  const showConnectionRetry = sessionRetryAvailable(connectionVerdict, forceReconnectHost !== null)
+  const connectionEscalated = isConnectionOutage(connectionVerdict)
+  const showConnectionRetry = connectionEscalated && forceReconnectHost !== null
 
   // Delay reconnect header changes so brief self-healing drops cannot flicker the label.
   const presentedConnState = useCalmConnectionState(connState, lastConnectedAt)
   // A session with nothing to draw says it is offline instead of showing an empty frame.
   const showOfflineState = presentedConnState !== 'connected' && nothingActive
-  const statusLine = sessionStatusLine({
-    verdict: connectionVerdict,
-    presentedConnState,
-    pendingPath: relayRecovery.pendingPath,
-    retryShown: showConnectionRetry
-  })
-  const statusDot = sessionStatusDot({ verdict: connectionVerdict, connState, presentedConnState })
   const terminalSummary =
-    statusLine === null
+    presentedConnState === 'connected'
       ? showLoadingState && visibleTabs.length === 0
         ? t('session.presentation.loadingTabs', 'Loading tabs')
-        : // The tab count lives in the tab bar, so the header names the branch, or the project when the branch repeats the title.
-          (sessionPlaceLabel(scope.worktreeName, scope.worktreeBranch, scope.worktreeRepo) ??
-          MOBILE_SESSION_STATUS_LABELS.connected)
-      : statusLine.withRetrySuffix
+        : // The tab count lives in the tab bar, so the header names the branch instead.
+          (scope.worktreeBranch ?? MOBILE_SESSION_STATUS_LABELS.connected)
+      : showConnectionRetry
         ? t('session.presentation.tapToRetry', '{{status}} — tap to retry', {
-            status: statusLine.label
+            status: verdictDisplayLabel(connectionVerdict)
           })
-        : statusLine.label
+        : connectionEscalated
+          ? verdictDisplayLabel(connectionVerdict)
+          : MOBILE_SESSION_STATUS_LABELS[presentedConnState]
 
   const [sideRail, padAvailable] = [useShellSideRail(), useDirectionPadAvailable()]
   const dockShown =
@@ -135,7 +113,6 @@ export function useMobileSessionPresentation(scope: MobileSessionBulkCloseModel)
     connectionVerdict,
     showConnectionRetry,
     connectionEscalated,
-    statusDot,
     terminalSummary,
     dockBottomInset,
     toastRise

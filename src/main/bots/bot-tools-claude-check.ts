@@ -3,20 +3,11 @@ import { openClaudeStreamJsonConnection } from '../claude/claude-stream-json-con
 import type { BotToolProblem } from '../../shared/bot-tools'
 import { claudeLaunchServers } from './bot-tools-claude'
 import type { BotToolsCli } from './bot-tools-host'
-import { noteClaudeMcpConfigRefused } from '../mcp-servers/mcp-agent-problems'
-import type { SessionMcpTools } from '../mcp-servers/session-mcp-tools'
-import {
-  CLAUDE_MCP_CONFIG_FLAG,
-  claudeManagedSettingsRefuse
-} from '../claude/cli-capabilities/claude-cli-flag-support'
-
-/** Why the bot's tools are off when its owner's organization refuses --mcp-config. */
-const REFUSED_BY_MANAGED_SETTINGS =
-  "Off: your organization's Claude Code managed settings refuse MCP servers."
+import type { BotLaunchTools } from './bot-launch-tools'
 
 export async function claudeBotToolProblems(
   cli: BotToolsCli,
-  tools: SessionMcpTools,
+  tools: BotLaunchTools,
   signal?: AbortSignal
 ): Promise<Map<string, BotToolProblem>> {
   const servers = tools.servers
@@ -28,8 +19,7 @@ export async function claudeBotToolProblems(
     options: {
       settingSources: ['user', 'project', 'local'],
       settings: { disableAllHooks: true },
-      mcpServers: claudeLaunchServers(tools),
-      mcpServersDelivery: 'argv'
+      mcpServers: claudeLaunchServers(tools)
     }
   })
   // Aborting closes the CLI at once, failing a status request still under way.
@@ -42,10 +32,7 @@ export async function claudeBotToolProblems(
     do {
       signal?.throwIfAborted()
       problems = new Map(servers.map((server) => [server.name, { kind: 'unconfirmed' }]))
-      const statuses = await connection.mcpServerStatus()
-      // Claude took --mcp-config and answered: managed settings don't refuse Orca's servers now.
-      noteClaudeMcpConfigRefused(false)
-      for (const server of statuses) {
+      for (const server of await connection.mcpServerStatus()) {
         if (!problems.has(server.name)) {
           continue
         }
@@ -62,19 +49,9 @@ export async function claudeBotToolProblems(
       }
       await delay(100, undefined, { signal })
     } while (Date.now() < deadline)
-  } catch (error) {
+  } catch {
     signal?.throwIfAborted()
-    if (!claudeManagedSettingsRefuse(error, CLAUDE_MCP_CONFIG_FLAG.option)) {
-      throw new Error('Claude Code could not check the tools. Check its setup and try again.')
-    }
-    noteClaudeMcpConfigRefused(true)
-    // Chats start without these tools then, so each row says why instead of a failed check.
-    problems = new Map(
-      servers.map((server) => [
-        server.name,
-        { kind: 'failed', detail: REFUSED_BY_MANAGED_SETTINGS }
-      ])
-    )
+    throw new Error('Claude Code could not check the tools. Check its setup and try again.')
   } finally {
     signal?.removeEventListener('abort', closeOnAbort)
     closed = await connection.close()

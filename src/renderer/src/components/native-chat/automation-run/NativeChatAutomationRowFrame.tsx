@@ -1,10 +1,6 @@
 import type { ReactNode, Ref } from 'react'
 import type { AutomationRowMark } from '../../../../../shared/automations/automation-chat-row'
 import { NativeChatEventRow } from '../messages/events/NativeChatEventRow'
-import {
-  NATIVE_CHAT_INLINE_NAME,
-  NATIVE_CHAT_ROW_SHARE
-} from '../messages/events/native-chat-inline-chip'
 import { NativeChatAutomationMark } from './NativeChatAutomationMark'
 
 /** An opened row's section heading, and its muted lines. */
@@ -61,17 +57,14 @@ export function NativeChatAutomationRowFrame({
       clampDetails={clampDetails}
       details={children}
     >
-      <span className="flex min-w-0 items-center">
-        <span className="shrink-0 whitespace-pre">
+      {/* The status keeps its own line when the name needs the width, so neither is cut short. */}
+      <span className="flex flex-wrap gap-x-1">
+        <span className="line-clamp-2 min-w-0 [overflow-wrap:anywhere]">
           {lead}
           {leadIsVerb ? ' ' : ' · '}
+          <span className="text-chat-foreground">{name}</span>
         </span>
-        <span className={NATIVE_CHAT_INLINE_NAME} title={name}>
-          {name}
-        </span>
-        {status ? (
-          <span className={`${NATIVE_CHAT_ROW_SHARE} whitespace-pre`}>{` · ${status}`}</span>
-        ) : null}
+        {status ? <span className="max-w-full truncate">· {status}</span> : null}
       </span>
     </NativeChatEventRow>
   )

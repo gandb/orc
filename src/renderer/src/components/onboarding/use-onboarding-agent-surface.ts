@@ -8,11 +8,7 @@ import {
   useHostStructuredAgentsVersion
 } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import { recomputeOn } from '@/lib/recompute-on'
-import {
-  agentLaunchRouteStoreFor,
-  type ProspectiveWorkspace
-} from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import {
   readChatProgram,
   resolveChatProgramContext
@@ -60,11 +56,10 @@ export function useChatAgentDetection() {
     chatProviderAgents(LOCAL_EXECUTION_HOST_ID, undefined)
   )
   // Custom commands and downloaded runtimes can run Chat without a CLI on PATH.
-  const chatReady = useAppStoreWithHostStatuses((appState, statuses) => {
-    const state = agentLaunchRouteStoreFor(appState, statuses)
+  const chatReady = useAppStore((state) => {
     const context = resolveChatProgramContext(state, CHAT_HOST)
     return chatAgents
-      .filter((agent) => readChatProgram(statuses, agent, context, nativeDetected) === 'available')
+      .filter((agent) => readChatProgram(state, agent, context, nativeDetected) === 'available')
       .join(',')
   })
   // Chat never runs in WSL, so only native installs count; null while detection is pending.

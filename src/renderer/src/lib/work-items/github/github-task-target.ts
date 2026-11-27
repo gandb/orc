@@ -1,4 +1,3 @@
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { normalizeGhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
 import { githubTaskBinding } from './github-task-observation'
 import type {
@@ -97,14 +96,14 @@ export function captureGitHubTaskTarget(
 }
 /** Pins a request to the machine and runtime its binding was captured on. */
 export function githubTaskRpcOptions(
-  readStatuses: () => RuntimeStatuses,
+  get: () => Pick<AppState, 'runtimeStatusByEnvironmentId'>,
   { route, pairingRevision }: HostIdentityFence
 ) {
   return {
     expectedEnvironmentPairingRevision: pairingRevision,
     expectedEnvironmentRuntimeId:
       route.target.kind === 'environment'
-        ? readStatuses().get(route.target.environmentId)?.status?.runtimeId
+        ? get().runtimeStatusByEnvironmentId.get(route.target.environmentId)?.status?.runtimeId
         : undefined
   }
 }

@@ -39,8 +39,8 @@ export function createKeyedTrailingEdgeCoalescer(
     emit(key)
   }
 
-  const arm = (key: string, remainingMs: number): ReturnType<typeof setTimeout> => {
-    const timer = setTimeout(() => fire(key), Math.min(options.flushMs, remainingMs))
+  const arm = (key: string): ReturnType<typeof setTimeout> => {
+    const timer = setTimeout(() => fire(key), options.flushMs)
     if (typeof timer.unref === 'function') {
       timer.unref()
     }
@@ -49,20 +49,18 @@ export function createKeyedTrailingEdgeCoalescer(
 
   return {
     schedule(key: string): void {
-      // Monotonic so a wall-clock change cannot move the maxWaitMs deadline.
-      const now = performance.now()
+      const now = Date.now()
       const existing = pending.get(key)
       if (existing) {
-        const remainingMs = options.maxWaitMs - (now - existing.firstScheduledAt)
-        if (remainingMs <= 0) {
+        if (now - existing.firstScheduledAt >= options.maxWaitMs) {
           fire(key)
           return
         }
         clearTimeout(existing.timer)
-        existing.timer = arm(key, remainingMs)
+        existing.timer = arm(key)
         return
       }
-      pending.set(key, { timer: arm(key, options.maxWaitMs), firstScheduledAt: now })
+      pending.set(key, { timer: arm(key), firstScheduledAt: now })
     },
     cancel(key: string): void {
       clear(key)

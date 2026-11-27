@@ -8,19 +8,10 @@ import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { getChatBehaviorEntriesByKey } from './chat-behavior-search'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
-import {
-  getHostSettingUnsupportedNote,
-  getHostSettingUpdateFailedMessage,
-  useHostSetting,
-  useSettingsHostLabel
-} from '../host-scope/use-host-setting'
 
 type NativeChatShellEnvironmentSettingProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void
-  /** The host whose chat agents inherit its login-shell environment. */
-  hostScope: SettingsHostScope
 }
 
 const NAME_INPUT_ID = 'settings-native-chat-shell-environment-name'
@@ -136,45 +127,30 @@ function ShellEnvironmentNamesField({
 
 export function NativeChatShellEnvironmentSetting({
   settings,
-  updateSettings,
-  hostScope
+  updateSettings
 }: NativeChatShellEnvironmentSettingProps): React.JSX.Element {
   const t = useTranslate()
+  const inheritAll = settings.nativeChatInheritShellEnvironment !== false
+  const savedNames = settings.nativeChatShellEnvironmentVariables ?? []
   const entry = getChatBehaviorEntriesByKey().shellEnvironment
-  const hostLabel = useSettingsHostLabel(hostScope.target)
-  const hostArgs = {
-    owner: hostScope.target,
-    localSettings: settings,
-    updateLocalSettings: updateSettings,
-    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
-  }
-  const inherit = useHostSetting({ ...hostArgs, settingKey: 'nativeChatInheritShellEnvironment' })
-  const names = useHostSetting({ ...hostArgs, settingKey: 'nativeChatShellEnvironmentVariables' })
-  const ready =
-    hostScope.available && inherit.setting.state === 'ready' && names.setting.state === 'ready'
-  const unsupported =
-    inherit.setting.state === 'unsupported' || names.setting.state === 'unsupported'
-  const inheritAll = inherit.setting.state !== 'ready' || inherit.setting.value
-  const savedNames = names.setting.state === 'ready' ? names.setting.value : []
 
   return (
     <div className="space-y-3 pb-3">
       <SettingsSwitchRow
         className="pb-0"
         label={entry.title}
-        description={unsupported ? getHostSettingUnsupportedNote(hostLabel, t) : entry.description}
+        description={entry.description}
         checked={inheritAll}
-        disabled={!ready}
         ariaLabel={t(
           'auto.components.settings.ExperimentalPane.nativeChat.shellEnvToggleLabel',
           'Toggle using your shell environment'
         )}
-        onChange={() => void inherit.update(!inheritAll)}
+        onChange={() => updateSettings({ nativeChatInheritShellEnvironment: !inheritAll })}
       />
-      {inheritAll || !ready ? null : (
+      {inheritAll ? null : (
         <ShellEnvironmentNamesField
           savedNames={savedNames}
-          onChange={(next) => void names.update(next)}
+          onChange={(names) => updateSettings({ nativeChatShellEnvironmentVariables: names })}
         />
       )}
     </div>

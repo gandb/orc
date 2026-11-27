@@ -49,13 +49,8 @@ export function getForegroundTerminalTabIds(): string[] {
   )
 }
 
-/** Every tab's last foreground time, or only `onlyTabId`'s for a one-pane check. */
-export function getForegroundTerminalTabLastSeenAtById(onlyTabId?: string): Record<string, number> {
-  if (onlyTabId === undefined) {
-    return Object.fromEntries(foregroundTerminalTabLastSeenAtById)
-  }
-  const lastSeenAt = foregroundTerminalTabLastSeenAtById.get(onlyTabId)
-  return lastSeenAt === undefined ? {} : { [onlyTabId]: lastSeenAt }
+export function getForegroundTerminalTabLastSeenAtById(): Record<string, number> {
+  return Object.fromEntries(foregroundTerminalTabLastSeenAtById)
 }
 
 // Purge retired tab timestamps on tab/worktree removal; IDs never recur and would otherwise accumulate all session.
@@ -63,6 +58,12 @@ export function forgetForegroundTerminalTabs(tabIds: Iterable<string>): void {
   for (const tabId of tabIds) {
     foregroundTerminalTabLastSeenAtById.delete(tabId)
   }
+}
+
+export function resetForegroundTerminalTabIdsForTests(): void {
+  explicitForegroundTerminalTabIds = new Set()
+  visibleTerminalTabClaimsByToken.clear()
+  foregroundTerminalTabLastSeenAtById.clear()
 }
 
 function refreshExitedForegroundTerminalTabLastSeen(

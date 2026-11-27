@@ -18,8 +18,6 @@ import { RuntimeAddServerDialog } from '../pairing/runtime-add-server-dialog'
 import { RuntimeDefaultHostRow } from './runtime-default-host-row'
 import { RuntimeInstallServerDialog } from '../managed-servers/runtime-install-server-dialog'
 import { RuntimeServerList } from '../server-rows/runtime-server-list'
-import { RuntimeServerListHeader } from '../server-rows/runtime-server-list-header'
-import { RuntimeShareComputerSection } from '../pairing/runtime-share-computer-section'
 import { useRuntimeServersPage } from '../runtime-servers-page-context'
 import { WslHostsSection } from '../../wsl/hosts/WslHostsSection'
 import { useManagedServerCatalog } from '../managed-servers/use-managed-server-catalog'
@@ -44,7 +42,7 @@ export function RuntimeEnvironmentsPane({
   addServerIntentSignal
 }: RuntimeEnvironmentsPaneProps): React.JSX.Element {
   const t = useTranslate()
-  const { dialog, setDialog, restoreAddFocus } = useRuntimeServersPage()
+  const { dialog, setDialog } = useRuntimeServersPage()
   const [pendingSwitchValue, setPendingSwitchValue] = useState<string | null>(null)
   const [pendingRemove, setPendingRemove] = useState<PublicKnownRuntimeEnvironment | null>(null)
   const remoteServerUpdates = useAppStore((state) => state.remoteServerUpdates)
@@ -193,8 +191,6 @@ export function RuntimeEnvironmentsPane({
       keywords={searchEntry.keywords}
       className="max-w-none space-y-6"
     >
-      {canGeneratePairingUrl ? <RuntimeShareComputerSection /> : null}
-
       <RuntimeDefaultHostRow
         allowLocalRuntime={allowLocalRuntime}
         activeValue={activeValue}
@@ -203,38 +199,34 @@ export function RuntimeEnvironmentsPane({
         onValueChange={requestSwitch}
       />
 
-      <div className="space-y-2">
-        <RuntimeServerListHeader />
-        <RuntimeServerList
-          environments={environments}
-          detailsByEnvironmentId={detailsByEnvironmentId}
-          activeRuntimeEnvironmentId={settings.activeRuntimeEnvironmentId}
-          remoteServerUpdates={remoteServerUpdates}
-          remoteServerUpdatesRunning={remoteServerUpdatesRunning}
-          connectingId={connectingId}
-          switchingValue={switchingValue}
-          disconnectingId={disconnectingId}
-          removingId={removingId}
-          isBusy={isBusy}
-          managedCatalog={managedCatalog}
-          onOpenUpdate={() => setRemoteServerUpdateDialogOpen(true)}
-          onConnect={(environment) => void connectEnvironment(environment)}
-          onDisconnect={(environment) => void disconnectEnvironment(environment)}
-          onRemove={(environment) => {
-            setRemoveError(null)
-            setPendingRemove(environment)
-          }}
-          onMakeDefault={(environment) => requestSwitch(environment.id)}
-          onCheckForUpdates={(options) => {
-            setRemoteServerUpdateDialogOpen(true)
-            void refreshRemoteServerUpdates(options)
-          }}
-          onRecheck={() => void loadEnvironments()}
-          rechecking={isLoading}
-          onChanged={reloadAll}
-          onPasteAccessLink={(trigger) => setDialog('add', trigger)}
-        />
-      </div>
+      <RuntimeServerList
+        environments={environments}
+        detailsByEnvironmentId={detailsByEnvironmentId}
+        activeRuntimeEnvironmentId={settings.activeRuntimeEnvironmentId}
+        remoteServerUpdates={remoteServerUpdates}
+        remoteServerUpdatesRunning={remoteServerUpdatesRunning}
+        connectingId={connectingId}
+        switchingValue={switchingValue}
+        disconnectingId={disconnectingId}
+        removingId={removingId}
+        isBusy={isBusy}
+        managedCatalog={managedCatalog}
+        onOpenUpdate={() => setRemoteServerUpdateDialogOpen(true)}
+        onConnect={(environment) => void connectEnvironment(environment)}
+        onDisconnect={(environment) => void disconnectEnvironment(environment)}
+        onRemove={(environment) => {
+          setRemoveError(null)
+          setPendingRemove(environment)
+        }}
+        onMakeDefault={(environment) => requestSwitch(environment.id)}
+        onCheckForUpdates={(options) => {
+          setRemoteServerUpdateDialogOpen(true)
+          void refreshRemoteServerUpdates(options)
+        }}
+        onRecheck={() => void loadEnvironments()}
+        rechecking={isLoading}
+        onChanged={reloadAll}
+      />
 
       {managedCatalog.loadFailed ? (
         <p className="text-xs text-destructive">
@@ -262,7 +254,6 @@ export function RuntimeEnvironmentsPane({
           setAddServerFailure(null)
         }}
         onClose={closeAddServerForm}
-        onCloseAutoFocus={restoreAddFocus}
         onSubmit={(allowLoopback) => void addEnvironment(allowLoopback)}
       />
 

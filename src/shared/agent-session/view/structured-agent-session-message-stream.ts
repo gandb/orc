@@ -1,5 +1,3 @@
-import { noteRevisedInPlace, positionsRevisedFrom } from './revised-in-place-lists'
-import { onlyStreamedTextChanged } from './structured-agent-session-streamed-text-rows'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -21,7 +19,6 @@ import {
   sameQuestionTurnBoundary
 } from '../../native-chat/transcript/messages/structured-agent-question-projection'
 import { projectStructuredItemsToNativeChat } from './structured-agent-session-projection'
-import { deliveredAgentMailRow } from './structured-agent-session-echo-rows'
 import {
   projectStructuredAgentSessionMessageRows,
   type StructuredAgentSessionItemProjector,
@@ -85,25 +82,15 @@ function reuseMessages(
   items: readonly AgentJournalRenderItem[],
   projectItems: StructuredAgentSessionItemProjector
 ): MessageStream | null {
-  // Stopped sends are placed among the rows, so only a revision of a reply's streamed text keeps
-  // them where they were; any other change (a turn's opener corrected) places them again.
-  if (
-    items.length < previous.items.length ||
-    (previous.hasStoppedSends && items.length !== previous.items.length)
-  ) {
+  if (previous.hasStoppedSends || items.length < previous.items.length) {
     return null
   }
   let output: NativeChatMessage[] | null = null
-  const revisedAt: number[] = []
-  // A revision in place names its rows; anything else is compared row by row.
-  for (const index of positionsRevisedFrom(items, previous.items) ?? previous.items.keys()) {
+  for (let index = 0; index < previous.items.length; index += 1) {
     const before = previous.items[index]!
     const item = items[index]!
     if (before === item) {
       continue
-    }
-    if (previous.hasStoppedSends && !onlyStreamedTextChanged(before, item)) {
-      return null
     }
     if (
       !drawsOnlyItsOwnRow(before) ||
@@ -122,30 +109,20 @@ function reuseMessages(
       continue
     }
     const at = previous.rowAt.get(old.id)
-    const drawn = at === undefined ? undefined : previous.output[at]
-    // A delivered agent message is drawn with its queued id; it is the same row.
-    const queuedId = drawn !== old ? drawn?.queuedMessageId : undefined
     if (
       at === undefined ||
-      (drawn !== old && (!queuedId || deliveredAgentMailRow(old, queuedId) !== drawn)) ||
+      previous.output[at] !== old ||
       !independentRow(old) ||
       !independentRow(row) ||
       !sameNativeChatRowPlacement(old, row)
     ) {
       return null
     }
-    ;(output ??= previous.output.slice())[at] = queuedId
-      ? deliveredAgentMailRow(row, queuedId)
-      : row
-    revisedAt.push(at)
+    ;(output ??= previous.output.slice())[at] = row
   }
   const appended = items.slice(previous.items.length)
   if (appended.length === 0) {
-    if (!output) {
-      return { ...previous, items }
-    }
-    noteRevisedInPlace(output, previous.output, revisedAt)
-    return { ...previous, items, output }
+    return output ? { ...previous, items, output } : { ...previous, items }
   }
   if (
     appended.some(

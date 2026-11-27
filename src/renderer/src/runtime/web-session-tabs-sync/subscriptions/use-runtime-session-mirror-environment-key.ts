@@ -1,8 +1,7 @@
 import { useMemo } from 'react'
-import { shallow } from 'zustand/shallow'
+import { useShallow } from 'zustand/react/shallow'
 import { getReachableRuntimeSessionMirrorTargets } from '@/runtime/web-session-tabs-sync/subscriptions/runtime-session-mirror-targets'
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { useAppStore } from '@/store/index'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -17,14 +16,13 @@ export type RuntimeSessionMirrorTargetInputs = Pick<
   | 'projectGroups'
   | 'restoredRuntimeHostIdByWorkspaceSessionKey'
   | 'runtimeEnvironments'
+  | 'runtimeStatusByEnvironmentId'
 > & {
   activeRuntimeEnvironmentId: string | null
-  runtimeStatusByEnvironmentId: RuntimeStatuses
 }
 
 export function selectRuntimeSessionMirrorTargetInputs(
-  state: AppState,
-  statuses: RuntimeStatuses
+  state: AppState
 ): RuntimeSessionMirrorTargetInputs {
   return {
     activeRuntimeEnvironmentId: state.settings?.activeRuntimeEnvironmentId ?? null,
@@ -34,7 +32,7 @@ export function selectRuntimeSessionMirrorTargetInputs(
     projectGroups: state.projectGroups,
     restoredRuntimeHostIdByWorkspaceSessionKey: state.restoredRuntimeHostIdByWorkspaceSessionKey,
     runtimeEnvironments: state.runtimeEnvironments,
-    runtimeStatusByEnvironmentId: statuses
+    runtimeStatusByEnvironmentId: state.runtimeStatusByEnvironmentId
   }
 }
 
@@ -73,7 +71,7 @@ export function buildRuntimeSessionMirrorEnvironmentKeys(
 
 export function useRuntimeSessionMirrorEnvironmentKeys(): RuntimeSessionMirrorEnvironmentKeys {
   // Agent/tab writes are hot; rescan ownership only when its sources change.
-  const inputs = useAppStoreWithHostStatuses(selectRuntimeSessionMirrorTargetInputs, shallow)
+  const inputs = useAppStore(useShallow(selectRuntimeSessionMirrorTargetInputs))
   const {
     activeRuntimeEnvironmentId,
     repos,

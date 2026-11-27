@@ -1,6 +1,5 @@
 import React from 'react'
 import {
-  GitGraph,
   List,
   ListTree,
   MessageSquare,
@@ -25,7 +24,7 @@ import { useAppStore } from '@/store'
 import { unnestWorktrees } from '../../../sidebar/workspace-actions/parenting/worktree-unnest'
 import { useSourceControlScopeOwner } from './worktree-scope'
 
-export type SourceControlPanelActions = {
+type PanelActions = {
   sourceControlViewMode: SourceControlViewMode
   viewModeToggleDisabled: boolean
   onToggleViewMode: () => void
@@ -34,19 +33,14 @@ export type SourceControlPanelActions = {
   branchCompareRefreshDisabled: boolean
   diffCommentCount: number
   onExpandNotes: () => void
-  /** Absent where the context has no Git history (folders). */
-  onOpenGitGraph?: () => void
-  gitGraphDisabled: boolean
 }
 
 export function SourceControlHeaderOverflowMenu({
   panelActions,
-  worktree,
-  triggerClassName
+  worktree
 }: {
-  panelActions?: SourceControlPanelActions
+  panelActions?: PanelActions
   worktree?: Worktree
-  triggerClassName?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const scopeOwner = useSourceControlScopeOwner()
@@ -65,7 +59,7 @@ export function SourceControlHeaderOverflowMenu({
               type="button"
               variant="ghost"
               size="icon-xs"
-              className={triggerClassName ?? (ownerWorktree ? 'size-6' : 'size-7')}
+              className={ownerWorktree ? 'size-6' : 'size-7'}
               aria-label={t(
                 'auto.components.right.sidebar.SourceControl.f71c4a8d90',
                 'More source control actions'
@@ -96,15 +90,6 @@ export function SourceControlHeaderOverflowMenu({
               )}
               {viewModeLabel}
             </DropdownMenuItem>
-            {panelActions.onOpenGitGraph ? (
-              <DropdownMenuItem
-                disabled={panelActions.gitGraphDisabled}
-                onSelect={panelActions.onOpenGitGraph}
-              >
-                <GitGraph className="size-3.5" />
-                {t('auto.components.right.sidebar.SourceControl.gitGraphButton', 'Graph')}
-              </DropdownMenuItem>
-            ) : null}
             <DropdownMenuItem onSelect={panelActions.onChangeBaseRef}>
               <Settings2 className="size-3.5" />
               {t('auto.components.right.sidebar.SourceControl.476b77745b', 'Change Base Ref')}…

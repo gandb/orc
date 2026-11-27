@@ -1,6 +1,5 @@
 import {
   getRepoExecutionHostId,
-  isRemoteExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
@@ -99,17 +98,6 @@ export type TerminalNotificationBinding = {
   workspaceOwner?: NotificationWorkspaceOwner
 }
 
-// Never names this computer: a local machine mute must not silence work proven to run elsewhere.
-function remoteWorkspaceNotificationOwner(
-  state: SubjectOwnerState,
-  workspaceId: string
-): NotificationWorkspaceOwner | null {
-  const owner = resolveNotificationTabOwner(state, { worktreeId: workspaceId })
-  return owner?.runtimeEnvironmentId || isRemoteExecutionHostId(owner?.executionHostId)
-    ? owner
-    : null
-}
-
 export function resolveTerminalNotificationOwner(
   state: SubjectOwnerState,
   workspaceId: string,
@@ -142,20 +130,13 @@ export function resolveTerminalNotificationOwner(
       workspaceId,
       ptyId
     )
-    // A known tab still owns delayed delivery after its PTY binding disappears.
-    const tabOwner =
-      binding.kind === 'none' && notificationTab
-        ? resolveNotificationTabOwner(state, notificationTab)
-        : null
-    if (tabOwner) {
-      return tabOwner
+    if (binding.kind !== 'owned') {
+      // A known tab still owns delayed delivery after its PTY binding disappears.
+      const tab = binding.kind === 'none' ? notificationTab : undefined
+      return tab ? resolveNotificationTabOwner(state, tab) : null
     }
-    // A null owner bypasses machine mute, so a prefixed id names its machine even when unbound.
     const transportHost = getPtyExecutionHost(ptyId)
     if (transportHost === 'foreign') {
-      return remoteWorkspaceNotificationOwner(state, workspaceId)
-    }
-    if (!transportHost && binding.kind !== 'owned') {
       return null
     }
     // A currently bound, unprefixed PTY belongs to this client's IPC transport.
@@ -173,6 +154,5 @@ export function resolveTerminalNotificationOwner(
       ? workspaceOwner
       : transportOwner
   }
-  const tabOwner = notificationTab ? resolveNotificationTabOwner(state, notificationTab) : null
-  return tabOwner ?? remoteWorkspaceNotificationOwner(state, workspaceId)
+  return notificationTab ? resolveNotificationTabOwner(state, notificationTab) : null
 }

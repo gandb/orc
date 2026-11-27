@@ -1,5 +1,4 @@
 import type { AgentSessionMutationResult } from '../../../../../src/shared/agent-session/agent-session-wire'
-import { RpcRefusedError } from '../../../transport/rpc/rpc-refused-error'
 import type {
   AgentSessionWireRefusalCode,
   AgentSessionRefusalReference
@@ -47,6 +46,17 @@ export type StructuredAgentSessionMutate = <TValue>(
   fields: Record<string, unknown>
 ) => Promise<StructuredAgentSessionMutationResult<TValue>>
 
+class AgentSessionRpcResponseError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+    /** A thrown refusal's reason rides here; its message is only the bare code. */
+    readonly data?: unknown
+  ) {
+    super(message)
+  }
+}
+
 export function agentSessionReadFailureRefusal(failure: unknown) {
   return readAgentSessionErrorRefusal(
     typeof failure === 'object' && failure !== null && 'error' in failure ? failure.error : failure
@@ -88,7 +98,11 @@ export async function callAgentSession<TResult>(
     ...(options?.failWhenDisconnected ? { failWhenDisconnected: true } : {})
   })
   if (!response.ok) {
-    throw new RpcRefusedError(response.error.code, response.error.message, response.error.data)
+    throw new AgentSessionRpcResponseError(
+      response.error.code,
+      response.error.message,
+      response.error.data
+    )
   }
   return response.result as TResult
 }
@@ -173,7 +187,9 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
     }
   } catch (error) {
     const answered =
-      error instanceof RpcRefusedError ? agentSessionThrownFailure(error, error.code) : null
+      error instanceof AgentSessionRpcResponseError
+        ? agentSessionThrownFailure(error, error.code)
+        : null
     if (answered && answered.kind !== 'unconfirmed') {
       // The host turned the request away before running it; its text is written for a log.
       return {
@@ -187,7 +203,7 @@ export async function requestStructuredAgentSessionMutation<TValue>(args: {
     if (
       isRpcDeliveryUnknown(error) ||
       isLogicalClientCutoverError(error) ||
-      error instanceof RpcRefusedError
+      error instanceof AgentSessionRpcResponseError
     ) {
       return { status: 'unknown' }
     }

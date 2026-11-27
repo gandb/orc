@@ -8,9 +8,9 @@ import {
 import {
   canReadOpenAiCompatibleSpeechProvider,
   hasOpenAiCompatibleSpeechProvider,
+  openAiCompatibleTranscriptionUrl,
   readOpenAiCompatibleSpeechProvider
 } from './openai-compatible-speech-provider-store'
-import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
 
 export const OPENAI_TRANSCRIPTION_URL = 'https://api.openai.com/v1/audio/transcriptions'
 
@@ -27,27 +27,23 @@ export type CloudTranscriptionTarget = {
   label: string
 }
 
-export async function hasCloudSpeechCredentials(provider: SpeechModelProvider): Promise<boolean> {
+export function hasCloudSpeechCredentials(provider: SpeechModelProvider): boolean {
   return provider === 'openai-compatible'
-    ? await hasOpenAiCompatibleSpeechProvider()
-    : await hasOpenAiSpeechApiKey()
+    ? hasOpenAiCompatibleSpeechProvider()
+    : hasOpenAiSpeechApiKey()
 }
 
 /** Headless hosts can't raise keychain prompts, so their readiness verifies decryption. */
-export async function canReadCloudSpeechCredentials(
-  provider: SpeechModelProvider
-): Promise<boolean> {
+export function canReadCloudSpeechCredentials(provider: SpeechModelProvider): boolean {
   return provider === 'openai-compatible'
-    ? await canReadOpenAiCompatibleSpeechProvider()
-    : await canReadOpenAiSpeechApiKey()
+    ? canReadOpenAiCompatibleSpeechProvider()
+    : canReadOpenAiSpeechApiKey()
 }
 
 /** Reads the key (and the compatible provider's URL) only when audio is ready to upload. */
-export async function resolveCloudTranscriptionTarget(
-  modelId: string
-): Promise<CloudTranscriptionTarget> {
+export function resolveCloudTranscriptionTarget(modelId: string): CloudTranscriptionTarget {
   if (getCatalogModel(modelId)?.provider === 'openai-compatible') {
-    const provider = await readOpenAiCompatibleSpeechProvider()
+    const provider = readOpenAiCompatibleSpeechProvider()
     if (!provider) {
       throw new Error('The OpenAI-compatible speech provider is not set up')
     }
@@ -59,10 +55,5 @@ export async function resolveCloudTranscriptionTarget(
   if (!model) {
     throw new Error(`Unknown OpenAI transcription model: ${modelId}`)
   }
-  return {
-    url: OPENAI_TRANSCRIPTION_URL,
-    model,
-    apiKey: await readOpenAiSpeechApiKey(),
-    label: 'OpenAI'
-  }
+  return { url: OPENAI_TRANSCRIPTION_URL, model, apiKey: readOpenAiSpeechApiKey(), label: 'OpenAI' }
 }

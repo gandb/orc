@@ -1,14 +1,17 @@
 import { Suspense, useState } from 'react'
+import { toast } from 'sonner'
 import { Github, Image, Link2 } from 'lucide-react'
 import type { RepoIcon } from '../../../../../../shared/repository/appearance/repo-icon'
+import { faviconUrlFromWebsite } from '../../../../../../shared/repository/appearance/repo-icon'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 import { getRepoLucideIconOptions } from '../../../repo/repo-icon'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useRepositoryIconImagePicks } from './use-repository-icon-image-picks'
+import { repoIconPickFailureText } from './repo-icon-pick-failure-text'
 
 const RepositoryIconEmojiPicker = lazyWithRetry(
   () =>
@@ -19,9 +22,7 @@ const RepositoryIconEmojiPicker = lazyWithRetry(
 )
 
 type RepositoryIconTabsProps = {
-  initialTab: 'letters' | 'avatar' | 'icon' | 'emoji'
-  /** The monogram editor, shared with the sidebar project card. */
-  lettersPanel: React.ReactNode
+  initialTab: 'avatar' | 'icon' | 'emoji'
   selectedLucideName: string | null
   selectedEmoji: string
   loadingGitHub: boolean
@@ -31,7 +32,6 @@ type RepositoryIconTabsProps = {
 
 export function RepositoryIconTabs({
   initialTab,
-  lettersPanel,
   selectedLucideName,
   selectedEmoji,
   loadingGitHub,
@@ -40,19 +40,55 @@ export function RepositoryIconTabs({
 }: RepositoryIconTabsProps): React.JSX.Element {
   const t = useTranslate()
   const [website, setWebsite] = useState('')
+  const mountedRef = useMountedRef()
 
-  const { uploadImage: handleUploadImage, applyWebsiteFavicon } =
-    useRepositoryIconImagePicks(onSetIcon)
-  const handleUseWebsiteFavicon = (): void => {
-    applyWebsiteFavicon(website)
+  const handleUploadImage = async () => {
+    try {
+      const result = await window.api.shell.pickRepoIconImage()
+      if (!result || !mountedRef.current) {
+        return
+      }
+      if ('error' in result) {
+        toast.error(repoIconPickFailureText(result))
+        return
+      }
+      onSetIcon({
+        type: 'image',
+        src: result.dataUrl,
+        source: 'upload',
+        label: result.fileName
+      })
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : t(
+              'auto.components.settings.RepositoryIconPicker.868c5c9b56',
+              'Failed to import repo icon'
+            )
+      )
+    }
+  }
+
+  const handleUseWebsiteFavicon = () => {
+    const src = faviconUrlFromWebsite(website)
+    if (!src) {
+      toast.error(
+        t('auto.components.settings.RepositoryIconPicker.acf31559a0', 'Enter a valid website URL.')
+      )
+      return
+    }
+    onSetIcon({
+      type: 'image',
+      src,
+      source: 'favicon',
+      label: t('auto.components.settings.RepositoryIconPicker.4d039317f4', 'Website favicon')
+    })
   }
 
   return (
     <Tabs defaultValue={initialTab} className="gap-3">
       <TabsList variant="line" className="h-8">
-        <TabsTrigger value="letters" className="h-7">
-          {t('auto.components.repo.ProjectPeek.styleLetters', 'Letters')}
-        </TabsTrigger>
         <TabsTrigger value="avatar" className="h-7 text-xs">
           {t('auto.components.settings.RepositoryIconPicker.2d8bd302fa', 'Avatar')}
         </TabsTrigger>
@@ -63,8 +99,6 @@ export function RepositoryIconTabs({
           {t('auto.components.settings.RepositoryIconPicker.c490787d24', 'Emoji')}
         </TabsTrigger>
       </TabsList>
-
-      <TabsContent value="letters">{lettersPanel}</TabsContent>
 
       <TabsContent value="avatar" className="space-y-3">
         <Button

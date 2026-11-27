@@ -1,9 +1,4 @@
-export type SleepingAgentLaunchConfig = {
-  agentCommand?: string
-  agentArgs: string
-  agentEnv: Record<string, string>
-  ompResumeFilePath?: string
-}
+import type { SleepingAgentLaunchConfig } from '../agent-session-resume'
 
 export function buildSleepingAgentLaunchConfig(args: {
   agentCommand?: string | null

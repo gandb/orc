@@ -125,11 +125,12 @@ export class SidebarFeedReader {
   private send(request: SidebarInputsFeedRequest): void {
     this.transport(request.params).then(
       (outcome) => {
-        if (this.disposed || request.id !== this.state.inFlight) {
+        if (this.disposed) {
           return
         }
         if (outcome.kind === 'answered') {
-          this.apply(sidebarInputsReplied(this.state, request.id, outcome.reply), request.id)
+          const answered = this.state.inFlight === request.id ? request.id : null
+          this.apply(sidebarInputsReplied(this.state, request.id, outcome.reply), answered)
           return
         }
         if (outcome.kind === 'unavailable' && !this.unavailable) {

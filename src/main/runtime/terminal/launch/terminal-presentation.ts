@@ -5,12 +5,8 @@ export function createTerminalRevealWarning(handle: string, error?: unknown): st
     error instanceof Error && error.message.trim().length > 0
       ? ` Reason: ${error.message.trim()}.`
       : ''
-  const status =
-    error === undefined
-      ? 'no Orca window was available to focus it.'
-      : `Orca could not make it discoverable.${reason}`
   return [
-    `Terminal ${handle} is running, but ${status}`,
+    `Terminal ${handle} is running, but Orca could not make it discoverable.${reason}`,
     `Run \`orca terminal focus --terminal ${handle}\` to reveal and focus it.`
   ].join(' ')
 }

@@ -37,7 +37,11 @@ function activityLabel(active: boolean, t: Translate = translate): string {
     : t('auto.components.status.bar.CaffeinateStatusSegment.inactive', 'Inactive')
 }
 
-export function CaffeinateStatusSegment(): React.JSX.Element | null {
+export function CaffeinateStatusSegment({
+  iconOnly
+}: {
+  iconOnly: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   const settings = useAppStore((state) => state.settings)
   const updateSettings = useAppStore((state) => state.updateSettings)
@@ -99,7 +103,9 @@ export function CaffeinateStatusSegment(): React.JSX.Element | null {
               aria-label={ariaLabel}
             >
               <Coffee className={`size-3 ${active ? 'text-foreground' : ''}`} />
-              <span className="text-[11px] font-medium">{getAgentAwakeModeLabel(mode, t)}</span>
+              {!iconOnly ? (
+                <span className="text-[11px] font-medium">{getAgentAwakeModeLabel(mode, t)}</span>
+              ) : null}
               <span
                 aria-hidden
                 className={`size-1.5 rounded-full ${

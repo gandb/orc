@@ -123,10 +123,8 @@ export class CdpPageInputCommands {
       return await this.debuggerChannel.sendDebuggerCommand(method, params, sessionId)
     }
     const send = (): Promise<unknown> =>
-      withAgentInputInjection(
-        this.webContents,
-        () => this.debuggerChannel.sendDebuggerCommand(method, params, sessionId),
-        { keyboard: method === 'Input.dispatchKeyEvent' }
+      withAgentInputInjection(this.webContents, () =>
+        this.debuggerChannel.sendDebuggerCommand(method, params, sessionId)
       )
     if (!sessionId && isFocusRoutedCdpInput(method)) {
       throw pageInputRouteUnavailableError()

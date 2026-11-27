@@ -36,13 +36,12 @@ export function useEditorPanelContentReloadTriggers({
   loadFileContent
 }: UseEditorPanelContentReloadTriggersParams): void {
   const changesStatusEntries = activeFile?.worktreeId ? gitStatusEntries : undefined
-  const activeFileRelativePath = activeFile?.relativePath
   const activeFileGitStatusEntries = useMemo(() => {
-    if (!activeFileRelativePath || !changesStatusEntries) {
+    if (!activeFile?.relativePath || !changesStatusEntries) {
       return undefined
     }
-    return changesStatusEntries.filter((entry) => entry.path === activeFileRelativePath)
-  }, [activeFileRelativePath, changesStatusEntries])
+    return changesStatusEntries.filter((entry) => entry.path === activeFile.relativePath)
+  }, [activeFile?.relativePath, changesStatusEntries])
   const activeFileGitStatusSignature = useMemo(() => {
     if (!activeFileGitStatusEntries) {
       return ''

@@ -11,7 +11,6 @@ import {
   materializedBrowserLinkOutcome
 } from './workspace-browser-link-open'
 import { createWebRuntimeSessionBrowserTab } from '@/runtime/browser/creation/web-runtime-browser-creation'
-import type { WebRuntimeBrowserCreationFailureInfo } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
 import { resolveWebRuntimeBrowserClientTargetGroup } from '@/runtime/browser/creation/web-runtime-browser-client-target-group'
 import { useAppStore } from '@/store/index'
 import { resolveNewBrowserTabProfile } from '@/store/slices/browser/profiles/browser-new-tab-profile'
@@ -27,15 +26,9 @@ import {
   resolveWorktreeOperationRoute
 } from '../../workspace/ownership/worktree-operation-route'
 import {
-  clientCreateFailure,
-  hostUnavailableFailure,
   intentPresentation,
-  NOT_WEB_LINK,
   openFailure,
-  remoteOpenFailure,
-  routeFailure,
-  validateTarget,
-  WorkspaceBrowserOpenError
+  validateTarget
 } from './workspace-browser-tab-presentation'
 import type {
   BrowserLinkOpenContext,
@@ -101,7 +94,7 @@ async function createClientBrowserTab(
     })
     return created.activePageId ?? null
   } catch (error) {
-    throw clientCreateFailure(presentation.error, error)
+    throw openFailure(presentation.error, 'client tab creation rejected', error)
   }
 }
 
@@ -110,7 +103,7 @@ function assertManagedBrowserEnabled(
   presentation: { error: string }
 ): asserts availability is Extract<ClientCreationActionAvailability, { state: 'enabled' }> {
   if (availability.state !== 'enabled') {
-    throw routeFailure(presentation.error, availability.reason, 'browser_unavailable')
+    throw openFailure(presentation.error, availability.reason)
   }
 }
 
@@ -124,7 +117,7 @@ export async function openWorkspaceBrowserTab(
   }
   const presentation = intentPresentation(request.intent, request.url)
   if (!validateTarget(request.url)) {
-    throw openFailure(presentation.error, 'target is not an http(s) URL', undefined, NOT_WEB_LINK)
+    throw openFailure(presentation.error, 'target is not an http(s) URL')
   }
   const state = useAppStore.getState()
   const availability = getClientCreationActionPolicy(state, request.workspaceId)['managed-browser']
@@ -133,7 +126,7 @@ export async function openWorkspaceBrowserTab(
     getFloatingWorkspaceOperationRoute(request.workspaceId) ??
     resolveWorktreeOperationRoute(state, request.workspaceId)
   if (!route) {
-    throw hostUnavailableFailure(presentation.error, 'no active worktree route')
+    throw openFailure(presentation.error, 'no active worktree route')
   }
   const capturedHost = request.linkContext?.linkIntent?.hostId
   if (
@@ -156,11 +149,7 @@ export async function openWorkspaceBrowserTab(
   const expectedSshConnectionId =
     request.expectedSshConnectionId === undefined ? null : request.expectedSshConnectionId.trim()
   if (expectedEnvironmentId !== null && expectedSshConnectionId !== null) {
-    throw routeFailure(
-      presentation.error,
-      'browser owner assertion is ambiguous',
-      'owner_ambiguous'
-    )
+    throw openFailure(presentation.error, 'browser owner assertion is ambiguous')
   }
   const runtimeOwnerRoute =
     expectedEnvironmentId !== null &&
@@ -184,11 +173,7 @@ export async function openWorkspaceBrowserTab(
       request.allowSshDeviceBrowser
     )
   if (expectedEnvironmentId !== null && !runtimeOwnerRoute && !sshDeploymentClientRoute) {
-    throw routeFailure(
-      presentation.error,
-      'asserted runtime cannot provide this managed browser',
-      'browser_unavailable'
-    )
+    throw openFailure(presentation.error, 'asserted runtime cannot provide this managed browser')
   }
   if (
     expectedSshConnectionId !== null &&
@@ -201,16 +186,12 @@ export async function openWorkspaceBrowserTab(
       request.allowClientBrowserFallback || request.allowSshDeviceBrowser
     )
   ) {
-    throw routeFailure(
-      presentation.error,
-      'asserted SSH connection cannot provide this browser',
-      'ssh_browser_unavailable'
-    )
+    throw openFailure(presentation.error, 'asserted SSH connection cannot provide this browser')
   }
   const host = parseExecutionHostId(route.executionHostId)
   if (!environmentId) {
     if (!host || host.kind === 'runtime') {
-      throw hostUnavailableFailure(presentation.error, 'workspace host is unresolved')
+      throw openFailure(presentation.error, `unresolved client host: ${route.executionHostId}`)
     }
     return createClientBrowserTab(state, request, host.id, presentation)
   }
@@ -218,7 +199,10 @@ export async function openWorkspaceBrowserTab(
     route.executionHostId &&
     (!host || (host.kind === 'runtime' && host.environmentId !== environmentId))
   ) {
-    throw hostUnavailableFailure(presentation.error, 'workspace host does not own its runtime')
+    throw openFailure(
+      presentation.error,
+      `host ${route.executionHostId} does not own runtime ${environmentId}`
+    )
   }
   // Preserve desktop-provider behavior only for opted-in sources and SSH-deployed servers.
   if (
@@ -250,7 +234,6 @@ export async function openWorkspaceBrowserTab(
   }
   const targetGroupId = placement.groupId
   let created = false
-  let failure: WebRuntimeBrowserCreationFailureInfo | null = null
   try {
     created = await createWebRuntimeSessionBrowserTab({
       worktreeId: request.workspaceId,
@@ -280,14 +263,13 @@ export async function openWorkspaceBrowserTab(
       selectWorktree: request.selectWorktree !== false,
       stagedTitle: presentation.title,
       stagedFocusAddressBar: false,
-      failureLogMode: 'operation-only',
-      onFailure: (info) => (failure = info)
+      failureLogMode: 'operation-only'
     })
   } catch (error) {
-    throw remoteOpenFailure(presentation.error, failure, error)
+    throw openFailure(presentation.error, 'runtime browser tab creation failed', error)
   }
   if (!created) {
-    throw remoteOpenFailure(presentation.error, failure, null)
+    throw openFailure(presentation.error, 'runtime browser tab creation was unavailable')
   }
   return null
 }
@@ -304,15 +286,8 @@ export async function openWorkspaceBrowserTabForLink(
         outcome = result
       }
     })
-  } catch (error) {
-    if (request.linkContext.isCurrentRequest?.() === false) {
-      return { status: 'superseded' }
-    }
-    // A failure that knows its reason keeps it, so the toast can name it.
-    if (error instanceof WorkspaceBrowserOpenError) {
-      throw error
-    }
-    return { status: 'failed' }
+  } catch {
+    return { status: request.linkContext.isCurrentRequest?.() === false ? 'superseded' : 'failed' }
   }
   return outcome
 }

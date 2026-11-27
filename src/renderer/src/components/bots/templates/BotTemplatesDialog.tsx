@@ -35,8 +35,11 @@ import {
   type BotTemplate,
   type BotTemplateCategory
 } from '../../../../../shared/bots/bot-templates'
-import { botTemplateGroups, botTemplateMatches } from '../../../../../shared/bots/bot-template-view'
-import { botTemplateBotName, botTemplateText } from '../../../../../shared/bots/bot-template-text'
+import {
+  botTemplateGroups,
+  botTemplateMatches,
+  freeBotName
+} from '../../../../../shared/bots/bot-template-view'
 import { BotTemplateDetail } from './BotTemplateDetail'
 import { BotTemplateRow } from './BotTemplateRow'
 import { botTemplateCategoryLabel } from './bot-template-labels'
@@ -89,8 +92,7 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   const label = (category: BotTemplateCategory) => botTemplateCategoryLabel(category, t)
   const groups = botTemplateGroups(
     (template) =>
-      (!category || template.category === category) &&
-      botTemplateMatches(template, query, label, (english) => botTemplateText(english, t))
+      (!category || template.category === category) && botTemplateMatches(template, query, label)
   )
   const shown = groups.flatMap((group) => group.templates)
   const selectedId = picked ?? asked ?? lastSelected
@@ -360,11 +362,18 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
           proposal={
             creating.template
               ? templateProposal(creating.template, {
-                  name: botTemplateBotName(creating.template, botNames, t)
+                  name: freeBotName(creating.template.name, botNames)
                 })
               : undefined
           }
           initialPurpose={creating.purpose}
+          origin={
+            creating.template
+              ? t('bots.templates.originTemplateNamed', 'From the {{template}} template', {
+                  template: creating.template.name
+                })
+              : undefined
+          }
           returnFocusTo={invoker}
           // New bot has opened the bot's page by now.
           onCreated={onClose}

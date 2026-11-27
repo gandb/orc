@@ -25,7 +25,7 @@ export type TabBarProps = {
   onCloseSplitPane?: () => void
   onNewTerminalTab: () => void
   onNewTerminalWithShell?: (shell: string) => void
-  onNewBrowserTab: () => void
+  onNewBrowserTab?: () => void
   onNewSimulatorTab?: () => void
   onOpenEntry?: (args: TabCreateEntryArgs) => Promise<void>
   terminalOnly?: boolean

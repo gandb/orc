@@ -113,8 +113,7 @@ async function waitForLegacySleepConvergence(
           worktree: worktreeSelector,
           limit: 10_000,
           requireFreshPtyLiveness: true,
-          includeVisualLayouts: false,
-          includePreview: false
+          includeVisualLayouts: false
         },
         listTimeoutMs
       )

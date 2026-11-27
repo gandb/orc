@@ -26,10 +26,9 @@ export function installOwnership(
     handle?: AgentSessionProviderHandle
     accountHome?: AgentSessionRecord['accountHome']
     acquiredAccount?: AgentSessionRecord['acquiredAccount']
-    lastTurn?: AgentSessionRecord['lastTurn']
   } = {}
 ): void {
-  const { handle, accountHome, acquiredAccount, lastTurn, ...ownershipOverrides } = overrides
+  const { handle, accountHome, acquiredAccount, ...ownershipOverrides } = overrides
   const ownership: Omit<StructuredProviderSessionOwnership, 'role' | 'key'> = {
     sessionId: 'session-alpha',
     workspaceId: 'workspace-1',
@@ -63,8 +62,7 @@ export function installOwnership(
       }
     ],
     ...(ownership.conversationName ? { conversationName: ownership.conversationName } : {}),
-    ...(acquiredAccount === undefined ? {} : { acquiredAccount }),
-    ...(lastTurn ? { lastTurn } : {})
+    ...(acquiredAccount === undefined ? {} : { acquiredAccount })
   }
   const view = {
     ...agentSessionConversationView(record),
@@ -141,19 +139,15 @@ export function installChats(records: AgentSessionRecord[]) {
   const store = {
     hostId: 'local',
     getRecord: vi.fn((sessionId: string) => byId.get(sessionId) ?? null),
-    listConversations: vi.fn(() => records.map(agentSessionConversationView)),
-    conversationsKeyedBy: vi.fn((keys: AgentSessionConversationKeys, key: string) =>
-      records.map(agentSessionConversationView).filter((view) => keys(view).includes(key))
-    )
+    listConversations: vi.fn(() => records.map(agentSessionConversationView))
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ownership read touches only `deps.store.listConversations`, `conversationsKeyedBy`, `getRecord` and `hostId`; the rest of the host is never reached.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the ownership read touches only `deps.store.listConversations`, `getRecord` and `hostId`; the rest of the host is never reached.
   setStructuredAgentSessionHost({ deps: { store } } as never)
   return store
 }
 
-/** One history row; the defaults are the owned Codex chat these tests share. */
-export function historySession(overrides: Partial<AiVaultSession> = {}): AiVaultSession {
-  return {
+export function listResult(): AiVaultListResult {
+  const session: AiVaultSession = {
     id: `local:codex:${PROVIDER_SESSION}`,
     executionHostId: 'local',
     agent: 'codex',
@@ -173,11 +167,7 @@ export function historySession(overrides: Partial<AiVaultSession> = {}): AiVault
     queuedMessageCount: 0,
     subagentTranscriptCount: 0,
     resumeCommand: `codex resume '${PROVIDER_SESSION}'`,
-    subagent: null,
-    ...overrides
+    subagent: null
   }
-}
-
-export function listResult(): AiVaultListResult {
-  return { sessions: [historySession()], issues: [], scannedAt: '2026-08-11T00:00:00.000Z' }
+  return { sessions: [session], issues: [], scannedAt: '2026-08-11T00:00:00.000Z' }
 }

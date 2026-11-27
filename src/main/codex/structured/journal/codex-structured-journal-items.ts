@@ -45,8 +45,7 @@ export class CodexJournalItems {
   readonly ordinals = new CodexTurnOrdinals()
   readonly activeItems = new Map<string, CodexActiveJournalItem>()
   readonly streams
-  /** Each item's row, by `codexStructuredItemKey`. */
-  readonly identities = new Map<string, AgentJournalItemIdentity>()
+  private readonly identities = new Map<string, AgentJournalItemIdentity>()
   private readonly details = new Map<string, string>()
 
   constructor(
@@ -209,18 +208,13 @@ export class CodexJournalItems {
       : (this.deps.sink.publish(options), CODEX_JOURNAL_ADMITTED)
   }
 
-  /** A kept agent's running command: later output streams onto its row with its saved fields. */
-  seedRunning(threadId: string, turnId: string, item: CodexThreadItem): AgentJournalItemIdentity {
-    return this.track(threadId, turnId, item, this.identityFor(threadId, turnId, item))
-  }
-
   private track(
     threadId: string,
     turnId: string | null,
     item: CodexThreadItem,
     identity: AgentJournalItemIdentity,
     startedAt?: number
-  ): AgentJournalItemIdentity {
+  ): void {
     const retainedItem = codexCommandOutlivesTurn(item)
       ? (boundStreamItem(item) as CodexThreadItem)
       : item
@@ -233,7 +227,6 @@ export class CodexJournalItems {
       ...(startedAt === undefined ? {} : { startedAt }),
       ...(this.helperName ? { helperName: this.helperName } : {})
     })
-    return identity
   }
 
   private identityFor(
@@ -245,8 +238,7 @@ export class CodexJournalItems {
       ? JSON.stringify([threadId, turnId, item.id])
       : codexStructuredItemKey(threadId, item.id)
     const existing = this.identities.get(key)
-    // Providers can reuse a message id in a later turn; that message is a new row.
-    if (existing && !(turnId && existing.provider === 'codex' && existing.turnId !== turnId)) {
+    if (existing) {
       return existing
     }
     const identity = codexItemIdentity({

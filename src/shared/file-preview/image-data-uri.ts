@@ -6,7 +6,7 @@ export function buildImageDataUri(
   mimeType: string | undefined,
   base64Content: string
 ): string | null {
-  if (!mimeType || !/^image\//i.test(mimeType)) {
+  if (!mimeType?.startsWith('image/')) {
     return null
   }
   const cleaned = base64Content.replace(/\s/g, '')

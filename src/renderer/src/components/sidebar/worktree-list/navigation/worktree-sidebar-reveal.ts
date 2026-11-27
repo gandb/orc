@@ -28,10 +28,7 @@ type SidebarRevealBounds = {
   end: number
 }
 
-export function getElementScrollBounds(
-  container: HTMLElement,
-  element: Element
-): SidebarRevealBounds {
+function getElementScrollBounds(container: HTMLElement, element: Element): SidebarRevealBounds {
   const containerRect = container.getBoundingClientRect()
   const elementRect = element.getBoundingClientRect()
   return {

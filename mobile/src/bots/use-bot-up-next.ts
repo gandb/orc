@@ -20,8 +20,7 @@ export function useBotUpNext({
   showing,
   showToast,
   onStart,
-  refresh,
-  online
+  refresh
 }: {
   client: RpcClient | null
   botId: string
@@ -31,8 +30,6 @@ export function useBotUpNext({
   /** Puts the request in the Home Chat's message box, unsent; null while no chat shows. */
   onStart: ((ask: string) => void) | null
   refresh: () => void
-  /** The host answers; off, the actions are too. */
-  online: boolean
 }): UpNextActions & { lookNow: () => void } {
   const t = useMobileTranslation()
   const [busy, setBusy] = useState(false)
@@ -71,11 +68,7 @@ export function useBotUpNext({
         void act(
           async (rpc) => {
             const { ask } = suggestionStart.interpret(
-              await suggestionStart.request(
-                rpc,
-                { botId, suggestionId },
-                { failWhenDisconnected: true }
-              )
+              await suggestionStart.request(rpc, { botId, suggestionId })
             )
             onStart(ask)
           },
@@ -87,13 +80,7 @@ export function useBotUpNext({
   const dismiss = (suggestionId: string) =>
     void act(
       async (rpc) => {
-        suggestionDismiss.interpret(
-          await suggestionDismiss.request(
-            rpc,
-            { botId, suggestionId },
-            { failWhenDisconnected: true }
-          )
-        )
+        suggestionDismiss.interpret(await suggestionDismiss.request(rpc, { botId, suggestionId }))
       },
       () => showToast(t('bots.saveFailed', 'Couldn’t save'), 1800)
     )
@@ -101,12 +88,10 @@ export function useBotUpNext({
   const lookNow = () =>
     void act(
       async (rpc) => {
-        lookAroundNow.interpret(
-          await lookAroundNow.request(rpc, { botId }, { failWhenDisconnected: true })
-        )
+        lookAroundNow.interpret(await lookAroundNow.request(rpc, { botId }))
       },
       (error) => showToast(lookNowRefusalText(error instanceof Error ? error.message : ''), 1800)
     )
 
-  return { start, dismiss, lookNow, busy: busy || !online }
+  return { start, dismiss, lookNow, busy }
 }

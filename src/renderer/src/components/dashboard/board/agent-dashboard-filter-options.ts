@@ -23,8 +23,7 @@ function countBy(
 
 export function workspaceStatusOptions(
   cards: DashboardCard[],
-  configured: DashboardFilterOption[] | undefined,
-  t: Translate = translate
+  configured: DashboardFilterOption[] | undefined
 ): FilterOption[] {
   const counts = countBy(cards, (card) => card.workspaceStatusId ?? '')
   if (configured) {
@@ -40,7 +39,7 @@ export function workspaceStatusOptions(
     }
     options.set(card.workspaceStatusId, {
       id: card.workspaceStatusId,
-      label: dashboardWorkspaceStatusLabel(card, t),
+      label: dashboardWorkspaceStatusLabel(card),
       color: card.workspaceStatusColor,
       count: counts.get(card.workspaceStatusId) ?? 0
     })
@@ -49,11 +48,10 @@ export function workspaceStatusOptions(
 }
 
 export function dashboardWorkspaceStatusLabel(
-  card: Pick<DashboardCard, 'workspaceStatusId' | 'workspaceStatusLabel'>,
-  t: Translate = translate
+  card: Pick<DashboardCard, 'workspaceStatusId' | 'workspaceStatusLabel'>
 ): string {
   const id = card.workspaceStatusId ?? ''
-  return translateWorkspaceBoardStatusLabel({ id, label: card.workspaceStatusLabel ?? id }, t)
+  return translateWorkspaceBoardStatusLabel({ id, label: card.workspaceStatusLabel ?? id })
 }
 
 export function projectOptions(

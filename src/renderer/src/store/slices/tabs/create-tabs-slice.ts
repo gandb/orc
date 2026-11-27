@@ -13,12 +13,9 @@ import { createTabsSplitRatioActions } from './tabs-split-ratio-actions'
 import { createTabsDragPreviewActions } from './tabs-drag-preview-actions'
 import { createTabsSessionActions } from './tabs-session-actions'
 import { pruneSplitLandingGroupsOnGroupRemoval } from './split-landing-groups'
-import { refusingBotSideChats } from './bot-side-chat-pin-rule'
-import { runtimeStatusSubscriptionsFor } from '../runtime-status/views/runtime-status-subscriptions'
 
 export const createTabsSlice: StateCreator<AppState, [], [], TabsSlice> = (set, get, api) => {
   pruneSplitLandingGroupsOnGroupRemoval(api)
-  const labelActions = createTabsLabelActions(set, get)
   return {
     unifiedTabsByWorktree: {},
     groupsByWorktree: {},
@@ -29,12 +26,7 @@ export const createTabsSlice: StateCreator<AppState, [], [], TabsSlice> = (set, 
     ...createTabsFocusActions(set, get),
     ...createTabsCloseActions(set, get),
     ...createTabsBulkCloseActions(set, get),
-    ...labelActions,
-    pinTab: refusingBotSideChats(
-      get,
-      () => runtimeStatusSubscriptionsFor(api).readStatuses(),
-      labelActions.pinTab
-    ),
+    ...createTabsLabelActions(set, get),
     ...createTabsGroupActions(set, get),
     ...createTabsMoveActions(set, get),
     ...createTabsDropActions(set, get),

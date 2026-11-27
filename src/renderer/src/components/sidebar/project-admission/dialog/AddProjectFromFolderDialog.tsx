@@ -28,6 +28,7 @@ const AddProjectFromFolderDialog = React.memo(function AddProjectFromFolderDialo
   const openModal = useAppStore((s) => s.openModal)
   const addRepoPath = useAppStore((s) => s.addRepoPath)
   const fetchWorktrees = useAppStore((s) => s.fetchWorktrees)
+  const setHideDefaultBranchWorkspace = useAppStore((s) => s.setHideDefaultBranchWorkspace)
 
   const [isAdding, setIsAdding] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -92,7 +93,8 @@ const AddProjectFromFolderDialog = React.memo(function AddProjectFromFolderDialo
         source: runtimeEnvironmentId ? 'runtime_server_path' : 'local_folder_picker',
         selectedPath: folderPath,
         executionHostId: ownerOptions.executionHostId,
-        closeModal
+        closeModal,
+        setHideDefaultBranchWorkspace
       })
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err)
@@ -118,7 +120,8 @@ const AddProjectFromFolderDialog = React.memo(function AddProjectFromFolderDialo
     isAdding,
     mountedRef,
     openNonGitConfirmation,
-    runtimeEnvironmentId
+    runtimeEnvironmentId,
+    setHideDefaultBranchWorkspace
   ])
 
   const handleOpenChange = useCallback(

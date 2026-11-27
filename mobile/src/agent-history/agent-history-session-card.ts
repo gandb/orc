@@ -5,7 +5,6 @@ import {
   type AiVaultSession
 } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
 
-import { aiVaultSessionMessageCountKnown } from '../../../src/shared/ai-vault/session-display/cursor-acp-session-path'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
 import { translate } from '../i18n/mobile-i18n'
 
@@ -17,8 +16,7 @@ export type MobileAgentHistoryCard = {
   /** The session is a forked chat, so its title follows the fork mark. */
   forked: boolean
   lastMessage: string
-  /** Null when the host cannot count this conversation. */
-  messageCount: number | null
+  messageCount: number
   timeAgo: string
   isCurrentWorktree: boolean
 }
@@ -54,7 +52,7 @@ export function buildMobileAgentHistoryCard(
       session.title || translate('agentHistory.sessionCard.untitledSession', 'Untitled session'),
     forked: session.forked === true,
     lastMessage: latestTurn?.text.trim() ?? '',
-    messageCount: aiVaultSessionMessageCountKnown(session) ? session.messageCount : null,
+    messageCount: session.messageCount,
     timeAgo: Number.isFinite(updatedAtMs) ? formatTimeAgo(updatedAtMs, now) : '',
     isCurrentWorktree: isSessionInActiveWorktree(session, activeWorktreePath)
   }

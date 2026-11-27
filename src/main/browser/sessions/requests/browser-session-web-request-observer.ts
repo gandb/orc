@@ -42,19 +42,12 @@ type Observer = (
 ) => void
 
 let observer: Observer | null = null
-const guestObservers = new Map<number, Set<Observer>>()
+const guestObservers = new Map<number, Observer>()
 
 export function observeBrowserGuestRequests(webContentsId: number, next: Observer): () => void {
-  let observers = guestObservers.get(webContentsId)
-  if (!observers) {
-    observers = new Set()
-    guestObservers.set(webContentsId, observers)
-  }
-  observers.add(next)
+  guestObservers.set(webContentsId, next)
   return () => {
-    const current = guestObservers.get(webContentsId)
-    current?.delete(next)
-    if (current?.size === 0) {
+    if (guestObservers.get(webContentsId) === next) {
       guestObservers.delete(webContentsId)
     }
   }
@@ -71,16 +64,7 @@ export function reportBrowserSessionWebRequest(
   details: ObservedWebRequestDetails
 ): void {
   if (details.webContentsId !== undefined) {
-    const observers = guestObservers.get(details.webContentsId)
-    if (observers) {
-      for (const guestObserver of observers) {
-        try {
-          guestObserver(session, event, details)
-        } catch (error) {
-          console.warn('[browser] guest web request observer failed:', error)
-        }
-      }
-    }
+    guestObservers.get(details.webContentsId)?.(session, event, details)
   }
   if (!observer) {
     return

@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
 import { pluginResumeKey } from '../../../../shared/plugins/workers/plugin-agent-resume-key'
 import {
@@ -16,21 +15,13 @@ import {
 import { recordPluginOpenedTerminal } from './plugin-opened-terminals'
 import type { PluginAgentStatusRow } from './plugin-workspace-projection'
 
-const worktreeShowAnswer = lazyZodSchema(() =>
-  z.object({
-    worktree: z.object({
-      id: z.string(),
-      hostId: z.string().optional(),
-      path: z.string().optional()
-    })
-  })
-)
-const ensureSessionAnswer = lazyZodSchema(() =>
-  z.object({
-    terminal: z.object({ handle: z.string() }),
-    disposition: z.enum(['created', 'adopted'])
-  })
-)
+const worktreeShowAnswer = z.object({
+  worktree: z.object({ id: z.string(), hostId: z.string().optional(), path: z.string().optional() })
+})
+const ensureSessionAnswer = z.object({
+  terminal: z.object({ handle: z.string() }),
+  disposition: z.enum(['created', 'adopted'])
+})
 
 /** The live row of this session in this workspace, whose transcript some agents resume from;
  *  a same-id session elsewhere is another agent's. */

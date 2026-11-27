@@ -1,16 +1,12 @@
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { projectSessionTabAgentStatus } from './session-tab-agent-status-projection'
-import {
-  projectSessionTabBrowserPlacements,
-  type ClientHostedPageHosts
-} from './session-tab-browser-placement-projection'
+import { projectSessionTabBrowserPlacements } from './session-tab-browser-placement-projection'
 import { projectSessionTabFileHosts } from './session-tab-file-host-projection'
 
 export function projectSessionTabsForClient(
   snapshot: RuntimeMobileSessionTabsResult,
   clientKind: 'mobile' | 'runtime' | undefined,
-  clientCapabilities: Parameters<typeof projectSessionTabAgentStatus>[2],
-  hosts: ClientHostedPageHosts
+  clientCapabilities: Parameters<typeof projectSessionTabAgentStatus>[2]
 ): RuntimeMobileSessionTabsResult {
   // Phones draw no agent message cards, so they never pay for sender identity.
   const { agentSenderAssociations: _desktopOnly, ...phone } = snapshot
@@ -23,8 +19,7 @@ export function projectSessionTabsForClient(
       ),
       clientKind
     ),
-    clientCapabilities,
-    hosts
+    clientCapabilities
   )
 }
 
@@ -33,10 +28,9 @@ export function projectSessionTabsForClient(
 export function projectSessionTabsForInventoryStream(
   snapshot: RuntimeMobileSessionTabsResult,
   clientKind: 'mobile' | 'runtime' | undefined,
-  clientCapabilities: Parameters<typeof projectSessionTabAgentStatus>[2],
-  hosts: ClientHostedPageHosts
+  clientCapabilities: Parameters<typeof projectSessionTabAgentStatus>[2]
 ): RuntimeMobileSessionTabsResult {
-  const projected = projectSessionTabsForClient(snapshot, clientKind, clientCapabilities, hosts)
+  const projected = projectSessionTabsForClient(snapshot, clientKind, clientCapabilities)
   if (
     clientKind === 'mobile' ||
     !projected.tabs.some((tab) => tab.type === 'agent-session' && tab.chatStatus)

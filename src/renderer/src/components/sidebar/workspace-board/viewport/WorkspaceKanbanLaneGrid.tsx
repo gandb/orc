@@ -30,6 +30,7 @@ type WorkspaceKanbanLaneGridProps = {
   laneViews: ReadonlyMap<WorkspaceStatus, WorkspaceKanbanLaneView>
   laneFullWorktreeIds: ReadonlyMap<WorkspaceStatus, readonly string[]>
   hasQuery: boolean
+  query?: string
   repoMap: Map<string, Repo>
   activeWorktreeIdentity: string | null
   columnWidth: number
@@ -59,6 +60,7 @@ export default function WorkspaceKanbanLaneGrid({
   laneViews,
   laneFullWorktreeIds,
   hasQuery,
+  query,
   repoMap,
   activeWorktreeIdentity,
   columnWidth,
@@ -202,6 +204,7 @@ export default function WorkspaceKanbanLaneGrid({
               items={laneViews.get(status.id)?.items ?? EMPTY_LANE_ITEMS}
               totalCount={laneViews.get(status.id)?.totalCount ?? 0}
               hasQuery={hasQuery}
+              query={query}
               fullWorktreeIds={laneFullWorktreeIds.get(status.id) ?? []}
               repoMap={repoMap}
               activeWorktreeIdentity={activeWorktreeIdentity}

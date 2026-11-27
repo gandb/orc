@@ -14,7 +14,7 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import {
   getGitRepoRootAsync,
-  inspectGitRepoAccessAsync
+  isGitRepoAsync
 } from '../../git/repositories/discovery/repo-detection'
 import { findExtraFolderWorkspaceIds } from './folder-workspace-meta-presence'
 import { findProjectHostSetup } from '../../../shared/project/host-setup/project-host-setup-target'
@@ -34,23 +34,20 @@ function resolveRealPath(pathValue: string): string {
 }
 
 /** Require the project itself to be the Git root; stamp Git’s spelling to preserve workspace ids. */
-export async function inspectFolderToGitConversion(
+export async function resolveFolderToGitConversion(
   repoPath: string
-): Promise<{ conversion: FolderToGitConversion | null; ownershipError?: string }> {
-  const { isRepo, ownershipError } = await inspectGitRepoAccessAsync(repoPath)
-  if (!isRepo) {
-    return { conversion: null, ownershipError }
+): Promise<FolderToGitConversion | null> {
+  if (!(await isGitRepoAsync(repoPath))) {
+    return null
   }
   const gitRoot = await getGitRepoRootAsync(repoPath)
   if (resolveRealPath(gitRoot) !== resolveRealPath(repoPath)) {
-    return { conversion: null }
+    return null
   }
   return {
-    conversion: {
-      updates: { folderUpgradeGitRootPath: gitRoot },
-      rootSpellingMatches:
-        normalizeRuntimePathForComparison(gitRoot) === normalizeRuntimePathForComparison(repoPath)
-    }
+    updates: { folderUpgradeGitRootPath: gitRoot },
+    rootSpellingMatches:
+      normalizeRuntimePathForComparison(gitRoot) === normalizeRuntimePathForComparison(repoPath)
   }
 }
 
@@ -70,11 +67,10 @@ export async function proveRepoKindChange(
   ) {
     return {}
   }
-  const { conversion, ownershipError } = await inspectFolderToGitConversion(repo.path)
+  const conversion = await resolveFolderToGitConversion(repo.path)
   if (!conversion) {
     throw new Error(
-      ownershipError ??
-        `${repo.path} isn't the top folder of a Git repository, so this project's type was not changed.`
+      `${repo.path} isn't the top folder of a Git repository, so this project's type was not changed.`
     )
   }
   return conversion.updates
@@ -152,6 +148,6 @@ export async function resolveClonedFolderConversion(
   if (!isFolderRepo(repo) || hasOtherWorkspaces()) {
     return null
   }
-  const { conversion } = await inspectFolderToGitConversion(repo.path)
+  const conversion = await resolveFolderToGitConversion(repo.path)
   return conversion && !hasOtherWorkspaces() ? conversion.updates : null
 }

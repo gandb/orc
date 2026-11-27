@@ -163,10 +163,9 @@ function pruneOwnerRepoCache(now: number): void {
 
 export async function getRemoteUrlForRepo(
   context: GitHubRepoContext,
-  remoteName: string,
-  configSignature?: string
+  remoteName: string
 ): Promise<string | null> {
-  return readRemoteUrl(context, remoteName, configSignature)
+  return readRemoteUrl(context, remoteName)
 }
 
 function getOwnerRepoCacheTtl(value: OwnerRepo | null, configSignature?: string): number {
@@ -240,7 +239,7 @@ async function resolveOwnerRepoForRemote(
 ): Promise<OwnerRepo | null> {
   const now = Date.now()
   try {
-    const remoteUrl = await getRemoteUrlForRepo(context, remoteName, configSignature)
+    const remoteUrl = await getRemoteUrlForRepo(context, remoteName)
     if (!remoteUrl) {
       if (requireVerifiedSshProbe) {
         requireReachableGitRoute(getConnectionExecutionHostId(context.connectionId))

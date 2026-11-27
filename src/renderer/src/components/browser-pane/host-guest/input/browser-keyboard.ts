@@ -1,5 +1,3 @@
-import { BROWSER_KEYBOARD_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
-
 type EditableTargetLike = {
   isContentEditable?: boolean
   closest?: (selector: string) => unknown
@@ -10,8 +8,7 @@ export function isEditableKeyboardTarget(target: EventTarget | EditableTargetLik
     target && typeof target === 'object' && ('closest' in target || 'isContentEditable' in target)
       ? (target as EditableTargetLike)
       : null
-  // A streamed page's keyboard proxy stands for the page, as a focused webview does.
-  if (!element || element.closest?.(BROWSER_KEYBOARD_PROXY_SELECTOR)) {
+  if (!element) {
     return false
   }
 

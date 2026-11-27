@@ -1,6 +1,5 @@
-import { credentialFileExists, inCredentialFileOrder } from '../../credentials/credential-file-io'
 // Keep account metadata readable without decrypting tokens or triggering keychain prompts.
-import { readFile, writeFile } from 'node:fs/promises'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import {
   LEGACY_WORKSPACE_ID,
   ensureOrcaDir,
@@ -36,24 +35,21 @@ export function resetCredentialCaches(): void {
   workspaceLoginFileCache.clear()
 }
 
-export async function getCredentialError(workspaceId: string): Promise<string | undefined> {
-  return (
-    (await workspaceTokenFileCache.error(workspaceId)) ??
-    (await workspaceLoginFileCache.error(workspaceId))
-  )
+export function getCredentialError(workspaceId: string): string | undefined {
+  return workspaceTokenFileCache.error(workspaceId) ?? workspaceLoginFileCache.error(workspaceId)
 }
 
 export function resetWorkspaceFileCacheToEmpty(): void {
   workspaceFileCache.invalidate()
 }
 
-async function readWorkspaceFileFromDisk(): Promise<LinearWorkspaceFile> {
+function readWorkspaceFileFromDisk(): LinearWorkspaceFile {
   const path = getWorkspaceFilePath()
-  if (!(await credentialFileExists(path))) {
+  if (!existsSync(path)) {
     return emptyWorkspaceFile()
   }
   try {
-    const raw = await readFile(path, { encoding: 'utf-8' })
+    const raw = readFileSync(path, { encoding: 'utf-8' })
     const parsed = JSON.parse(raw) as Partial<LinearWorkspaceFile>
     const workspaces = Array.isArray(parsed.workspaces)
       ? parsed.workspaces
@@ -83,48 +79,46 @@ async function readWorkspaceFileFromDisk(): Promise<LinearWorkspaceFile> {
   }
 }
 
-export async function getWorkspaceFile(): Promise<LinearWorkspaceFile> {
-  return inCredentialFileOrder(getWorkspaceFilePath(), () => workspaceFileCache.get())
+export function getWorkspaceFile(): LinearWorkspaceFile {
+  return workspaceFileCache.get()
 }
 
-export async function writeWorkspaceFile(file: LinearWorkspaceFile): Promise<void> {
-  return inCredentialFileOrder(getWorkspaceFilePath(), async () => {
-    await ensureOrcaDir()
-    const persistedWorkspaces = file.workspaces.filter(
-      (workspace) => workspace.id !== LEGACY_WORKSPACE_ID
-    )
-    const selectableIds = new Set(persistedWorkspaces.map((workspace) => workspace.id))
-    if (await hasStoredToken(LEGACY_WORKSPACE_ID)) {
-      selectableIds.add(LEGACY_WORKSPACE_ID)
-    }
-    const activeWorkspaceId =
-      file.activeWorkspaceId && selectableIds.has(file.activeWorkspaceId)
-        ? file.activeWorkspaceId
-        : (persistedWorkspaces[0]?.id ??
-          (selectableIds.has(LEGACY_WORKSPACE_ID) ? LEGACY_WORKSPACE_ID : null))
-    const selectedWorkspaceId =
-      file.selectedWorkspaceId === 'all'
-        ? 'all'
-        : file.selectedWorkspaceId && selectableIds.has(file.selectedWorkspaceId)
-          ? file.selectedWorkspaceId
-          : activeWorkspaceId
+export function writeWorkspaceFile(file: LinearWorkspaceFile): void {
+  ensureOrcaDir()
+  const persistedWorkspaces = file.workspaces.filter(
+    (workspace) => workspace.id !== LEGACY_WORKSPACE_ID
+  )
+  const selectableIds = new Set(persistedWorkspaces.map((workspace) => workspace.id))
+  if (hasStoredToken(LEGACY_WORKSPACE_ID)) {
+    selectableIds.add(LEGACY_WORKSPACE_ID)
+  }
+  const activeWorkspaceId =
+    file.activeWorkspaceId && selectableIds.has(file.activeWorkspaceId)
+      ? file.activeWorkspaceId
+      : (persistedWorkspaces[0]?.id ??
+        (selectableIds.has(LEGACY_WORKSPACE_ID) ? LEGACY_WORKSPACE_ID : null))
+  const selectedWorkspaceId =
+    file.selectedWorkspaceId === 'all'
+      ? 'all'
+      : file.selectedWorkspaceId && selectableIds.has(file.selectedWorkspaceId)
+        ? file.selectedWorkspaceId
+        : activeWorkspaceId
 
-    const next: LinearWorkspaceFile = {
-      version: 1,
-      activeWorkspaceId,
-      selectedWorkspaceId,
-      workspaces: persistedWorkspaces
-    }
-    await writeFile(getWorkspaceFilePath(), JSON.stringify(next, null, 2), {
-      encoding: 'utf-8',
-      mode: 0o600
-    })
-    workspaceFileCache.invalidate()
+  const next: LinearWorkspaceFile = {
+    version: 1,
+    activeWorkspaceId,
+    selectedWorkspaceId,
+    workspaces: persistedWorkspaces
+  }
+  writeFileSync(getWorkspaceFilePath(), JSON.stringify(next, null, 2), {
+    encoding: 'utf-8',
+    mode: 0o600
   })
+  workspaceFileCache.invalidate()
 }
 
-export async function getLegacyWorkspace(): Promise<LinearWorkspace | null> {
-  if (!(await hasStoredToken(LEGACY_WORKSPACE_ID))) {
+export function getLegacyWorkspace(): LinearWorkspace | null {
+  if (!hasStoredToken(LEGACY_WORKSPACE_ID)) {
     return null
   }
   const viewer = getLegacyViewer()
@@ -139,15 +133,12 @@ export async function getLegacyWorkspace(): Promise<LinearWorkspace | null> {
   }
 }
 
-export async function getWorkspaceState(): Promise<LinearWorkspaceFile> {
-  const file = await getWorkspaceFile()
-  const legacyWorkspace = await getLegacyWorkspace()
-  const presence = await Promise.all(
-    file.workspaces.map((workspace) => hasStoredToken(workspace.id))
-  )
+export function getWorkspaceState(): LinearWorkspaceFile {
+  const file = getWorkspaceFile()
+  const legacyWorkspace = getLegacyWorkspace()
   const workspaces = [
     ...(legacyWorkspace ? [legacyWorkspace] : []),
-    ...file.workspaces.filter((_, index) => presence[index])
+    ...file.workspaces.filter((workspace) => hasStoredToken(workspace.id))
   ]
   const activeWorkspaceId =
     file.activeWorkspaceId &&
@@ -170,29 +161,19 @@ export async function getWorkspaceState(): Promise<LinearWorkspaceFile> {
   }
 }
 
-export async function hasStoredToken(workspaceId?: string): Promise<boolean> {
+export function hasStoredToken(workspaceId?: string): boolean {
   if (!workspaceId) {
-    return (await getWorkspaceState()).workspaces.length > 0
+    return getWorkspaceState().workspaces.length > 0
   }
-  return (
-    (await workspaceTokenFileCache.has(workspaceId)) ||
-    (await workspaceLoginFileCache.has(workspaceId))
-  )
+  return workspaceTokenFileCache.has(workspaceId) || workspaceLoginFileCache.has(workspaceId)
 }
 
 // keepActive: a workspace added in the background (Connect Linear's login) leaves the active one.
-export async function upsertWorkspace(
+export function upsertWorkspace(
   workspace: LinearWorkspace,
   options: { select?: boolean; keepActive?: boolean } = {}
-): Promise<void> {
-  return inWorkspaceRegistryOrder((upsert) => upsert(workspace, options))
-}
-
-async function upsertWorkspaceInOrder(
-  workspace: LinearWorkspace,
-  options: { select?: boolean; keepActive?: boolean } = {}
-): Promise<void> {
-  const file = await getWorkspaceFile()
+): void {
+  const file = getWorkspaceFile()
   const current = file.workspaces.find((entry) => entry.id === workspace.id)
   const credentialRevision = (current?.credentialRevision ?? 0) + 1
   const workspaceWithRevision = { ...workspace, credentialRevision }
@@ -205,7 +186,7 @@ async function upsertWorkspaceInOrder(
     : file.selectedWorkspaceId && file.selectedWorkspaceId !== LEGACY_WORKSPACE_ID
       ? file.selectedWorkspaceId
       : workspace.id
-  await writeWorkspaceFile({
+  writeWorkspaceFile({
     version: 1,
     activeWorkspaceId: options.keepActive ? file.activeWorkspaceId : workspace.id,
     selectedWorkspaceId: options.keepActive ? file.selectedWorkspaceId : selectedWorkspaceId,
@@ -213,11 +194,11 @@ async function upsertWorkspaceInOrder(
   })
 }
 
-export async function resolveWorkspaceId(workspaceId?: string | null): Promise<string | null> {
+export function resolveWorkspaceId(workspaceId?: string | null): string | null {
   if (workspaceId && workspaceId !== 'all') {
     return workspaceId
   }
-  const state = await getWorkspaceState()
+  const state = getWorkspaceState()
   if (
     state.selectedWorkspaceId &&
     state.selectedWorkspaceId !== 'all' &&
@@ -232,12 +213,4 @@ export async function resolveWorkspaceId(workspaceId?: string | null): Promise<s
     return state.activeWorkspaceId
   }
   return state.workspaces[0]?.id ?? null
-}
-
-export function inWorkspaceRegistryOrder<T>(
-  run: (upsert: typeof upsertWorkspaceInOrder) => Promise<T>
-): Promise<T> {
-  return inCredentialFileOrder(`${getWorkspaceFilePath()}.registry`, () =>
-    run(upsertWorkspaceInOrder)
-  )
 }

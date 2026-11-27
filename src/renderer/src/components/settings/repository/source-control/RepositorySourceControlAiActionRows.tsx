@@ -36,7 +36,7 @@ import {
   SOURCE_CONTROL_TEXT_ACTION_ID_SET,
   getSourceControlActionAgentSupportText,
   getSourceControlActionAgentWarningText,
-  SOURCE_CONTROL_AGENT_ARGS_PLACEHOLDER
+  getSourceControlAgentArgsPlaceholder
 } from '../../source-control/source-control-action-recipe-options'
 import {
   ACTION_MODE_INHERIT,
@@ -173,7 +173,16 @@ const SelectedRepositoryActionRows = memo(
               : (pickerAgent
                   ? sourceControlActionExecutionArgs(recipe, pickerAgent)
                   : inheritedAgentArgs) ||
-                (isLaunchAction ? '' : SOURCE_CONTROL_AGENT_ARGS_PLACEHOLDER)
+                (isLaunchAction
+                  ? ''
+                  : getSourceControlAgentArgsPlaceholder(
+                      resolveAgentArgsPlaceholderAgent(
+                        effectiveAgent,
+                        source,
+                        actionId,
+                        defaultTuiAgent
+                      )
+                    ))
           const agentWarningText = getSourceControlActionAgentWarningText(
             actionId,
             effectiveAgent,

@@ -37,11 +37,9 @@ export function AgentPermissionExceptionBadge({
         agent: label,
         mode: text
       })}
-      className="flex rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+      className="rounded-full outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
     >
-      <SettingsBadge tone="accent" className="max-w-full">
-        <span className="truncate">{text}</span>
-      </SettingsBadge>
+      <SettingsBadge tone="accent">{text}</SettingsBadge>
     </button>
   )
   if (mode !== 'mixed') {

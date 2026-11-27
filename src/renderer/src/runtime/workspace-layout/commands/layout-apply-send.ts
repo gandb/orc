@@ -99,7 +99,7 @@ export type WindowLayoutCommand =
       split?: NewGroupSplit
     }
   | { type: 'openBrowserPage' | 'closeBrowserPage'; browserTabId: string; pageId: string }
-  | Omit<CommandOf<'replaceTabContent'>, 'workspace'>
+  | { type: 'replaceBrowserPage'; browserTabId: string; pageId: string; newPageId: string }
   | {
       type: 'setBrowserTabProfile'
       browserTabId: string
@@ -208,7 +208,7 @@ function drawnTabHolds(worktreeId: string, command: WindowLayoutCommand): DrawnT
     case 'openBrowserTab':
     case 'openBrowserPage':
     case 'closeBrowserPage':
-    case 'replaceTabContent':
+    case 'replaceBrowserPage':
     case 'setBrowserTabProfile':
     case 'openAgentSessionTab':
     case 'openSimulatorTab':

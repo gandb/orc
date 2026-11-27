@@ -8,8 +8,12 @@ import type {
   ExternalConversationBot,
   ExternalConversationLink
 } from '../../shared/connectors/external-conversation-link'
-import { chatPaneKey, watchChatNews, type ConversationChatHost } from './external-conversation-chat'
-import { deliverToChat } from './external-conversation-chat-send'
+import {
+  chatPaneKey,
+  deliverToChat,
+  watchChatNews,
+  type ConversationChatHost
+} from './external-conversation-chat'
 import { HOST_CLOCK } from './external-conversation-host'
 import type { ConnectorMessage, ConversationKey, Delivery } from './external-conversation-types'
 
@@ -82,9 +86,7 @@ export class ChatDeliveries {
           this.origin(news.sessionId, null)
         }
       },
-      'external-conversations-unwatched',
-      // Unwatched, a held end isn't taken: the watch that comes back hears that turn's end.
-      false
+      'external-conversations-unwatched'
     )
   }
 
@@ -99,16 +101,6 @@ export class ChatDeliveries {
     const sent = { deliveryId, sentAt: HOST_CLOCK.now() }
     this.unstarted.set(sessionId, [...(this.unstarted.get(sessionId) ?? []), sent])
     return sent
-  }
-
-  /** A delivery the chat didn't take after all: no turn is its. */
-  private unadmit(sessionId: string, sent: { deliveryId: string; sentAt: number }): void {
-    const left = this.unstarted.get(sessionId)?.filter((entry) => entry !== sent)
-    if (left?.length) {
-      this.unstarted.set(sessionId, left)
-    } else {
-      this.unstarted.delete(sessionId)
-    }
   }
 
   /** Whether a delivery the chat took waits for a turn to name it. */
@@ -180,12 +172,7 @@ export class ChatDeliveries {
     chats: ConversationChatHost | undefined,
     key: ConversationKey,
     chat: LinkableChat,
-    delivery: ConnectorMessage & {
-      deliveryId: string
-      signal: AbortSignal
-      /** Images saved on this machine for the turn to see, beside its words. */
-      images?: readonly string[]
-    }
+    delivery: ConnectorMessage & { deliveryId: string; signal: AbortSignal }
   ): Promise<Delivery> {
     // A send starts the chat's agent, so the host is installed for it as any send would.
     const generation = this.generations.get(chat.sessionId) ?? {}
@@ -200,12 +187,6 @@ export class ChatDeliveries {
     const admitted = () => {
       if (current()) {
         sent = this.admit(chat.sessionId, delivery.deliveryId)
-      }
-      return () => {
-        if (sent && current()) {
-          this.unadmit(chat.sessionId, sent)
-        }
-        sent = undefined
       }
     }
     const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, chat), {
@@ -222,8 +203,11 @@ export class ChatDeliveries {
     }
     // Only a committed send's turn is the delivery's. A bot's title reads what its asker wrote.
     if (outcome.outcome === 'refused') {
-      if (sent) {
-        this.unadmit(chat.sessionId, sent)
+      const left = this.unstarted.get(chat.sessionId)?.filter((entry) => entry !== sent)
+      if (left?.length) {
+        this.unstarted.set(chat.sessionId, left)
+      } else {
+        this.unstarted.delete(chat.sessionId)
       }
     } else {
       // Marked first, so a turn the link joins is the delivery's.

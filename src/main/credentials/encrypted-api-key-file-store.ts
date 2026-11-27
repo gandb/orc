@@ -1,25 +1,26 @@
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
-import { readFile, rm } from 'node:fs/promises'
-import {
-  credentialFileExists,
-  hardenCredentialFile,
-  inCredentialFileOrder,
-  stageCredentialFile
-} from './credential-file-io'
+import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isUnreadableError } from '../../shared/secure-storage/secure-file'
-import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
+import {
+  hardenExistingSecureFile,
+  isUnreadableError,
+  writeSecureFile
+} from '../../shared/secure-storage/secure-file'
+import {
+  encryptedCredentialProtection,
+  type SecretAtRestProtection
+} from '../../shared/secure-storage/secret-at-rest-protection'
 import { ApiKeyFileUnreadableError } from './api-key-file-unreadable-error'
 
 type EncryptedApiKeyFileStore = {
   /** Envelope location and prefix used by orcad's plaintext migration. */
   envelopeFile: () => { path: string; envelopePrefix: string }
-  protection: () => Promise<SecretAtRestProtection | null>
-  has: () => Promise<boolean>
-  save: (key: string) => Promise<void>
-  read: () => Promise<string | null>
-  clear: () => Promise<void>
+  protection: () => SecretAtRestProtection | null
+  has: () => boolean
+  save: (key: string) => void
+  read: () => string | null
+  clear: () => void
 }
 
 export function createEncryptedApiKeyFileStore({
@@ -83,13 +84,13 @@ export function createEncryptedApiKeyFileStore({
     return getSecretStore().decryptString(envelope.payload)
   }
 
-  async function has(): Promise<boolean> {
+  function has(): boolean {
     const keyPath = getApiKeyPath()
-    if (!(await credentialFileExists(keyPath))) {
+    if (!existsSync(keyPath)) {
       return false
     }
     try {
-      await hardenCredentialFile(keyPath)
+      hardenExistingSecureFile(keyPath)
     } catch (error) {
       if (!warnedStatusHardenFailure) {
         warnedStatusHardenFailure = true
@@ -102,29 +103,31 @@ export function createEncryptedApiKeyFileStore({
     return true
   }
 
-  async function protection(): Promise<SecretAtRestProtection | null> {
+  function protection(): SecretAtRestProtection | null {
     const path = getApiKeyPath()
-    if (!(await credentialFileExists(path))) {
+    if (!existsSync(path)) {
       return null
     }
     try {
-      const envelope = decodeApiKeyEnvelope(await readFile(path))
-      return envelope.kind === 'plaintext' ? 'plaintext' : 'sealed'
+      const envelope = decodeApiKeyEnvelope(readFileSync(path))
+      return envelope.kind === 'plaintext'
+        ? 'plaintext'
+        : encryptedCredentialProtection(envelope.payload)
     } catch {
       return null
     }
   }
 
-  async function save(key: string): Promise<void> {
+  function save(key: string): void {
     const trimmed = key.trim()
     if (!trimmed) {
       throw new Error(`${providerLabel} API key is required`)
     }
     if (getSecretStore().isEncryptionAvailable()) {
-      await stageCredentialFile(
+      writeSecureFile(
         getApiKeyPath(),
         encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed)),
-        { durable: true, createDirectory: true }
+        { durable: true }
       )
       cachedApiKey = trimmed
       return
@@ -132,25 +135,25 @@ export function createEncryptedApiKeyFileStore({
     console.warn(
       `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
     )
-    await stageCredentialFile(
+    writeSecureFile(
       getApiKeyPath(),
       encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8')),
-      { durable: true, createDirectory: true }
+      { durable: true }
     )
     cachedApiKey = trimmed
   }
 
-  async function read(): Promise<string | null> {
+  function read(): string | null {
     if (cachedApiKey !== null) {
       return cachedApiKey
     }
     const keyPath = getApiKeyPath()
-    if (!(await credentialFileExists(keyPath))) {
+    if (!existsSync(keyPath)) {
       return null
     }
     // Keep permission failures distinct from decryption failures.
     try {
-      await hardenCredentialFile(keyPath)
+      hardenExistingSecureFile(keyPath)
     } catch (error) {
       console.warn(
         `[${logScope}] Failed to harden ${providerLabel} API key file while reading`,
@@ -159,14 +162,11 @@ export function createEncryptedApiKeyFileStore({
     }
     let raw: Buffer | null = null
     try {
-      raw = await readFile(keyPath)
+      raw = readFileSync(keyPath)
       const envelope = decodeApiKeyEnvelope(raw)
       cachedApiKey = readEnvelope(envelope)
       return cachedApiKey
     } catch (error) {
-      if (raw === null && (error as NodeJS.ErrnoException).code === 'ENOENT') {
-        return null
-      }
       if (raw === null && isUnreadableError(error)) {
         console.warn(`[${logScope}] failed to read API key file`, error)
         throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
@@ -176,17 +176,17 @@ export function createEncryptedApiKeyFileStore({
     }
   }
 
-  async function clear(): Promise<void> {
+  function clear(): void {
     cachedApiKey = null
-    await rm(getApiKeyPath(), { force: true })
+    rmSync(getApiKeyPath(), { force: true })
   }
 
   return {
-    has: () => inCredentialFileOrder(getApiKeyPath(), has),
-    save: (key) => inCredentialFileOrder(getApiKeyPath(), () => save(key)),
-    read: () => inCredentialFileOrder(getApiKeyPath(), read),
-    clear: () => inCredentialFileOrder(getApiKeyPath(), clear),
-    protection: () => inCredentialFileOrder(getApiKeyPath(), protection),
+    has,
+    save,
+    read,
+    clear,
+    protection,
     envelopeFile: () => ({ path: getApiKeyPath(), envelopePrefix })
   }
 }

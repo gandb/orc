@@ -14,15 +14,12 @@ import {
 import {
   bundledSkillTextDigest,
   classifyBundledSkillPath,
-  bundledSkillFreshnessClass,
-  keptBesideAgentFiles,
-  ORCA_COPY_CLASSES
+  type BundledSkillFolderClass
 } from './bundled-skill-classification'
 import type { BundledSkillFilesystem } from './bundled-skill-filesystem'
 import { recoverySiblings } from './bundled-skill-swap-recovery'
 import { findBundledSkillSource } from './bundled-skill-source-selection'
-import { formerLeavesBesideKeep, planFormerSkillPlacements } from './renamed-skill-placement'
-import { planFormerRootPlacements } from './former-skill-roots'
+import { planFormerSkillPlacements } from './renamed-skill-placement'
 import { isOtherBuildCopy } from './bundled-skill-written-digests'
 import {
   bundledSkillPathKey,
@@ -55,19 +52,11 @@ type SkillContext = {
   source: BundledSkillSource
   digest: string
   force: Set<string> | 'all'
-  roots: readonly BundledSkillTargetRoot[]
   sharedRoot?: BundledSkillTargetRoot
 }
 
 // `otherBuild`: the shared folder holds another Orca build's copy, so links to it are already right.
-// `besideAgentFiles`: it was kept although an agent's files sit beside its SKILL.md.
-type SharedTarget = {
-  path: string
-  realPath: string
-  current: boolean
-  otherBuild?: boolean
-  besideAgentFiles?: boolean
-}
+type SharedTarget = { path: string; realPath: string; current: boolean; otherBuild?: boolean }
 
 const WRITES_SHARED_CURRENT = new Set<BundledSkillOp['kind']>([
   'keep',
@@ -82,6 +71,15 @@ type PlannedTarget = {
   formerInstalled: boolean
   leaves: BundledSkillOp[]
 }
+
+type PlannedFolderClass = BundledSkillFolderClass | 'other-build'
+
+const ORCA_COPY_CLASSES = new Set<PlannedFolderClass>([
+  'current',
+  'released',
+  'edited',
+  'other-build'
+])
 
 /** Classifies one root's copy of the skill and decides its op, including another build's copy. */
 async function planTarget(
@@ -108,12 +106,10 @@ async function planTarget(
     context.digest,
     context.sharedRoot
   )
-  const retiresFormer = former.previous.some((previous) => !previous.retain)
-  const formerRoots = await planFormerRootPlacements(context, root)
-  let folderClass = bundledSkillFreshnessClass(classified, context.digest)
+  let folderClass: PlannedFolderClass = classified.folderClass
   // Cloud receipts identify a different package; a current replaced copy must settle as keep.
   if (
-    (classified.folderClass === 'released' || classified.folderClass === 'edited') &&
+    (folderClass === 'released' || folderClass === 'edited') &&
     (await hasCloudReceipt(stateDirectory, stateKeys))
   ) {
     folderClass = 'other'
@@ -180,9 +176,8 @@ async function planTarget(
       observed.kind === 'link' &&
       (await linkPointsAt(filesystem, path, observed.target, shared.realPath))
     ) {
-      // Retiring former placements into this link waits on the shared copy's own check.
       return shared.current || shared.otherBuild
-        ? { ...base, kind: 'keep', ...(retiresFormer ? { requires: shared.path } : {}), cleanup }
+        ? { ...base, kind: 'keep', cleanup }
         : leave('shared-not-current', false)
     }
     if (context.force !== 'all' && !context.force.has(bundledSkillPathKey(path))) {
@@ -199,20 +194,26 @@ async function planTarget(
   const holdsOrcaCopy =
     former.installed || Boolean(restoreFrom) || ORCA_COPY_CLASSES.has(folderClass)
   const decision = await decide()
-  // Only a folder holding just Orca's SKILL.md; a swap would move an agent's files to backups.
   const decided =
-    decision.kind === 'keep' && classified.folderClass === 'current' && retiresFormer
+    decision.kind === 'keep' &&
+    observed.kind === 'folder' &&
+    former.previous.some((previous) => !previous.retain)
       ? files('update')
       : decision
-  const keepsFormer = decided.kind === 'keep' && former.previous.every((entry) => entry.retain)
-  const previous = [...(keepsFormer ? [] : former.previous), ...formerRoots]
   const op =
     WRITES_SHARED_CURRENT.has(decided.kind) || decided.kind === 'copy' || decided.kind === 'link'
-      ? { ...decided, ...(previous.length ? { previous } : {}) }
+      ? {
+          ...decided,
+          ...(former.previous.length &&
+          !(decided.kind === 'keep' && former.previous.every((previous) => previous.retain))
+            ? { previous: former.previous }
+            : {})
+        }
       : decided
+  // Beside a current copy, a former-name folder Orca doesn't own is the user's own skill, not a blocker.
   const leaves =
     op.kind === 'keep'
-      ? formerLeavesBesideKeep(former.leaves, keptBesideAgentFiles(op, shared?.besideAgentFiles))
+      ? former.leaves.filter((stale) => stale.reason !== 'edited' && stale.reason !== 'other')
       : former.leaves
   const result = { holdsOrcaCopy, formerInstalled: former.installed, leaves }
   const writes = op.kind !== 'keep' && op.kind !== 'leave'
@@ -244,7 +245,6 @@ async function planSkill(
     source,
     digest: bundledSkillTextDigest(Buffer.from(source.text, 'utf8')),
     force: input.force === 'all' ? 'all' : new Set((input.force ?? []).map(bundledSkillPathKey)),
-    roots,
     sharedRoot: roots.find((root) => root.role === 'shared')
   }
   const sharedRoot = roots.find((root) => root.role === 'shared')
@@ -256,8 +256,7 @@ async function planSkill(
           path: sharedTarget.op.path,
           realPath: join(sharedRoot.realPath, source.name),
           current: WRITES_SHARED_CURRENT.has(sharedTarget.op.kind),
-          otherBuild: sharedTarget.op.reason === 'other-build',
-          besideAgentFiles: keptBesideAgentFiles(sharedTarget.op)
+          otherBuild: sharedTarget.op.reason === 'other-build'
         }
       : null
   const planAgents = async (target: SharedTarget | null) => {

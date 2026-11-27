@@ -22,8 +22,7 @@ export function groupSubagentsByParentPaneKey(
         nonEmpty(row.entry.orchestration?.displayName) ??
         nonEmpty(row.entry.prompt) ??
         row.agentType,
-      dotState: dashboardCardDotState(row.state),
-      ...(row.childRow?.displayState === 'failed' ? { failed: true as const } : {})
+      dotState: dashboardCardDotState(row.state)
     }
     const existing = byParentPaneKey.get(parentPaneKey)
     if (existing) {

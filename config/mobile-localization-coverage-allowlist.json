@@ -7,79 +7,37 @@
     "count": 1
   },
   {
-    "filePath": "mobile/src/browser/pane-view/MobileBrowserPageKeys.tsx",
-    "kind": "object-property:label",
+    "filePath": "mobile/src/browser/pane-view/MobileBrowserKeyRow.tsx",
+    "kind": "jsx-expression",
     "text": "Esc",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "mobile/src/browser/pane-view/MobileBrowserPageKeys.tsx",
-    "kind": "object-property:label",
-    "text": "Tab",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "mobile/src/browser/pane-view/MobileBrowserPageKeys.tsx",
-    "kind": "object-property:label",
-    "text": "⇧Tab",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "mobile/src/browser/pane-view/MobileBrowserPageKeys.tsx",
-    "kind": "object-property:label",
-    "text": "⌘",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "mobile/src/browser/pane-view/MobileBrowserPageKeys.tsx",
-    "kind": "object-property:label",
-    "text": "⌥",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "mobile/src/browser/pane-view/MobileBrowserPageKeys.tsx",
-    "kind": "object-property:label",
-    "text": "⌃",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "mobile/src/browser/pane-view/MobileBrowserPageKeys.tsx",
-    "kind": "object-property:label",
-    "text": "⇧",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "mobile/src/browser/pane-view/MobileBrowserPageKeys.tsx",
-    "kind": "object-property:label",
-    "text": "Ctrl",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "mobile/src/browser/pane-view/MobileBrowserPageKeys.tsx",
+    "filePath": "mobile/src/browser/pane-view/MobileBrowserPointerModifiers.tsx",
     "kind": "object-property:label",
     "text": "Alt",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "mobile/src/browser/pane-view/MobileBrowserPageKeys.tsx",
+    "filePath": "mobile/src/browser/pane-view/MobileBrowserPointerModifiers.tsx",
     "kind": "object-property:label",
-    "text": "Shift",
+    "text": "Cmd",
     "dynamic": false,
     "count": 1
   },
   {
-    "filePath": "mobile/src/browser/pane-view/MobileBrowserPageKeys.tsx",
+    "filePath": "mobile/src/browser/pane-view/MobileBrowserPointerModifiers.tsx",
     "kind": "object-property:label",
-    "text": "Cmd",
+    "text": "Ctrl",
+    "dynamic": false,
+    "count": 1
+  },
+  {
+    "filePath": "mobile/src/browser/pane-view/MobileBrowserPointerModifiers.tsx",
+    "kind": "object-property:label",
+    "text": "Shift",
     "dynamic": false,
     "count": 1
   },
@@ -190,8 +148,8 @@
   },
   {
     "filePath": "mobile/src/new-workspace/creation/forms/NewWorkspaceSetupScriptField.tsx",
-    "kind": "jsx-text",
-    "text": "orca.yaml",
+    "kind": "jsx-expression",
+    "text": "ORCA.YAML",
     "dynamic": false,
     "count": 1
   },
@@ -569,7 +527,7 @@
   {
     "filePath": "mobile/src/terminal/key-input/terminal-key-definitions.ts",
     "kind": "object-property:label",
-    "text": "⇧Tab",
+    "text": "Shift+Tab",
     "dynamic": false,
     "count": 1
   },
@@ -740,48 +698,6 @@
     "filePath": "mobile/src/terminal/preferences/settings/TerminalFontSettings.tsx",
     "kind": "object-property:label",
     "text": "Geist Mono",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "mobile/src/bots/BotSessionLinkResolver.tsx",
-    "kind": "error-message",
-    "text": "Opening superseded",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "mobile/src/bots/bot-link-connection-read.ts",
-    "kind": "error-message",
-    "text": "Bot link host is unreachable",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "mobile/src/bots/bot-link-connection-read.ts",
-    "kind": "error-message",
-    "text": "Bot link read cancelled",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "mobile/src/bots/bot-link-host-reads.ts",
-    "kind": "error-message",
-    "text": "Bot link discovery superseded",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "mobile/src/bots/bot-session-link-locate.ts",
-    "kind": "error-message",
-    "text": "Bot link lookup cancelled",
-    "dynamic": false,
-    "count": 1
-  },
-  {
-    "filePath": "mobile/src/bots/soul-memory/use-bot-home-files.ts",
-    "kind": "error-message",
-    "text": "files.readDir refused",
     "dynamic": false,
     "count": 1
   }

@@ -55,8 +55,7 @@ export function rowConversationName(
   const paneLiveTitle = resolveAgentRowPaneLiveTitle(
     layout,
     paneTitles,
-    parsePaneKey(row.paneKey)?.leafId,
-    row.runtimePaneId
+    parsePaneKey(row.paneKey)?.leafId
   )
   return (
     getAgentRowConversationName(

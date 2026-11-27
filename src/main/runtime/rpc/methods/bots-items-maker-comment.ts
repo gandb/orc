@@ -6,7 +6,6 @@ import { BotItemError } from '../../../bots/bot-item-error'
 import { assertBotItemText, type BotItemWriteOutcome } from '../../../bots/bot-items-input'
 import { botItemMakerCommentMail } from '../../../bots/bot-items-mail-text'
 import type { BotItemRecord } from '../../../bots/bot-items-schema'
-import type { BotItemCommentImage } from '../../../../shared/bots/bot-items'
 import type { RpcContext } from '../core'
 import { sendItemRequest } from './bots-items-add'
 import type { BotItemWriter } from './bots-items-caller'
@@ -16,13 +15,12 @@ export async function commentAsMaker(
   context: RpcContext,
   writer: BotItemWriter,
   item: BotItemRecord,
-  text: string,
-  images: readonly BotItemCommentImage[] = []
+  text: string
 ): Promise<BotItemWriteOutcome> {
   const { runtime } = context
   // Checked before the request goes, so a comment the store refuses is never sent.
   assertBotItemText('text', text)
-  if (!text.trim() && images.length === 0) {
+  if (!text.trim()) {
     throw new BotItemError('invalid_argument', 'A comment needs its text.')
   }
   const target = runtime.bots.list().find((bot) => bot.id === item.ownerBotId)
@@ -38,10 +36,11 @@ export async function commentAsMaker(
     type: 'status',
     to: `orca_session_id:${chat.sessionId}`,
     messageId: `msg_item_${randomUUID().replaceAll('-', '')}`,
-    ...botItemMakerCommentMail(item, writer.bot.name, text, images)
+    keepChat: true,
+    ...botItemMakerCommentMail(item, writer.bot.name, text)
   })
   try {
-    return await runtime.botItems.store().comment(item.uid, text, writer.actor, images)
+    return await runtime.botItems.store().comment(item.uid, text, writer.actor)
   } finally {
     sent.nudge()
   }

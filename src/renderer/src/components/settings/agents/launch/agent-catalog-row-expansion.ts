@@ -36,9 +36,10 @@ export function useAgentCatalogRowExpansion(cmdOpen: boolean, setCmdOpen: (open:
     if (revealFrame.current !== null) {
       cancelAnimationFrame(revealFrame.current)
     }
+    const scroller = rowRef.current?.closest('[data-settings-scroll-list]')
     revealFrame.current = scheduleSettingsListReveal(() => {
       const panel = panelRef.current
-      if (!panel) {
+      if (!panel || (scroller && panel.closest('[data-settings-scroll-list]') !== scroller)) {
         return null
       }
       if (focusPermission) {
@@ -49,8 +50,7 @@ export function useAgentCatalogRowExpansion(cmdOpen: boolean, setCmdOpen: (open:
         button?.focus({ preventScroll: true })
         return button ?? panel
       }
-      // The whole row, so a tall panel scrolls its header to the top instead of past it.
-      return rowRef.current ?? panel
+      return panel
     })
   }
   const openPermission = (): void => {

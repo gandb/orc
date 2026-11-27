@@ -31,7 +31,6 @@ export type QueuedMessageDragPresentation = {
 
 type Props = {
   cards: QueuedMessageCard[]
-  allCards: QueuedMessageCard[]
   reorder?: QueuedMessageReorder
   renderCard: (card: QueuedMessageCard, drag?: QueuedMessageDragPresentation) => ReactNode
 }
@@ -48,7 +47,7 @@ export function NativeChatQueuedMessageRows(props: Props): ReactNode {
     return props.cards.map((card) => props.renderCard(card))
   }
   // A changed membership or host cancels a drag; order publications keep stable row identities.
-  const membership = props.allCards
+  const membership = props.cards
     .map((card) => card.messageId)
     .sort()
     .join('\u0000')
@@ -183,28 +182,27 @@ function QueuedMessagePresentation({
   if (!renderer) {
     throw new Error('Queued message renderer is missing')
   }
-  const { setNodeRef, setActivatorNodeRef, transform, transition, attributes, listeners } = sortable
   const movable = card.hold !== 'sending'
   const label = t('components.native-chat.queuedMessages.reorderMessage', 'Reorder message')
   return renderer.renderCard(card, {
-    rowRef: setNodeRef,
+    rowRef: sortable.setNodeRef,
     rowStyle: {
-      transform: CSS.Transform.toString(transform),
-      transition
+      transform: CSS.Transform.toString(sortable.transform),
+      transition: sortable.transition
     },
     insertion,
     grip: movable ? (
-      <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/queued:opacity-100 group-has-[:focus-visible]/queued:opacity-100 [@media(hover:none)]:opacity-100">
+      <span className="absolute inset-0 flex items-center justify-center opacity-0 group-hover/queued:opacity-100 group-focus-within/queued:opacity-100 [@media(hover:none)]:opacity-100">
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
               type="button"
               variant="ghost"
               size="icon-xs"
-              ref={setActivatorNodeRef}
+              ref={sortable.setActivatorNodeRef}
               className="h-7 w-5 cursor-grab touch-none active:cursor-grabbing"
-              {...attributes}
-              {...listeners}
+              {...sortable.attributes}
+              {...sortable.listeners}
               aria-label={label}
               aria-keyshortcuts="ArrowUp ArrowDown"
               aria-disabled={pending}

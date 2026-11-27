@@ -5,10 +5,7 @@ import {
   type PluginMarketplaceEntry,
   type PluginMarketplaceGitSource
 } from '../../../shared/plugins/catalog/plugin-marketplace'
-import type {
-  PluginBlockNotice,
-  PluginKillListEntry
-} from '../../../shared/plugins/catalog/plugin-kill-list'
+import type { PluginKillListEntry } from '../../../shared/plugins/catalog/plugin-kill-list'
 import type {
   PluginMarketplaceCachedSnapshot,
   PluginMarketplaceRegisteredSource
@@ -20,9 +17,6 @@ import {
 } from '../../../shared/plugins/images/plugin-image-url'
 import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
 import { estimatePluginAddedAt } from '../../../shared/plugins/catalog/plugin-added-at'
-import type { RequiredPluginRule } from '../../../shared/orca-profiles/orca-cloud-team-policy'
-import type { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
-import { requiredPluginReleaseAllowed } from '../installation/required-plugin-release-policy'
 
 export type PluginMarketplaceSourceState = {
   id: string
@@ -36,8 +30,6 @@ export type PluginMarketplaceSourceState = {
   } | null
   stale: boolean
   official: boolean
-  managed?: boolean
-  managedByTeams?: string[]
   error?: string
 }
 
@@ -51,9 +43,8 @@ export type PluginMarketplaceListing = {
   description?: string
   categories: string[]
   official: boolean
-  managedByTeams?: string[]
   bundled: boolean
-  blockedByKillList?: PluginBlockNotice
+  blockedByKillList?: { reason: string; advisoryUrl?: string }
   /** Estimated listing date (ISO 8601): a community plugin's oldest dated release. Absent for
    *  official plugins and undated releases; catalogs carry no listing date of their own. */
   addedAt?: string
@@ -142,21 +133,10 @@ export function pluginMarketplaceListing(input: {
   snapshot: PluginMarketplaceCachedSnapshot
   entry: PluginMarketplaceEntry
   hostVersion: string | null
-  blocked: (PluginKillListEntry & PluginBlockNotice) | null
-  requiredRules?: readonly RequiredPluginRule[] | undefined
-  managedByTeams?: string[] | undefined
-}): PluginMarketplaceListing | null {
-  const { source, snapshot, entry, blocked, requiredRules } = input
-  const rules = requiredRules?.filter(({ pluginKey }) => pluginKey === entry.id)
-  const releases = rules?.length
-    ? entry.releases?.filter((release) =>
-        requiredPluginReleaseAllowed(rules, entry.id, release.version, source.source)
-      )
-    : entry.releases
-  const release = offeredCatalogRelease(releases, input.hostVersion)
-  if (rules?.length && !release) {
-    return null
-  }
+  blocked: PluginKillListEntry | null
+}): PluginMarketplaceListing {
+  const { source, snapshot, entry, blocked } = input
+  const release = offeredCatalogRelease(entry.releases, input.hostVersion)
   const official =
     isOfficialMarketplaceGitSource(source.source.url) &&
     snapshot.marketplace.owner.toLowerCase() === OFFICIAL_MARKETPLACE_OWNER &&
@@ -173,45 +153,17 @@ export function pluginMarketplaceListing(input: {
     ...(addedAt ? { addedAt } : {}),
     categories: entry.categories,
     official,
-    ...(input.managedByTeams ? { managedByTeams: input.managedByTeams } : {}),
     bundled: false,
-    ...(release ? { release, releases } : {}),
+    ...(release ? { release, releases: entry.releases } : {}),
     ...pluginCatalogListingDetails(release),
     ...pluginCatalogListingImages(release),
     ...(blocked
       ? {
           blockedByKillList: {
             reason: blocked.reason,
-            ...(blocked.team ? { team: true as const } : {}),
             ...(blocked.advisoryUrl ? { advisoryUrl: blocked.advisoryUrl } : {})
           }
         }
       : {})
-  }
-}
-
-export function pluginMarketplaceSourceState(
-  source: PluginMarketplaceRegisteredSource,
-  snapshot: PluginMarketplaceCachedSnapshot | null,
-  error?: string,
-  teamPolicy?: PluginMarketplaceTeamPolicy
-): PluginMarketplaceSourceState {
-  const managedByTeams = teamPolicy?.managedByTeams(source.source)
-  return {
-    id: source.id,
-    source: source.source,
-    addedAt: source.addedAt,
-    marketplace: snapshot
-      ? {
-          name: snapshot.marketplace.name,
-          owner: snapshot.marketplace.owner,
-          resolvedCommit: snapshot.marketplaceCommit,
-          fetchedAt: snapshot.fetchedAt
-        }
-      : null,
-    stale: Boolean(error),
-    official: isOfficialMarketplaceGitSource(source.source.url),
-    ...(managedByTeams ? { managed: true, managedByTeams } : {}),
-    ...(error ? { error } : {})
   }
 }

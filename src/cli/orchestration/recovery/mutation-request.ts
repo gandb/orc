@@ -4,11 +4,8 @@ import type { RuntimeClient } from '../../runtime/client'
 import { readRetryRequestFlag } from './retry-request-flag'
 import { orchestrationMutationRecoveryError } from './orchestration-mutation-recovery'
 import { isRequestUnsent } from '../../runtime/connection/client-error-recovery'
-import { replayOnlyRecipientCheck } from './replay-only-recipient'
 
-const MAX_RETRY_DELAY_MS = 15_000
-// The same request id replays a committed mutation or joins one still running, so these are safe to resend.
-const KEYED_RETRY_CODES = new Set(['runtime_unavailable', 'runtime_timeout'])
+const MAX_UNAVAILABLE_RETRY_DELAY_MS = 15_000
 
 export async function callOrchestrationMutation<TResult>(
   client: RuntimeClient,
@@ -16,68 +13,38 @@ export async function callOrchestrationMutation<TResult>(
   method: string,
   params: unknown,
   options?: { timeoutMs?: number; orchestrationCapability?: string },
-  retryBudgetMs = 0
+  unavailableRetryMs = 0
 ) {
   // Reuse one request id so retries replay the mutation instead of applying it twice.
   const retryRequest = readRetryRequestFlag(flags)
-  const requestId = retryRequest ?? (retryBudgetMs > 0 ? randomUUID() : undefined)
-  // A monotonic clock, so a wall-clock step neither stretches nor cuts the budget.
-  const deadline = performance.now() + retryBudgetMs
+  const requestId = retryRequest ?? (unavailableRetryMs > 0 ? randomUUID() : undefined)
+  const deadline = Date.now() + unavailableRetryMs
   let sentError: RuntimeClientError | undefined
-  // A timeout after sending may have committed; until a reply settles it, it is the outcome to report.
-  let sentTimeout: RuntimeClientError | undefined
-  // Once a chain holding a possibly delivered attempt meets a timeout, only a replay is safe:
-  // exactly one, replay-only, and only to a runtime that proves it enforces that.
-  let timedOut = false
-  for (let delayMs = 1_000; ; delayMs = Math.min(delayMs * 2, MAX_RETRY_DELAY_MS)) {
-    const replayOnly = timedOut && sentError !== undefined
+  for (let delayMs = 1_000; ; delayMs = Math.min(delayMs * 2, MAX_UNAVAILABLE_RETRY_DELAY_MS)) {
     try {
       return requestId
         ? await client.call<TResult>(method, params, {
             ...options,
-            orchestrationRequestId: requestId,
-            ...(replayOnly
-              ? {
-                  orchestrationReplayOnly: true as const,
-                  requestSelection: replayOnlyRecipientCheck(params)
-                }
-              : {})
+            orchestrationRequestId: requestId
           })
         : options
           ? await client.call<TResult>(method, params, options)
           : await client.call<TResult>(method, params)
     } catch (error) {
-      const retryable = error instanceof RuntimeClientError && KEYED_RETRY_CODES.has(error.code)
-      const sent = !replayOnly && carriesRequestId(error) && !isRequestUnsent(error)
-      timedOut ||= error instanceof RuntimeClientError && error.code === 'runtime_timeout'
+      const unavailable =
+        error instanceof RuntimeClientError && error.code === 'runtime_unavailable'
+      const sent = carriesRequestId(error) && !isRequestUnsent(error)
       if (sent) {
         sentError = error
-        if (error.code === 'runtime_timeout') {
-          sentTimeout ??= error
-        }
       }
-      // Callers without a budget never retry, even if the wall clock steps backward.
-      if (
-        retryable &&
-        retryBudgetMs > 0 &&
-        !replayOnly &&
-        performance.now() + delayMs <= deadline
-      ) {
-        await new Promise((resolve) => setTimeout(resolve, delayMs))
-        // The budget bounds when a retry starts, even if the timer fired late.
-        if (performance.now() <= deadline) {
-          continue
-        }
-      }
-      // A later refusal or failure covers only its own attempt, never the possibly committed timeout.
-      throw orchestrationMutationRecoveryError(
-        sentTimeout ?? (sent ? error : (sentError ?? error)),
-        {
+      if (!unavailable || Date.now() + delayMs > deadline) {
+        // A later failure may lack the request id even though an earlier attempt landed.
+        throw orchestrationMutationRecoveryError(sent ? error : (sentError ?? error), {
           // Only a fresh id that never got past the contract check is known not to have run.
-          unsent: !retryRequest && !sentError && isRequestUnsent(error),
-          flags
-        }
-      )
+          unsent: !retryRequest && !sentError && isRequestUnsent(error)
+        })
+      }
+      await new Promise((resolve) => setTimeout(resolve, delayMs))
     }
   }
 }

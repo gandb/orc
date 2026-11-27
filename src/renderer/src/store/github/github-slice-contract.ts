@@ -69,9 +69,6 @@ export type GitHubSlice = {
   visibleReviewWorktreeIds: readonly string[]
   visibleReviewCardWorktreeIds: readonly string[]
   setVisibleReviewCardWorktreeIds: (ids: readonly string[]) => void
-  /** Workspaces whose PRs an open item page shows; refreshed as visible sidebar rows are. */
-  visibleItemPageReviewWorktreeIds: readonly string[]
-  setVisibleItemPageReviewWorktreeIds: (ids: readonly string[]) => void
   // Why: keyed by repoId + limit + query so same-path repos on different SSH targets don't share results.
   workItemsCache: Record<string, CacheEntry<readonly GitHubWorkItem[]>>
   fetchPRForBranch: (
@@ -85,8 +82,6 @@ export type GitHubSlice = {
       reason?: GitHubPRRefreshReason
       userRefresh?: boolean
       selected?: boolean
-      /** A refresh timer's read or retry: no use of an idle WSL host (#46567). */
-      background?: boolean
       onReadOutcome?: (outcome: PRSnapshotReply) => void
       signal?: AbortSignal
     }
@@ -94,8 +89,7 @@ export type GitHubSlice = {
   fetchIssue: (
     repoPath: string,
     number: number,
-    /** `background`: a card's poll, which must not hold an idle WSL host up or wake it. */
-    options?: RepoScopedFetchOptions & { ownerRepo?: GitHubOwnerRepo; background?: boolean }
+    options?: RepoScopedFetchOptions & { ownerRepo?: GitHubOwnerRepo }
   ) => Promise<IssueInfo | null>
   fetchPRChecks: (
     repoPath: string,
@@ -128,10 +122,6 @@ export type GitHubSlice = {
     prNumber: number,
     options?: RepoScopedFetchOptions & { prRepo?: GitHubOwnerRepo | null; userRefresh?: boolean }
   ) => Promise<PRComment[]>
-  /** Null when the provider is unavailable and there is no cached result. */
-  readPRComments: (
-    ...args: Parameters<GitHubSlice['fetchPRComments']>
-  ) => Promise<PRComment[] | null>
   addPRConversationComment: (
     repoPath: string,
     prNumber: number,

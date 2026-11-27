@@ -1,10 +1,8 @@
 import { screen } from 'electron'
-import {
-  LINK_STATUS_POINTER_REFRESH_MS,
-  type BrowserTargetUrlChangedEvent
-} from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+import type { BrowserTargetUrlChangedEvent } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
 import type { ResolveRenderer } from '../browser-guest-renderer-target'
+
+const POINTER_REFRESH_MS = 100
 
 export function setupGuestTargetUrlForwarding(args: {
   browserTabId: string
@@ -36,7 +34,7 @@ export function setupGuestTargetUrlForwarding(args: {
       if (targetUrl) {
         send()
       }
-    }, LINK_STATUS_POINTER_REFRESH_MS)
+    }, POINTER_REFRESH_MS)
   }
 
   const setTarget = (url: string): void => {
@@ -45,7 +43,7 @@ export function setupGuestTargetUrlForwarding(args: {
     } else if (!url && targetUrl) {
       guest.off('before-mouse-event', refreshPointer)
     }
-    targetUrl = redactKagiSessionToken(url)
+    targetUrl = url
     send()
   }
 

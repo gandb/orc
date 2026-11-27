@@ -5,11 +5,10 @@ import {
 } from '../../shared/workspace-session/workspace-session-terminal-tab-close'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 
-/** Suppress recorded closes across all writers until TTL expiry; failed-close rollback bypasses the fence. `closedIn` collects the workspaces it closed a tab in. */
+/** Suppress recorded closes across all writers until TTL expiry; failed-close rollback bypasses the fence. */
 export function dropClosedTerminalTabs(
   session: WorkspaceSessionState,
-  now = Date.now(),
-  closedIn?: Set<string>
+  now = Date.now()
 ): WorkspaceSessionState {
   const records = session.closedTerminalTabTombstonesByTabId
   if (!records) {
@@ -28,7 +27,6 @@ export function dropClosedTerminalTabs(
       workspaceSessionListsTerminalTab(next, worktreeId, tabId)
     ) {
       next = closeTerminalTabInWorkspaceSession(next, worktreeId, tabId, { force: true }).session
-      closedIn?.add(worktreeId)
     }
   }
   // Keep sparse slices sparse when no tabs were dropped.

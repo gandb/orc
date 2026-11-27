@@ -24,7 +24,6 @@ import {
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import {
   hostRepoCatalogRepos,
-  hostRepoIconIdsSchema,
   hostSshTargetSummarySchema,
   type HostRepoCatalogRow
 } from '../host-screen-reply-schema'
@@ -174,11 +173,7 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
   }
 })
 
-export type HostRepoCatalog = {
-  snapshotId: string | null
-  catalog: HostRepoCatalogRow[]
-  repoIconIds: Readonly<Record<string, string>>
-}
+export type HostRepoCatalog = { snapshotId: string | null; catalog: HostRepoCatalogRow[] }
 
 async function readHostRepoCatalog(
   client: RpcClient,
@@ -194,7 +189,7 @@ async function readHostRepoCatalog(
   }
   const { value } = repos
   if (value.kind === 'catalog') {
-    return { snapshotId: value.snapshotId, catalog: value.repos, repoIconIds: value.repoIconIds }
+    return { snapshotId: value.snapshotId, catalog: value.repos }
   }
   // An unchanged reply for a token the cache no longer holds asks again in full.
   return value.snapshotId === held?.snapshotId ? held : readHostRepoCatalog(client, undefined)
@@ -209,18 +204,10 @@ export const hostRepoCatalogQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, H
   refetchOnWindowFocus: true,
   signal: { events: ['reposChanged'] },
   persist: {
-    // 2: icon ids; a version-1 cache would hold a snapshot id without them.
-    version: 2,
-    dataSchema: z.object({
-      snapshotId: z.string().nullable(),
-      catalog: hostRepoCatalogRepos,
-      repoIconIds: hostRepoIconIdsSchema
-    })
+    version: 1,
+    dataSchema: z.object({ snapshotId: z.string().nullable(), catalog: hostRepoCatalogRepos })
   }
 })
-
-// A relayed server's repo changes are not signalled to the phone, so its read holds no event stream.
-export const relayedHostRepoCatalogQuery = { ...hostRepoCatalogQuery, signal: undefined }
 
 /** Host badges are read only for mixed-host or SSH catalogs. */
 export function catalogNeedsHostLabels(catalog: readonly HostRepoCatalogRow[]): boolean {

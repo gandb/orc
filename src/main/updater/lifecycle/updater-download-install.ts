@@ -9,22 +9,14 @@ import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-package-type'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
-import {
-  AUTO_UPDATE_RETRY_INTERVAL_MS,
-  MAC_DEFERRED_STAGING_TIMEOUT_MS,
-  QUIT_AND_INSTALL_DELAY_MS
-} from './updater-state'
-import { UpdaterRequiredRestart } from './updater-required-restart'
+import { MAC_DEFERRED_STAGING_TIMEOUT_MS, QUIT_AND_INSTALL_DELAY_MS } from './updater-state'
+import { UpdaterRemoteStatus } from './updater-remote-status'
 import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
-import type { UpdateInstallTrigger } from './updater-state'
 
-export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
+export abstract class UpdaterDownloadInstall extends UpdaterRemoteStatus {
   private macStagingTimer: ReturnType<typeof setTimeout> | null = null
 
-  protected quitAndInstall(
-    trigger: UpdateInstallTrigger = 'manual',
-    isCurrentTeamRestart?: () => boolean
-  ): void {
+  protected quitAndInstall(automatic = false): void {
     if (
       this.localBuildSelectionInProgress ||
       this.pinnedBuildSelectionInProgress ||
@@ -35,12 +27,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
       return
     }
 
-    const version = this.getPendingInstallVersion()
-    if (this.holdUpdateForTeamPolicy(version)) {
-      this.sendToMainWindow('updater:quitAndInstallAborted')
-      return
-    }
-    if (this.deferHeadlessServeInstall('install', version)) {
+    if (this.deferHeadlessServeInstall('install', this.getPendingInstallVersion())) {
       return
     }
     // A queued check must not repoint the feed while native staging or installation is pending.
@@ -63,7 +50,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     }
     // Defer quit one tick so the renderer can flush state before windows close.
     this.pendingQuitAndInstallTimer = setTimeout(() => {
-      void this.performRecordedInstall(trigger, isCurrentTeamRestart)
+      void this.performQuitAndInstall(automatic)
     }, QUIT_AND_INSTALL_DELAY_MS)
   }
 
@@ -71,14 +58,6 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     status: UpdateStatus,
     { eligible, backgroundCheck }: { eligible: boolean; backgroundCheck: boolean }
   ): void {
-    if (status.state === 'available' && this.holdUpdateForTeamPolicy(status.version)) {
-      return
-    }
-    const required = status.state === 'available' && this.isRequiredTeamUpdate(status.version)
-    if (status.state === 'available' && this.autoUpdater && this.implicitInstallOnQuit) {
-      this.macTeamDownloadDeferred = this.shouldDeferTeamMacStaging()
-      this.autoUpdater.autoInstallOnAppQuit = !required && !this.macTeamDownloadDeferred
-    }
     this.automaticDownloadOfferVersion =
       eligible && backgroundCheck && status.state === 'available' ? status.version : null
     const autoDownload =
@@ -86,16 +65,8 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
       this.pendingUserInitiatedCheckAfterInFlight === null &&
       status.state === 'available' &&
       this.canDownloadAutomatically(status.version)
-    this.sendStatus(
-      required
-        ? { ...status, ...this.requiredUpdateStatusFields() }
-        : autoDownload
-          ? { ...status, automaticDownload: true }
-          : status
-    )
-    if (required && status.state === 'available' && !status.externallyManaged) {
-      this.downloadUpdate()
-    } else if (autoDownload) {
+    this.sendStatus(autoDownload ? { ...status, automaticDownload: true } : status)
+    if (autoDownload) {
       this.downloadAvailableUpdateAutomatically()
     }
   }
@@ -111,7 +82,6 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
         // Squirrel may still finish this attempt. Keep its version fenced until a native result.
         this.sendStatus({
           state: 'error',
-          failurePhase: 'download',
           version,
           retryable: false,
           ...updaterCodedMessage('macStagingTimeout')
@@ -120,30 +90,17 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     }, MAC_DEFERRED_STAGING_TIMEOUT_MS)
   }
 
-  protected finishMacStaging(): string | null {
-    const version = this.macInstallerStagingVersion
+  protected stopWatchingMacStaging(): void {
     this.macInstallerStagingVersion = null
     if (this.macStagingTimer) {
       clearTimeout(this.macStagingTimer)
       this.macStagingTimer = null
     }
-    return version
   }
 
   protected publishDownloadStatus(status: UpdateStatus): void {
-    if (status.state === 'downloading' && this.isRequiredTeamUpdate(status.version)) {
-      this.sendStatus({ ...status, ...this.requiredUpdateStatusFields() })
-      return
-    }
     if (status.state === 'downloaded') {
-      this.finishMacStaging()
-      if (this.holdUpdateForTeamPolicy(status.version)) {
-        return
-      }
-      if (this.isRequiredTeamUpdate(status.version)) {
-        this.publishRequiredDownload(status)
-        return
-      }
+      this.stopWatchingMacStaging()
     }
     if (status.state !== 'downloaded' || status.version !== this.automaticDownloadVersion) {
       this.sendStatus(status)
@@ -155,7 +112,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     const automatic = this.getAutomaticUpdates?.() === true
     this.sendStatus(automatic ? { ...status, installing: true } : status, { force: true })
     if (automatic) {
-      this.quitAndInstall('automatic')
+      this.quitAndInstall(true)
     }
   }
 
@@ -173,7 +130,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     return (
       app.isPackaged &&
       this.getAutomaticUpdates?.() === true &&
-      this.implicitInstallOnQuit &&
+      this.autoUpdater?.autoInstallOnAppQuit === true &&
       this.automaticDownloadOfferVersion === version &&
       this.activeUpdateSource === 'release' &&
       !this.isPinnedBuildActive
@@ -201,7 +158,7 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     }
     const version =
       this.currentStatus.state === 'available' ? this.currentStatus.version : this.availableVersion
-    if (!version || this.holdUpdateForTeamPolicy(version)) {
+    if (!version) {
       return
     }
     // Enforce host installability in main for older renderers and direct IPC callers.
@@ -223,24 +180,14 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
     if (this.deferHeadlessServeInstall('download', version)) {
       return
     }
-    this.finishMacStaging()
+    this.stopWatchingMacStaging()
     this.automaticDownloadVersion = automatic ? version : null
     this.downloadInFlight = true
     const localBuildDownload = this.activeUpdateSource === 'local'
     beginMacUpdateDownload()
     // Acknowledge acceptance before setup delays progress events so the card responds immediately.
-    const required = this.isRequiredTeamUpdate(version)
-    this.sendStatus({
-      state: 'downloading',
-      percent: 0,
-      version,
-      ...(required ? this.requiredUpdateStatusFields() : {})
-    })
+    this.sendStatus({ state: 'downloading', percent: 0, version })
     const startDownload = (): void => {
-      if (this.holdUpdateForTeamPolicy(version)) {
-        this.downloadInFlight = false
-        return
-      }
       this.getAutoUpdater()
         .downloadUpdate()
         .catch((err) => {
@@ -250,9 +197,6 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
             this.sendLocalBuildErrorAndRestore(message)
           } else {
             this.sendErrorStatus(message)
-            if (this.isRequiredTeamUpdate(version)) {
-              this.scheduleAutomaticUpdateCheck(AUTO_UPDATE_RETRY_INTERVAL_MS)
-            }
           }
         })
     }
@@ -269,10 +213,5 @@ export abstract class UpdaterDownloadInstall extends UpdaterRequiredRestart {
 
   protected isQuittingForUpdate(): boolean {
     return this.quittingForUpdate
-  }
-
-  /** True once the native updater is closing windows to install; false during preflight, cleanup or deferred staging. */
-  isNativeUpdateInstallUnderWay(): boolean {
-    return this.quitAndInstallNativeInvoked && !this.isAwaitingMacStaging()
   }
 }

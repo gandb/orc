@@ -223,7 +223,7 @@ export function RuntimeHostAccessForm({
           {tunnelOverrideEnabled
             ? t(
                 'auto.components.settings.RuntimeHostAccessForm.addServerWithTunnel',
-                'Add via tunnel'
+                'Add server using tunnel'
               )
             : t('auto.components.settings.RuntimeHostAccessForm.addServer', 'Add server')}
         </Button>

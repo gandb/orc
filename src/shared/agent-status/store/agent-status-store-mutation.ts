@@ -19,13 +19,12 @@ import {
 import { parseAgentStatusFactRecord } from './agent-status-store-fact-codec'
 import {
   parseAgentStatusParentRecord,
-  type StoredAgentStatusParentRecord
+  type AgentStatusParentRecord
 } from './agent-status-store-parent'
 import {
   agentStatusFactMapKey,
   agentStatusTombstoneMapKey,
-  deepFreezeAgentStatusStoreValue,
-  freezeStoredAgentStatusParentRecord
+  deepFreezeAgentStatusStoreValue
 } from './agent-status-store-state'
 import type { AgentStatusStoreTable } from './agent-status-store-table'
 import {
@@ -37,7 +36,7 @@ import {
 /** The store as one mutation reads and writes it. The queries return present keys in map order. */
 export type AgentStatusStoreMutationTables = {
   revision: number
-  parents: AgentStatusStoreTable<StoredAgentStatusParentRecord>
+  parents: AgentStatusStoreTable<AgentStatusParentRecord>
   children: AgentStatusStoreTable<AgentChildWorkRecord>
   aliases: AgentStatusStoreTable<AgentChildWorkAliasRecord>
   facts: AgentStatusStoreTable<AgentStatusFactRecord>
@@ -173,7 +172,7 @@ function upsertParent(
   if (!record) {
     return false
   }
-  state.parents.set(key, freezeStoredAgentStatusParentRecord(record))
+  state.parents.set(key, deepFreezeAgentStatusStoreValue(record))
   return true
 }
 

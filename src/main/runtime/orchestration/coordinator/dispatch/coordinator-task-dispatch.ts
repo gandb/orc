@@ -103,7 +103,9 @@ export async function dispatchTaskToWorker(params: {
     coordinatorHandle: params.coordinatorHandle,
     workerHandle: targetHandle,
     devMode: process.env.ORCA_USER_DATA_PATH?.includes('orca-dev'),
-    ...runtime.getTerminalOrchestrationCliTarget?.(targetHandle),
+    ...(runtime.getTerminalOrchestrationCliCommand
+      ? { cliCommand: runtime.getTerminalOrchestrationCliCommand(targetHandle) }
+      : {}),
     ...(baseDrift ? { baseDrift } : {})
   })
 

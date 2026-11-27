@@ -119,8 +119,12 @@ export function captureNativeHang(options: {
   pid: number
   publish: (capture: NativeHangCapture) => void
   completeReport?: (report: string) => void
-}): { stop: () => void; done: Promise<void> } {
+}): { stop: () => void; started: Promise<void>; done: Promise<void> } {
   const abort = new AbortController()
+  let acquired: () => void = () => {}
+  const started = new Promise<void>((resolve) => {
+    acquired = resolve
+  })
   const baseline: NativeHangCapture = {
     ...emptyHangStacks(),
     state: 'collecting',
@@ -143,6 +147,7 @@ export function captureNativeHang(options: {
       runProcess = (await import('@orca/process-host')).runProcess
     } catch {
       publish({ ...baseline, state: 'failed', completedAt: Date.now(), cleanup: 'unverified' })
+      acquired()
       return
     }
     let terminated = false
@@ -151,7 +156,7 @@ export function captureNativeHang(options: {
       release = resolve
     })
     try {
-      const result = await runProcess({
+      const pending = runProcess({
         program: '/usr/bin/sample',
         args: [String(options.pid), '1', '10', '-file', '/dev/stdout'],
         timeoutMs: 10_000,
@@ -163,6 +168,8 @@ export function captureNativeHang(options: {
           release()
         }
       })
+      acquired()
+      const result = await pending
       publish({
         ...baseline,
         ...reduceNativeHangSample(result.stdout),
@@ -188,11 +195,13 @@ export function captureNativeHang(options: {
         completedAt: Date.now(),
         cleanup: terminated ? 'terminated' : 'unverified'
       })
+    } finally {
+      acquired()
     }
     if (!terminated) {
       await termination
       publish({ ...latest, cleanup: 'terminated' })
     }
   })()
-  return { stop: () => abort.abort(), done }
+  return { stop: () => abort.abort(), started, done }
 }

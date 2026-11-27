@@ -6,10 +6,9 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
 import type { ProjectGroupImportResult } from '../../../shared/project/groups/project-group-types'
 import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
-import { getNextProjectGroupOrder } from '../../../shared/project/groups/project-groups'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
-import { inspectGitRepoAccessAsync } from '../../git/repositories/discovery/repo-detection'
+import { isGitRepoAsync } from '../../git/repositories/discovery/repo-detection'
 import { getRepoName } from '../../git/repositories/repository-name'
 import {
   createNestedProjectGroupResolver,
@@ -62,11 +61,7 @@ export function registerNestedRepoImportHandler(
         mode: args.mode,
         connectionId: args.connectionId ?? null,
         repoPaths: selection.selectedPaths,
-        existingGroups: store.getProjectGroups(),
-        existingRepos: store.getRepos(),
-        createGroup: (input) => store.createProjectGroup(input),
-        renameGroup: (groupId, name) => store.updateProjectGroup(groupId, { name }),
-        reparentGroups: (moves) => store.setProjectGroupParents(moves)
+        createGroup: (input) => store.createProjectGroup(input)
       })
       const results: ProjectGroupImportResult['projects'] = selection.rejectedPaths.map(
         (repoPath) => ({
@@ -80,7 +75,7 @@ export function registerNestedRepoImportHandler(
       const importTargetResolver = createNestedRepoImportTargetResolver()
 
       const acceptedRepos: Repo[] = []
-      for (const repoPath of selection.selectedPaths) {
+      for (const [projectGroupOrder, repoPath] of selection.selectedPaths.entries()) {
         try {
           // This process cannot validate SSH paths with local Git.
           if (args.connectionId) {
@@ -93,12 +88,7 @@ export function registerNestedRepoImportHandler(
             continue
           }
           await awaitWindowsHostGitEnvironmentReady({ cwd: repoPath })
-          const gitAccess = await inspectGitRepoAccessAsync(repoPath)
-          if (gitAccess.ownershipError) {
-            results.push({ path: repoPath, status: 'failed', error: gitAccess.ownershipError })
-            continue
-          }
-          if (!gitAccess.isRepo) {
+          if (!(await isGitRepoAsync(repoPath))) {
             results.push({
               path: repoPath,
               status: 'failed',
@@ -136,9 +126,8 @@ export function registerNestedRepoImportHandler(
           )
           const group = groupResolver.getGroupForRepo(repoPath)
           if (existing) {
-            // A rescan can reuse the group, so keep its members' order and append the rest.
-            if (group && existing.projectGroupId !== group.id) {
-              store.moveProjectToGroup(existing, group.id)
+            if (group) {
+              store.moveProjectToGroup(existing, group.id, projectGroupOrder)
             }
             importedProjectIdsByRepoPath.set(normalizedImportRepoPath, existing.id)
             results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })
@@ -162,7 +151,7 @@ export function registerNestedRepoImportHandler(
             ...(group
               ? {
                   projectGroupId: group.id,
-                  projectGroupOrder: getNextProjectGroupOrder(store.getRepos(), group.id)
+                  projectGroupOrder
                 }
               : {})
           }
@@ -190,8 +179,6 @@ export function registerNestedRepoImportHandler(
         for (const group of groupResolver.getCreatedGroups().toReversed()) {
           store.deleteProjectGroup(group.id)
         }
-      } else {
-        groupResolver.applyReusedGroupChanges()
       }
       invalidateAuthorizedRootsCache()
       notifyReposChanged(mainWindow)

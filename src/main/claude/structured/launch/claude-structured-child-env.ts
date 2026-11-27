@@ -45,7 +45,9 @@ export type ClaudeEnvDeps = {
   resolveInheritedEnv?: () => Promise<Record<string, string>>
 }
 
-export type ClaudeChildEnvSources = StructuredAgentCommand & {
+export type ClaudeChildEnvSources = {
+  command: string
+  prefixArgs: string[]
   overlay: Record<string, string> | undefined
   inheritedEnv: Record<string, string>
 }

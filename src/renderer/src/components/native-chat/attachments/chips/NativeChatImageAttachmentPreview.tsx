@@ -24,8 +24,7 @@ type Props = {
   number?: number
   /** The paired server the chat runs on; a file stored there is read back through it. */
   hostEnvironmentId?: string
-  /** Absent where the image only shows, as an answer held to send later does. */
-  onRemove?: (id: string) => void
+  onRemove: (id: string) => void
 }
 
 export function NativeChatImageAttachmentPreview({
@@ -102,7 +101,7 @@ function NativeChatUnavailableImageChip({
   id: string
   name: string
   number?: number
-  onRemove?: (id: string) => void
+  onRemove: (id: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const pasted = isNativeChatPastedImagePath(name)
@@ -135,7 +134,7 @@ function NativeChatUnavailableImageChip({
         </div>
         <ImageNumberBadge number={number} />
       </div>
-      {onRemove ? <RemoveAttachmentButton onRemove={() => onRemove(id)} /> : null}
+      <RemoveAttachmentButton onRemove={() => onRemove(id)} />
     </div>
   )
 }
@@ -256,7 +255,7 @@ function NativeChatImageThumbnail({
           </span>
         ) : null}
         <ImageNumberBadge number={number} />
-        {onRemove ? <RemoveAttachmentButton onRemove={() => onRemove(attachment.id)} /> : null}
+        <RemoveAttachmentButton onRemove={() => onRemove(attachment.id)} />
       </div>
       <PanZoomImageDialog
         open={isOpen}

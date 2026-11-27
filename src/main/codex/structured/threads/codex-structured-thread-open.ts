@@ -99,8 +99,6 @@ export async function openCodexThread(
       'thread/start',
       {
         ...threadSettings,
-        // Codex shows a server's form in Full Access only on a user thread.
-        threadSource: 'user',
         ...(launch.model ? { model: launch.model } : {}),
         // A resumed thread keeps the instructions it started with; Codex ignores new ones.
         ...(launch.developerInstructions
@@ -234,12 +232,20 @@ export function reportedCodexPermissionMode(reply: Record<string, unknown>): str
   if (approval === 'never' && reviewer === 'user' && full) {
     return 'full-access'
   }
-  if (readOnly) {
+  if (sandboxType === 'readOnly' || sandboxType === 'read-only') {
     return 'read-only'
   }
-  if (full && approval === 'never') {
+  if (
+    (sandboxType === 'dangerFullAccess' || sandboxType === 'danger-full-access') &&
+    approval === 'never'
+  ) {
     return 'full-access'
   }
-  // Orca's Ask is read-only, so a writable workspace is never named Ask: it edits without asking.
+  if (
+    (sandboxType === 'workspaceWrite' || sandboxType === 'workspace-write') &&
+    approval === 'on-request'
+  ) {
+    return reviewer === 'auto_review' ? 'auto' : reviewer === 'user' ? 'ask' : null
+  }
   return null
 }

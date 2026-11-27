@@ -1,14 +1,27 @@
+import { useCallback, useMemo, useState } from 'react'
+import { toast } from 'sonner'
+import { RotateCcw } from 'lucide-react'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { RepoIcon } from '../../../../../../shared/repository/appearance/repo-icon'
-import { RotateCcw } from 'lucide-react'
+import {
+  DEFAULT_REPO_BADGE_COLOR,
+  normalizeRepoBadgeColor
+} from '../../../../../../shared/repository/appearance/repo-badge-color'
 import { Button } from '../../../ui/button'
 import { Label } from '../../../ui/label'
-import { getRepoLucideIconOptions } from '../../../repo/repo-icon'
-import { RepoMarkTile, useRepoMarkAppearance } from '../../../repo/RepoMark'
+import { RepoIconGlyph, getRepoLucideIconOptions } from '../../../repo/repo-icon'
+import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  getRepoExecutionHostId,
+  parseExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { useMountedRef } from '@/hooks/useMountedRef'
 import { RepositoryIconColorSection } from './RepositoryIconColorSection'
 import { RepositoryIconTabs } from './RepositoryIconTabs'
-import { LettersPanel } from '../../../repo/project-peek/ProjectIconStylePanels'
-import { useRepositoryIconActions, type RepoAppearanceUpdate } from './use-repository-icon-actions'
+import {
+  buildRepositoryGitHubAvatarUpdate,
+  resolveRepositoryGitHubAvatar
+} from '../../../../runtime/repository-github/repository-icon-github'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
 function getRepositoryIconLabel(repoIcon: RepoIcon | null | undefined, t: Translate): string {
@@ -19,15 +32,6 @@ function getRepositoryIconLabel(repoIcon: RepoIcon | null | undefined, t: Transl
     return (
       repoIcon.label ??
       t('auto.components.settings.RepositoryIconPicker.customImage', 'Custom image')
-    )
-  }
-  if (repoIcon?.type === 'letters') {
-    return t(
-      'auto.components.settings.RepositoryIconPicker.lettersDescription',
-      'Letters “{{text}}”',
-      {
-        text: repoIcon.text
-      }
     )
   }
   if (repoIcon?.type === 'emoji') {
@@ -53,31 +57,101 @@ export function RepositoryIconPicker({
   updateRepo
 }: {
   repo: Repo
-  updateRepo: (repoId: string, updates: RepoAppearanceUpdate) => void
+  updateRepo: (repoId: string, updates: Partial<Repo>) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const actions = useRepositoryIconActions(repo, updateRepo)
-  const appearance = useRepoMarkAppearance(repo)
+  const [loadingGitHub, setLoadingGitHub] = useState(false)
+  const [resetting, setResetting] = useState(false)
+  const mountedRef = useMountedRef()
+  // Resolve avatars/upstream on the selected repo owner, independent of focused host.
+  const selectedHost = parseExecutionHostId(getRepoExecutionHostId(repo))
+  const ownerEnvironmentId = selectedHost?.kind === 'runtime' ? selectedHost.environmentId : null
   const selectedLucideName = repo.repoIcon?.type === 'lucide' ? repo.repoIcon.name : null
   const selectedEmoji = repo.repoIcon?.type === 'emoji' ? repo.repoIcon.emoji : ''
+  const selectedBadgeColor = normalizeRepoBadgeColor(repo.badgeColor) ?? DEFAULT_REPO_BADGE_COLOR
   const initialTab =
-    repo.repoIcon == null || repo.repoIcon.type === 'letters'
-      ? 'letters'
-      : repo.repoIcon?.type === 'emoji'
-        ? 'emoji'
-        : repo.repoIcon?.type === 'lucide'
-          ? 'icon'
-          : 'avatar'
-  const currentIconLabel = getRepositoryIconLabel(appearance.icon, t)
+    repo.repoIcon?.type === 'emoji' ? 'emoji' : repo.repoIcon?.type === 'lucide' ? 'icon' : 'avatar'
+  const runtimeTarget = useMemo(
+    () => runtimeTargetForOwnerEnvironment(ownerEnvironmentId),
+    [ownerEnvironmentId]
+  )
+
+  const currentIconLabel = getRepositoryIconLabel(repo.repoIcon, t)
 
   const setIcon = (repoIcon: RepoIcon | null) => updateRepo(repo.id, { repoIcon })
   const setBadgeColor = (badgeColor: string) => updateRepo(repo.id, { badgeColor })
 
+  const resolveGitHubAvatar = useCallback(
+    (options?: { forceLive?: boolean }) =>
+      resolveRepositoryGitHubAvatar(runtimeTarget, repo, options),
+    [runtimeTarget, repo]
+  )
+
+  const handleUseGitHubAvatar = async () => {
+    setLoadingGitHub(true)
+    try {
+      const resolution = await resolveGitHubAvatar({ forceLive: true })
+      if (!mountedRef.current) {
+        return
+      }
+      if (!resolution.repoIcon) {
+        toast.error(
+          t(
+            'auto.components.settings.RepositoryIconPicker.f79972271a',
+            'No GitHub remote found for this repo.'
+          )
+        )
+        return
+      }
+      const updates = buildRepositoryGitHubAvatarUpdate(repo, resolution)
+      if (updates) {
+        updateRepo(repo.id, updates)
+      }
+    } catch {
+      if (mountedRef.current) {
+        toast.error(
+          t(
+            'auto.components.settings.RepositoryIconPicker.d71df44587',
+            'Failed to resolve the GitHub repo.'
+          )
+        )
+      }
+    } finally {
+      if (mountedRef.current) {
+        setLoadingGitHub(false)
+      }
+    }
+  }
+
+  const handleResetToDefault = async () => {
+    setResetting(true)
+    try {
+      const resolution = await resolveGitHubAvatar({ forceLive: true }).catch(() => null)
+      if (!mountedRef.current) {
+        return
+      }
+      const updates = resolution
+        ? buildRepositoryGitHubAvatarUpdate(repo, resolution, { clearMissingIcon: true })
+        : { repoIcon: null }
+      if (updates) {
+        updateRepo(repo.id, updates)
+      }
+    } finally {
+      if (mountedRef.current) {
+        setResetting(false)
+      }
+    }
+  }
+
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-3">
-        {/* Preview the resolved sidebar mark so auto colors and clash boxes match the cards. */}
-        <RepoMarkTile appearance={appearance} />
+        <RepoIconGlyph
+          repoIcon={repo.repoIcon}
+          color={selectedBadgeColor}
+          className="size-10 shrink-0 rounded-md border border-border/70 bg-muted/30"
+          iconClassName="size-5"
+        />
         <div className="min-w-0 flex-1">
           <Label className="text-sm font-semibold">
             {t('auto.components.settings.RepositoryIconPicker.43bf3709dd', 'Repo icon')}
@@ -89,7 +163,8 @@ export function RepositoryIconPicker({
           variant="outline"
           size="sm"
           className="gap-2"
-          onClick={actions.resetToDefault}
+          disabled={resetting}
+          onClick={() => void handleResetToDefault()}
         >
           <RotateCcw className="size-3.5" />
           {t('auto.components.settings.RepositoryIconPicker.549d126081', 'Reset')}
@@ -100,12 +175,11 @@ export function RepositoryIconPicker({
 
       <RepositoryIconTabs
         initialTab={initialTab}
-        lettersPanel={<LettersPanel repo={repo} color={appearance.color} onSetIcon={setIcon} />}
         selectedLucideName={selectedLucideName}
         selectedEmoji={selectedEmoji}
-        loadingGitHub={actions.loadingGitHub}
+        loadingGitHub={loadingGitHub}
         onSetIcon={setIcon}
-        onUseGitHubAvatar={() => void actions.applyGitHubAvatar()}
+        onUseGitHubAvatar={() => void handleUseGitHubAvatar()}
       />
     </div>
   )

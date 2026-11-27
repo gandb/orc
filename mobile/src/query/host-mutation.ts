@@ -184,7 +184,7 @@ async function confirmOnceConnected<TVars, TResult>(
   }
 }
 
-export function useClientState(client: RpcClient | null): ConnectionState {
+function useClientState(client: RpcClient | null): ConnectionState {
   const subscribe = useCallback(
     (onChange: () => void) => (client ? client.onStateChange(onChange) : () => {}),
     [client]

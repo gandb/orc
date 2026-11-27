@@ -4,24 +4,15 @@ import type { AgentJournalItemIdentity } from '../../../shared/agent-session/jou
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../journal/acp-structured-lane'
-import type { AgentJournalAnsweredTurnIdentity } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { ContentBlock } from '../generated/acp-protocol.generated'
 
 export type AcpDispatchSettlement = { clientMessageId: string } & (
-  | {
-      providerIdentity: AgentJournalItemIdentity
-      answeredInTurn?: AgentJournalAnsweredTurnIdentity
-    }
+  | { providerIdentity: AgentJournalItemIdentity }
   | ({ state: 'rejected' } & AgentJournalDispatchRejection)
   | { state: 'unknown'; reason: string }
 )
 
-export type AcpTurnSend = { clientMessageId: string; prompt: ContentBlock[]; requestedAt: number }
-export type AcpSteerMode = 'mail' | 'cancel'
-
 export type AcpStructuredTurnsDeps = {
-  connection: Pick<AcpStructuredConnection, 'prompt' | 'cancel' | 'requestExtension'>
-  steeringSessionId?: string
+  connection: Pick<AcpStructuredConnection, 'prompt' | 'cancel'>
   withdrawRequests: () => void
   lane: AcpStructuredLane
   agentName: string

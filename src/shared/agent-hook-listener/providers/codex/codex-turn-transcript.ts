@@ -62,25 +62,18 @@ export function readTurnEnd(
   return { turnId, end: payload.error == null ? 'completed' : 'failed' }
 }
 
-/** The child's turn after these records; undefined when they hold no turn boundary. */
-export function childTurnState(
-  records: JsonRecord[],
-  interruptEndsTurn = false
-): 'running' | 'ended' | undefined {
-  let turn: 'running' | 'ended' | undefined
+export function childIsComplete(records: JsonRecord[]): boolean {
+  let complete = false
   for (const recordValue of records) {
     if (recordValue.type !== 'event_msg') {
       continue
     }
     const payload = record(recordValue.payload)
     if (payload?.type === 'task_started') {
-      turn = 'running'
-    } else if (
-      payload?.type === 'task_complete' ||
-      (interruptEndsTurn && payload?.type === 'turn_aborted' && payload.reason === 'interrupted')
-    ) {
-      turn = 'ended'
+      complete = false
+    } else if (payload?.type === 'task_complete') {
+      complete = true
     }
   }
-  return turn
+  return complete
 }

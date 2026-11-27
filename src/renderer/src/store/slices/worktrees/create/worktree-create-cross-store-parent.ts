@@ -1,5 +1,4 @@
 import type { AppState } from '../../../types'
-import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-owner'
 import { buildCrossStoreParentRef } from '../metadata/cross-store-parent-ref'
 import type { WorktreeCreateParentPick } from './worktree-create-parent-pick'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -25,7 +24,6 @@ const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
  */
 export async function resolveCreateCrossStoreParent(
   state: AppState,
-  statuses: RuntimeStatuses,
   target: RuntimeClientTarget,
   create: {
     pick: WorktreeCreateParentPick
@@ -38,12 +36,7 @@ export async function resolveCreateCrossStoreParent(
   if (pick.crossStoreParentRow) {
     try {
       return {
-        crossStoreParent: await buildCrossStoreParentRef(
-          state,
-          statuses,
-          target,
-          pick.crossStoreParentRow
-        )
+        crossStoreParent: await buildCrossStoreParentRef(state, target, pick.crossStoreParentRow)
       }
     } catch (error) {
       if (!pick.crossStoreParentIsActiveFolder) {

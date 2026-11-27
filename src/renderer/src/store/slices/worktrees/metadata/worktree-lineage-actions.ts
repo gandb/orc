@@ -19,11 +19,7 @@ import {
 import { hostRouteForWorktreeOwner } from '../listing/worktree-owner-target'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runtime-worktree-selector'
-import { buildCrossStoreParentRef, isBotHomeParent } from './cross-store-parent-ref'
-import {
-  runtimeStatusSubscriptionsFor,
-  type RuntimeStatusStore
-} from '../../runtime-status/views/runtime-status-subscriptions'
+import { buildCrossStoreParentRef } from './cross-store-parent-ref'
 
 // Why: this runs inside a catch, so letting the refresh reject would replace the failure it recovers from.
 async function refreshWorktreeLineageBestEffort(
@@ -135,8 +131,7 @@ export function createAssignWorktreeParent(
  * ids. Every ref is built first, so a refusal (an older Orca, an unconfirmed parent) writes nothing. */
 export function createAssignCrossStoreWorktreeParent(
   set: WorktreeSliceSet,
-  get: WorktreeSliceGet,
-  store: RuntimeStatusStore
+  get: WorktreeSliceGet
 ): WorktreeSlice['assignCrossStoreWorktreeParent'] {
   return async (children, parent, options) => {
     const routes = children.map((child) => ({
@@ -147,12 +142,7 @@ export function createAssignCrossStoreWorktreeParent(
       const prepared = await Promise.all(
         routes.map(async (route) => ({
           ...route,
-          crossStoreParent: await buildCrossStoreParentRef(
-            get(),
-            runtimeStatusSubscriptionsFor(store).readStatuses(),
-            route.target,
-            parent
-          )
+          crossStoreParent: await buildCrossStoreParentRef(get(), route.target, parent)
         }))
       )
       await Promise.all(
@@ -163,7 +153,6 @@ export function createAssignCrossStoreWorktreeParent(
             {
               worktree: toRuntimeWorktreeSelector(child.id),
               crossStoreParent,
-              ...(isBotHomeParent(get(), parent) ? { crossStoreParentIsBotHome: true } : {}),
               ...(options?.ifParentWorkspace !== undefined
                 ? { ifParentWorkspace: options.ifParentWorkspace }
                 : {})

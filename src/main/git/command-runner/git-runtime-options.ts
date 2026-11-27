@@ -4,21 +4,17 @@ export type GitRuntimeOptions = {
   wslDistro?: string
   signal?: AbortSignal
   admissionTier?: GitAdmissionTier
-  observeChildTermination?: (terminated: Promise<void>, writes: boolean) => void
 }
 
 export function gitOptionsForWorktree(
   cwd: string,
   options: GitRuntimeOptions = {}
-): GitRuntimeOptions & { cwd: string } {
+): { cwd: string; wslDistro?: string; signal?: AbortSignal; admissionTier?: GitAdmissionTier } {
   return {
     cwd,
     ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
     ...(options.signal ? { signal: options.signal } : {}),
-    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
-    ...(options.observeChildTermination
-      ? { observeChildTermination: options.observeChildTermination }
-      : {})
+    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {})
   }
 }
 

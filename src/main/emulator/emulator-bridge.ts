@@ -24,17 +24,12 @@ import type {
 export class EmulatorBridge {
   private readonly sessionRegistry = new EmulatorSessionRegistry()
   private readonly startLeases = new EmulatorStartLeaseRegistry()
-  // Sync after teardown would rewrite a layout restore already put back.
-  private tearingDown = false
   private readonly backends: EmulatorBackend[]
   private readonly iosBackend: IosEmulatorBackend
   private readonly androidBackend: AndroidEmulatorBackend
 
   constructor(options: EmulatorBridgeOptions = {}) {
-    this.iosBackend = new IosEmulatorBackend(
-      options,
-      (udid) => this.sessionRegistry.getSession(udid)?.wsUrl ?? null
-    )
+    this.iosBackend = new IosEmulatorBackend(options)
     this.androidBackend = new AndroidEmulatorBackend()
     // Register all backends so explicit targets reach their own host-support errors.
     this.backends = [this.iosBackend, this.androidBackend]
@@ -167,18 +162,15 @@ export class EmulatorBridge {
     if (points.length === 0) {
       return
     }
-    const { backend, udid } = await this.resolveTargetUdid(opts)
-    await backend.gesture(udid, points, this.sessionRegistry.getSession(udid)?.wsUrl ?? null)
+    const { backend, device } = await this.resolveTarget(opts)
+    const udid = await backend.resolveDeviceId(device)
+    const wsUrl = this.sessionRegistry.getSession(udid)?.wsUrl ?? null
+    await backend.gesture(udid, points, wsUrl)
   }
 
-  async type(text: string, opts?: EmulatorTargetOpts, paste = false): Promise<void> {
+  async type(text: string, opts?: EmulatorTargetOpts): Promise<void> {
     const { backend, device } = await this.resolveTarget(opts)
-    await backend.type(device, text, paste)
-  }
-
-  async syncKeyboardLayout(opts?: EmulatorTargetOpts): Promise<boolean> {
-    const { backend, device } = await this.resolveTarget(opts)
-    return (!this.tearingDown && (await backend.syncHardwareKeyboardLayout?.(device))) || false
+    await backend.type(device, text)
   }
 
   async button(name: string, opts?: EmulatorTargetOpts): Promise<void> {
@@ -247,7 +239,7 @@ export class EmulatorBridge {
   }
 
   async kill(device?: string, worktreeId?: string): Promise<string> {
-    const { backend, udid } = await this.resolveTargetUdid({ device, worktreeId })
+    const { backend, udid } = await this.resolveStopTarget(device, worktreeId)
     await backend.stopHelperForDevice(udid, {
       helperPid: this.sessionRegistry.getSession(udid)?.pid,
       includeOrphaned: true
@@ -257,7 +249,7 @@ export class EmulatorBridge {
   }
 
   async shutdown(device?: string, worktreeId?: string): Promise<string> {
-    const { backend, udid } = await this.resolveTargetUdid({ device, worktreeId })
+    const { backend, udid } = await this.resolveStopTarget(device, worktreeId)
     await backend.stopHelperForDevice(udid, {
       helperPid: this.sessionRegistry.getSession(udid)?.pid,
       includeOrphaned: true
@@ -272,20 +264,23 @@ export class EmulatorBridge {
   }
 
   async destroyAllSessions(): Promise<void> {
-    this.tearingDown = true
-    await Promise.allSettled(
-      this.sessionRegistry.listSessions().map(async (session) => {
-        const backend = this.backendForKind(session.backend)
-        if (!session.managed) {
-          await backend?.restoreHardwareKeyboardLayout?.(session.deviceUdid)
-          return
-        }
-        await backend
-          ?.stopHelperForDevice(session.deviceUdid, { helperPid: session.pid })
+    const promises: Promise<unknown>[] = []
+    for (const session of this.sessionRegistry.listSessions()) {
+      if (!session.managed) {
+        continue
+      }
+      const backend = this.backendForKind(session.backend)
+      if (!backend) {
+        continue
+      }
+      promises.push(
+        backend
+          .stopHelperForDevice(session.deviceUdid, { helperPid: session.pid })
           .catch(() => {})
-        await backend?.shutdownDevice(session.deviceUdid).catch(() => {})
-      })
-    )
+          .then(() => backend.shutdownDevice(session.deviceUdid).catch(() => {}))
+      )
+    }
+    await Promise.allSettled(promises)
     this.sessionRegistry.clear()
   }
 
@@ -309,11 +304,16 @@ export class EmulatorBridge {
     )
   }
 
-  private async resolveTargetUdid(
-    opts?: EmulatorTargetOpts
+  private async resolveStopTarget(
+    device?: string,
+    worktreeId?: string
   ): Promise<{ backend: EmulatorBackend; udid: string }> {
-    const { backend, device } = await this.resolveTarget(opts)
-    return { backend, udid: await backend.resolveDeviceId(device) }
+    if (device) {
+      const backend = await this.backendForDevice(device)
+      return { backend, udid: await backend.resolveDeviceId(device) }
+    }
+    const { backend, device: resolved } = await this.resolveTarget({ worktreeId })
+    return { backend, udid: await backend.resolveDeviceId(resolved) }
   }
 
   private backendForKind(kind: EmulatorBackendKind): EmulatorBackend | null {

@@ -118,16 +118,12 @@ export function refreshLocalAgentInventory(
         requestGeneration === lifecycle.localDetectionGeneration &&
         lifecycle.refreshPromises.get(contextKey) === pending
       ) {
-        const ownsPublished = ownsPublishedRefresh()
-        const settledKeys = ownsPublished ? refreshContextKeys : new Set([contextKey])
         lifecycle.failedDetectContextKeys.delete(contextKey)
         lifecycle.refusedContextKeys.delete(contextKey)
-        if (ownsPublished) {
-          lifecycle.failedDetectContextKeys.delete(publishedContextKey)
-        }
+        lifecycle.failedDetectContextKeys.delete(publishedContextKey)
         const exposeToLegacy =
           lifecycle.legacyRefreshContextKey !== null &&
-          settledKeys.has(lifecycle.legacyRefreshContextKey)
+          refreshContextKeys.has(lifecycle.legacyRefreshContextKey)
         if (exposeToLegacy) {
           lifecycle.legacyRefreshContextKey = null
           lifecycle.detectedContextKey = publishedContextKey
@@ -143,12 +139,12 @@ export function refreshLocalAgentInventory(
             : {}),
           localDetectedAgentIdsByContext: {
             ...state.localDetectedAgentIdsByContext,
-            ...(ownsPublished ? { [publishedContextKey]: published } : {}),
-            [contextKey]: typed
+            [contextKey]: typed,
+            [publishedContextKey]: published
           },
           isRefreshingLocalAgentsByContext: contextEviction.removeLocalAgentContextEntries(
             state.isRefreshingLocalAgentsByContext,
-            settledKeys
+            refreshContextKeys
           )
         }))
       }
@@ -160,44 +156,35 @@ export function refreshLocalAgentInventory(
         requestGeneration === lifecycle.localDetectionGeneration &&
         lifecycle.refreshPromises.get(contextKey) === pending
       ) {
-        const ownsPublished = ownsPublishedRefresh()
-        const settledKeys = ownsPublished ? refreshContextKeys : new Set([contextKey])
         markLocalAgentRefusal(lifecycle, contextKey, error)
         lifecycle.keptThroughFailure.add(fallback)
         const publishedFallback = get().localDetectedAgentIdsByContext[publishedContextKey] ?? []
-        if (ownsPublished) {
-          lifecycle.keptThroughFailure.add(publishedFallback)
-          if (!publishedHadUsableCache) {
-            lifecycle.failedDetectContextKeys.add(publishedContextKey)
-          }
+        lifecycle.keptThroughFailure.add(publishedFallback)
+        if (!publishedHadUsableCache) {
+          lifecycle.failedDetectContextKeys.add(publishedContextKey)
         }
         if (!hadUsableCache) {
           lifecycle.failedDetectContextKeys.add(contextKey)
         }
         const exposeToLegacy =
           lifecycle.legacyRefreshContextKey !== null &&
-          settledKeys.has(lifecycle.legacyRefreshContextKey)
+          refreshContextKeys.has(lifecycle.legacyRefreshContextKey)
         if (exposeToLegacy) {
           lifecycle.legacyRefreshContextKey = null
-          if (ownsPublished) {
-            lifecycle.detectedContextKey = publishedContextKey
-          }
+          lifecycle.detectedContextKey = publishedContextKey
         }
         set((state) => ({
           ...(exposeToLegacy
-            ? {
-                ...(ownsPublished ? { detectedAgentIds: publishedFallback } : {}),
-                isRefreshingAgents: false
-              }
+            ? { detectedAgentIds: publishedFallback, isRefreshingAgents: false }
             : {}),
           localDetectedAgentIdsByContext: {
             ...state.localDetectedAgentIdsByContext,
-            ...(ownsPublished ? { [publishedContextKey]: publishedFallback } : {}),
-            [contextKey]: fallback
+            [contextKey]: fallback,
+            [publishedContextKey]: publishedFallback
           },
           isRefreshingLocalAgentsByContext: contextEviction.removeLocalAgentContextEntries(
             state.isRefreshingLocalAgentsByContext,
-            settledKeys
+            refreshContextKeys
           )
         }))
       }
@@ -211,9 +198,6 @@ export function refreshLocalAgentInventory(
   const publishedPending = includeDisabled
     ? pending.then(() => get().localDetectedAgentIdsByContext[publishedContextKey] ?? [])
     : pending
-  // A dropped or superseded enabled half belongs to someone else; this refresh must not write it.
-  const ownsPublishedRefresh = (): boolean =>
-    lifecycle.refreshPromises.get(publishedContextKey) === publishedPending
   if (includeDisabled) {
     lifecycle.refreshPromises.set(publishedContextKey, publishedPending)
     void publishedPending.finally(() => {

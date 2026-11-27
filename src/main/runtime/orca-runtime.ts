@@ -1,10 +1,6 @@
-import { agentQuestionNotices } from './rpc/methods/orchestration/messaging/agent-question-notices'
-import { announceAgentCliUpdatesFinished } from '../agent-cli-update/agent-cli-update-service'
-import { forgetPairedServerAsksOf } from './orchestration/federation/paired-server-asks/paired-server-ask-removal'
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
 import { chatMailPlace } from '../external-conversations/external-conversation-links'
 import * as botGroups from '../bots/bot-group-runtime'
-import * as botGroupRemote from '../bots/bot-group-remote-answers'
 import { chatReplyFollowUp } from './rpc/methods/orchestration/messaging/reply-follow-up'
 import type { SessionOptionValue } from '../../shared/native-chat/input/native-chat-session-options'
 import { conversationRecordReader } from './orchestration/addressing/session-lineage/structured-session-lineage'
@@ -18,8 +14,11 @@ import {
   publishWorkspaceViewChanges
 } from './client/settings/runtime-workspace-view-change-events'
 import { syncPRAutoRefreshCadence } from '../github/pull-requests/refresh/pr-auto-refresh-cadence-sync'
-import { sidebarFactsRuntime } from './sidebar-inputs/orca-runtime-sidebar-temporal'
-import { OrcaRuntimeWithRelayHostNotices } from './construction/orca-runtime-relay-host-notices'
+import {
+  OrcaRuntimeWithSidebarTemporal,
+  sidebarFactsRuntime
+} from './sidebar-inputs/orca-runtime-sidebar-temporal'
+import { OrcaRuntimeWithAgentTransitions } from './construction/orca-runtime-agent-transitions'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
 import type { RuntimeCommandSurfaceHost } from './construction/runtime-installed-command-surfaces'
@@ -55,8 +54,8 @@ import {
 } from './agent-session/launch/structured-agent-availability'
 import { PairedServerRowsProducer } from './sidebar-inputs/workspace-rows/paired-server-rows-producer'
 import { RepoIconDataUrls } from './sidebar-inputs/repo-icons/repo-icon-data-urls'
-import { runtimeIconFetch } from './sidebar-inputs/repo-icons/repo-icon-remote-fetch'
 import { WorkspaceRowsProducer } from './sidebar-inputs/workspace-rows/workspace-rows-producer'
+import { getMainHttpClient } from '../network/http-client'
 import { getRuntimeDesktopSurface } from './construction/runtime-desktop-surface'
 import { CollapseWriteOrder } from './client/settings/workspace-view-collapse-writes'
 import { SidebarInputsFeed } from './sidebar-inputs/feed/sidebar-inputs-feed'
@@ -74,8 +73,12 @@ import {
 import { structuredAgentSessionHostTabId } from '../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import { runtimeBotChatTreeIndex } from '../bots/bot-chat-tree-host'
 
+const OrcaRuntimeSidebarBase: typeof OrcaRuntimeWithAgentTransitions = ORCA_SIDEBAR_INPUTS_IS_MAIN
+  ? OrcaRuntimeWithSidebarTemporal
+  : OrcaRuntimeWithAgentTransitions
+
 // oxlint-disable-next-line typescript/no-unsafe-declaration-merging -- SAFETY: The existing Linear installer supplies the canonical prototype surface.
-class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
+class OrcaRuntimeService extends OrcaRuntimeSidebarBase {
   protected override assertStructuredQueuedMessageAllowed(sessionId: string, messageId: string) {
     botGroups.assertBotGroupQueuedMessageAllowed(this, sessionId, messageId)
   }
@@ -91,13 +94,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     return this.store ? chatMailPlace(this.store, sessionId, from) : null
   }
 
-  protected override botGroupRoomMailArrived(groupId: string): void {
-    botGroupRemote.remoteRoomMailArrived(botGroups.runtimeBotGroups(this), groupId)
-  }
-
-  // Runs only when a bot is deleted, before its workspace goes.
   protected override leaveBotGroups(botId: string): Promise<void> {
-    forgetPairedServerAsksOf(this, botId)
     return botGroups.runtimeBotGroups(this).removeBot(botId)
   }
 
@@ -144,12 +141,19 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
         hostLabelOverrides: () => getHostDisplayLabelOverrides(this.requireStore().getSettings())
       })
     : null
-  // The phone's page shell loads no https image, so it draws repo icons from these.
-  readonly repoIconDataUrls = new RepoIconDataUrls({
-    repos: () => this.store?.getRepos() ?? [],
-    fetch: runtimeIconFetch,
-    encoder: () => getRuntimeDesktopSurface().encodeRepoIconPng
-  })
+  readonly repoIconDataUrls = ORCA_SIDEBAR_INPUTS_IS_MAIN
+    ? new RepoIconDataUrls({
+        repos: () => this.store?.getRepos() ?? [],
+        // The desktop net.fetch wrapper rejects manual redirects.
+        fetch: (url, init) => {
+          const manualRedirectFetch = getRuntimeDesktopSurface().fetchRepoIcon
+          return manualRedirectFetch
+            ? manualRedirectFetch(url, init)
+            : getMainHttpClient().fetch(url, init)
+        },
+        encoder: () => getRuntimeDesktopSurface().encodeRepoIconPng
+      })
+    : null
   readonly collapseWriteOrder = ORCA_SIDEBAR_INPUTS_IS_MAIN ? new CollapseWriteOrder() : null
   readonly workspaceRows = ORCA_SIDEBAR_INPUTS_IS_MAIN
     ? new WorkspaceRowsProducer({
@@ -170,7 +174,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
             pairedServerRows: requireSwitchedOn(this.pairedServerRows),
             workspaceLifecycle: requireSwitchedOn(this.workspaceLifecycle),
             workspaceRows: requireSwitchedOn(this.workspaceRows),
-            repoIcons: this.repoIconDataUrls,
+            repoIcons: requireSwitchedOn(this.repoIconDataUrls),
             store: () => this.store,
             onClientEvent: (listener, options) => this.onClientEvent(listener, options)
           }),
@@ -201,7 +205,7 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     return this.references.find(params)
   }
 
-  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithRelayHostNotices>) {
+  constructor(...args: ConstructorParameters<typeof OrcaRuntimeWithAgentTransitions>) {
     super(...args)
     // Headless hosts must register both invalidators themselves; they never load desktop IPC.
     registerDetectedWorktreeScanInvalidation()
@@ -211,11 +215,14 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     publishBotSidebarViewChanges(this.store, () => this.notifyBotsChanged({ kinds: ['bot'] }))
     publishNativeChatPreferenceChanges(this.store, (event) => this.emitClientEvent(event))
     publishSettingsChanges(this.store, (event) => this.emitClientEvent(event))
-    announceAgentCliUpdatesFinished((event) => this.emitClientEvent(event))
     this.botSessions = botSessionHooks(this)
     this.botChatTreeIndex = runtimeBotChatTreeIndex(this)
-    this.automation.botChat = botGroups.withGroupRoomChats(this, this.automation.botChat)
     syncPRAutoRefreshCadence(this.store)
+  }
+
+  /** What mobileRelay.hosts.list answers changed. */
+  notifyRelayHostsChanged(): void {
+    this.emitClientEvent({ type: 'relayHostsChanged' })
   }
 
   private structuredAgentAvailability?: ReturnType<typeof installAvailability>
@@ -228,14 +235,14 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
 
   /** Whether a layout-owning window can show a tab before process creation. */
   canPublishAgentLaunchTab(): boolean {
-    return Boolean(this.notifier?.publishAgentLaunchTab && this.hasAuthoritativeWindow())
+    return Boolean(this.notifier?.publishAgentLaunchTab && this.getAvailableAuthoritativeWindow())
   }
 
   /** Publish before spawn when a window owns the layout; otherwise return null. */
   publishAgentLaunchTab(
     request: Omit<AgentLaunchTabPublishRequest, 'requestId'>
   ): Promise<AgentLaunchTabPublished> | null {
-    if (!this.notifier?.publishAgentLaunchTab || !this.hasAuthoritativeWindow()) {
+    if (!this.notifier?.publishAgentLaunchTab || !this.getAvailableAuthoritativeWindow()) {
       return null
     }
     return this.notifier.publishAgentLaunchTab(request)
@@ -290,16 +297,13 @@ class OrcaRuntimeService extends OrcaRuntimeWithRelayHostNotices {
     ...this.paneFactSources()
   })
 
-  protected markPaneLiveTitlesDirty(ref: string): void {
-    this.workspaceLayoutStream.markLiveTitlesDirty(ref)
+  protected markPaneLiveTitlesDirty(): void {
+    this.workspaceLayoutStream.markLiveTitlesDirty()
   }
 
   protected continueRestoredWorkerMail(db: OrchestrationDb): void {
     continueRestoredWorkerMailSoon(this, db, () => this._orchestrationDb === db)
     botGroups.startBotGroupsSoon(this, () => this._orchestrationDb === db)
-    this.startQuestionReconciler(db, (taker, ids, chat) =>
-      agentQuestionNotices(this, taker, ids, chat)
-    )
   }
 
   /** Read-only layout stream; layout.subscribe is not advertised yet. */

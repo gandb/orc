@@ -6,18 +6,14 @@ import { nativeExecutableResolver } from '@orca/process-host/native-executable-r
 import { spawnNativeProcess } from '@orca/process-host/native-process-spawn'
 import { resolveSelectedLocalCommand } from '../../../ipc/command-path/command-path-resolver'
 import { createAbortError } from './abort-error'
-import { endAbandonedWorkerChild, killSpawnedCommandTree } from './spawned-command-tree-kill'
+import { killAbandonedWorkerChildTree, killSpawnedCommandTree } from './spawned-command-tree-kill'
 import { DEFAULT_GIT_MAX_BUFFER } from '../git-exec-options'
 import type { GitAdmissionTier } from '../../../../shared/rpc-contract/source-control/git-admission-tier-params'
 
-import {
-  capturesOnWorker,
-  observeCapturedStderr,
-  spawnedExecFile,
-  workerExecFile
-} from './worker-exec-file'
+import { spawnedExecFile, workerExecFile } from './worker-exec-file'
 import { emptyExecFileOutput, isExecFileResultObject } from './exec-file-result-shape'
 import {
+  canSpawnOnWorkerThread,
   isAbandonedWorkerChildError,
   isWorkerChildStdinWriteError,
   type WorkerThreadChildProcess
@@ -26,27 +22,38 @@ import {
 export type ExecFileCaptureOptions = Omit<ExecFileOptions, 'timeout'> & {
   timeout?: number
   stdin?: string
-  terminationBarrier?: boolean | 'wait-for-posix-group'
-  /** Normal close or proven termination; mutation fences wait for this. */
+  terminationBarrier?: boolean
   onChildTerminated?: () => void
-  /** The child's worker died before its end was proven: capacity such as Git admission may return, fences may not. */
-  onWorkerLost?: () => void
-  /** The caller holds no mutation fence, so a lost worker ends the child's lifetime without proof (implied without onChildTerminated). */
-  workerLossEndsLifetime?: boolean
   admissionTier?: GitAdmissionTier
   createTimeoutError?: () => Error
   /** Called once when the deadline — not an abort — is what ended the process. */
   onDeadlineKill?: () => void
   onStderr?: (chunk: string) => void
-  /** False keeps a Windows launch on main; true waits for a cold worker instead of spawning on main meanwhile. */
   spawnOnWorkerThread?: boolean
   /** Native Git only: launch an owned group and retain it after abnormal stop until proof. */
   ownedPosixGroup?: boolean
-  /** Rechecked synchronously at the spawn call, after any async executable resolution (so it keeps POSIX launches on main). */
+  /** Rechecked synchronously at the spawn call, after any async executable resolution. */
   canStart?: () => boolean
 }
 
 export { execFileCaptureToTermination } from './exec-file-capture-to-termination'
+
+/** A second, passive stderr listener: execFile still captures every byte. */
+function observeStderr(
+  child: ChildProcess | WorkerThreadChildProcess,
+  observer: (chunk: string) => void
+): void {
+  const onData = (chunk: string | Buffer): void => {
+    try {
+      observer(typeof chunk === 'string' ? chunk : chunk.toString('utf8'))
+    } catch (error) {
+      // Detach throwing observers so stream callbacks cannot crash main.
+      child.stderr?.off('data', onData)
+      console.warn('git stderr observer failed; detaching it', error)
+    }
+  }
+  child.stderr?.on('data', onData)
+}
 
 export function execFileCapture(
   command: string,
@@ -66,18 +73,21 @@ export function execFileCapture(
     let child: ChildProcess | WorkerThreadChildProcess | null = null
     let groupTermination: ReturnType<typeof createPosixGroupTermination> | undefined
     const ownedPosixGroup = options.ownedPosixGroup === true && process.platform !== 'win32'
-    let useWorker = false
-    // A busy Windows spawn worker must not hold the caller's deadline; decided once the launch picks its host.
-    const callerOwnsDeadline = (): boolean => useWorker && process.platform === 'win32'
+    // Windows CreateProcessW can stall the calling loop for seconds under endpoint security (#11161, #27362).
+    const useWorker =
+      process.platform === 'win32'
+        ? options.spawnOnWorkerThread !== false && canSpawnOnWorkerThread()
+        : options.spawnOnWorkerThread === true && process.platform === 'darwin'
     const deadline =
       options.timeout && options.timeout > 0 ? performance.now() + options.timeout : null
     let timer: NodeJS.Timeout | null = null
     let terminationReported = false
     const reportChildTerminated = (): void => {
-      if (!terminationReported) {
-        terminationReported = true
-        options.onChildTerminated?.()
+      if (terminationReported) {
+        return
       }
+      terminationReported = true
+      options.onChildTerminated?.()
     }
     const cleanup = (): void => {
       if (timer) {
@@ -105,31 +115,24 @@ export function execFileCapture(
       }
       resolve({ stdout, stderr })
     }
-    const stop = (error: Error, settleBeforeCleanup = false): void => {
-      if (settled) {
-        return
-      }
-      if (terminating) {
-        if (settleBeforeCleanup && callerOwnsDeadline()) {
-          finish(error)
-        }
+    const stop = (error: Error): void => {
+      if (settled || terminating) {
         return
       }
       terminating = true
       if (!child) {
+        terminating = false
         reportChildTerminated()
         finish(error)
         return
       }
       if (ownedPosixGroup) {
-        const output = isExecFileResultObject(error) ? error : readCapture?.()
         if ('stopOwnedGroup' in child) {
           child.stopOwnedGroup()
-          // The caller settles now; output during group cleanup stays on the worker.
-          child.discardOutput()
         } else {
           void groupTermination?.stop()
         }
+        const output = isExecFileResultObject(error) ? error : readCapture?.()
         finish(error, output?.stdout, output?.stderr)
         return
       }
@@ -137,17 +140,13 @@ export function execFileCapture(
         terminating = false
         finish(error)
       })
-      // A busy spawn worker must not hold the caller's deadline; close still owns termination proof.
-      if (settleBeforeCleanup && callerOwnsDeadline()) {
-        finish(error)
-      }
     }
 
-    const onAbort = (): void => stop(createAbortError(), true)
+    const onAbort = (): void => stop(createAbortError())
     const onDeadline = (): void => {
-      if (!settled && (!terminating || callerOwnsDeadline())) {
+      if (!settled && !terminating) {
         options.onDeadlineKill?.()
-        stop(options.createTimeoutError?.() ?? new Error(`${command} timed out.`), true)
+        stop(options.createTimeoutError?.() ?? new Error(`${command} timed out.`))
       }
     }
     // Lookup is part of the deadline; cancellation must settle even before there is a child.
@@ -161,7 +160,6 @@ export function execFileCapture(
 
     const launch = async (): Promise<void> => {
       try {
-        useWorker = await capturesOnWorker(command, options)
         if (settled) {
           return
         }
@@ -235,14 +233,11 @@ export function execFileCapture(
             finish(createAbortError())
             return
           }
-          // Main's error text per platform; a Windows overflow ends the whole tree, or a hook holding the pipe blocks close.
-          const workerOptions = {
-            ...captureOptions,
-            ...(process.platform !== 'darwin'
-              ? { errorCommand: [command, ...args].join(' ') }
-              : {}),
-            ...(process.platform === 'win32' ? { onOverflow: stop } : {})
-          }
+          // execFile's error text; overflow ends the whole tree, or a hook holding the pipe blocks close.
+          const workerOptions =
+            process.platform === 'win32'
+              ? { ...captureOptions, errorCommand: [command, ...args].join(' '), onOverflow: stop }
+              : captureOptions
           child = useWorker
             ? workerExecFile(command, args, workerOptions, complete)
             : ownedPosixGroup
@@ -270,16 +265,12 @@ export function execFileCapture(
         if (useWorker && isWorkerChildStdinWriteError(error)) {
           return
         }
+        // A lost worker may have spawned a child whose PID never reached us; only close proves termination.
+        // Plain captures still release admission then: the worker's pipes closed with it, and nothing else would.
         if (!useWorker && !child?.pid) {
           reportChildTerminated()
-        } else if (child && isAbandonedWorkerChildError(error)) {
-          endAbandonedWorkerChild(
-            child,
-            options.onWorkerLost,
-            reportChildTerminated,
-            options.workerLossEndsLifetime === true || !options.onChildTerminated,
-            ownedPosixGroup
-          )
+        } else if (child && !ownedPosixGroup && isAbandonedWorkerChildError(error)) {
+          void killAbandonedWorkerChildTree(child).then(reportChildTerminated)
         }
         if (!terminating) {
           finish(error)
@@ -301,7 +292,7 @@ export function execFileCapture(
         child.once('close', reportChildTerminated)
       }
       if (options.onStderr) {
-        observeCapturedStderr(child, options.onStderr)
+        observeStderr(child, options.onStderr)
       }
 
       // Non-interactive signers must see EOF instead of waiting on an open pipe.

@@ -71,7 +71,7 @@ export type ComposerTargetStoreModel = {
   sshTargetLabels: Map<string, string>
   sshConnectedGeneration: number
   runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
-  runtimeStatusByEnvironmentId: ReadonlyMap<string, RuntimeEnvironmentStatus>
+  runtimeStatusByEnvironmentId: Map<string, RuntimeEnvironmentStatus>
   workspaceHostScope: WorkspaceHostScope
   eligibleRepos: Repo[]
   hostOptions: ExecutionHostRegistryEntry[]

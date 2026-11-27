@@ -1,9 +1,5 @@
 import type { KeybindingActionId, KeybindingInput, ModifierToken, ParsedKeybinding } from './types'
-import {
-  DIGIT_INDEX_KEY_PATTERN,
-  getKeybindingPlatform,
-  isDigitIndexActionId
-} from './definitions-support'
+import { DIGIT_INDEX_KEY_PATTERN, getKeybindingPlatform, isDigitIndexActionId } from './definitions'
 import { hasModifier, parseKeybinding } from './parser'
 import {
   canFallBackToPhysicalCode,
@@ -12,7 +8,7 @@ import {
   numpadCodeKeyTokenFromInput,
   shouldUseMacOptionComposedCaptureFallback,
   isPunctuationKeyToken
-} from './input-key-identities'
+} from './input'
 
 export function platformModifiers(
   parsed: ParsedKeybinding,

@@ -1,5 +1,3 @@
-import type { FleetWorkerOutcome } from './orchestration-fleet-outcome-resolution'
-
 export const ORCHESTRATION_FLEET_ATTENTION_CATEGORIES = [
   'guidance',
   'input',
@@ -21,7 +19,7 @@ export type OrchestrationFleetAttention = {
 
 export type OrchestrationFleetAttentionFacts = {
   isRoot: boolean
-  outcome?: FleetWorkerOutcome
+  outcome?: 'in_progress' | 'succeeded' | 'failed' | 'outcome_unknown' | 'finished_unverified'
   pendingInput?: boolean
   pendingGuidance?: boolean
   pendingApproval?: boolean
@@ -64,11 +62,10 @@ export function projectOrchestrationFleetAttention(
   if (facts.interrupted) {
     categories.push('interruption')
   }
-  // Unsupervised settled and handed-on dispatches have no process of their own to wait on; unverifiable adds no coordinator work.
+  // Unsupervised settled dispatches never had a process to wait on; unverifiable adds no coordinator work.
   if (
     facts.liveness.verdict === 'unverifiable' &&
-    facts.liveness.reason !== 'unsupervised_settled' &&
-    facts.liveness.reason !== 'handed_on'
+    facts.liveness.reason !== 'unsupervised_settled'
   ) {
     categories.push(facts.liveness.reason === 'stale_status' ? 'stale' : 'unverifiable')
   }

@@ -1,5 +1,4 @@
-// Teardown reuses the sidebar's lead/child fold but keeps open questions 'blocked', so
-// restartActivityWaitsOnPerson skips auto-resume.
+// Reuse the sidebar’s lead/child fold for teardown so restart offers match visible work.
 
 import type {
   AgentJournalRenderItem,

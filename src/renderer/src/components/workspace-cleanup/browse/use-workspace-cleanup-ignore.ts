@@ -12,9 +12,8 @@ function describeError(err: unknown): string {
 
 /** Ignore keeps a row out of bulk delete until it changes; the row's Stop ignoring undoes it. */
 export function useWorkspaceCleanupIgnore(setSelectedIds: Dispatch<SetStateAction<Set<string>>>): {
-  /** Resolve true once the change is recorded, so callers can react after it is visible. */
-  ignoreCandidate: (candidate: WorkspaceCleanupCandidate) => Promise<boolean>
-  restoreCandidate: (candidate: WorkspaceCleanupCandidate) => Promise<boolean>
+  ignoreCandidate: (candidate: WorkspaceCleanupCandidate) => void
+  restoreCandidate: (candidate: WorkspaceCleanupCandidate) => void
 } {
   const dismissCandidates = useAppStore((s) => s.dismissWorkspaceCleanupCandidates)
   const restoreCandidates = useAppStore((s) => s.restoreWorkspaceCleanupCandidates)
@@ -22,29 +21,26 @@ export function useWorkspaceCleanupIgnore(setSelectedIds: Dispatch<SetStateActio
 
   const restoreCandidate = useCallback(
     (candidate: WorkspaceCleanupCandidate) => {
-      return restoreCandidates([candidate])
-        .then(() => true)
-        .catch((err: unknown) => {
-          if (!mountedRef.current) {
-            return false
-          }
-          toast.error(
-            translate(
-              'components.workspace.cleanup.browse.restoreFailed',
-              'Could not stop ignoring {{value0}}',
-              { value0: candidate.displayName }
-            ),
-            { description: describeError(err) }
-          )
-          return false
-        })
+      void restoreCandidates([candidate]).catch((err: unknown) => {
+        if (!mountedRef.current) {
+          return
+        }
+        toast.error(
+          translate(
+            'components.workspace.cleanup.browse.restoreFailed',
+            'Could not stop ignoring {{value0}}',
+            { value0: candidate.displayName }
+          ),
+          { description: describeError(err) }
+        )
+      })
     },
     [mountedRef, restoreCandidates]
   )
 
   const ignoreCandidate = useCallback(
     (candidate: WorkspaceCleanupCandidate) => {
-      return dismissCandidates([candidate])
+      void dismissCandidates([candidate])
         .then(() => {
           if (mountedRef.current) {
             setSelectedIds((current) => {
@@ -53,7 +49,6 @@ export function useWorkspaceCleanupIgnore(setSelectedIds: Dispatch<SetStateActio
               return next
             })
           }
-          return true
         })
         .catch((err: unknown) => {
           if (mountedRef.current) {
@@ -65,7 +60,6 @@ export function useWorkspaceCleanupIgnore(setSelectedIds: Dispatch<SetStateActio
               { description: describeError(err) }
             )
           }
-          return false
         })
     },
     [dismissCandidates, mountedRef, setSelectedIds]

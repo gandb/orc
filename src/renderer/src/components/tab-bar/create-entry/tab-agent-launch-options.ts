@@ -8,8 +8,7 @@ import type { AgentPickerSetupIdentity } from '../../agent/agent-launch-picker-d
 import {
   rowLabel,
   rowId,
-  rowStatusLabel,
-  entrySetupLabel
+  chatUnavailableLabel
 } from '../../agent/launch-menu/agent-menu-row-presentation'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import {
@@ -20,7 +19,6 @@ import { normalizeMatchQuery, tokenizeMatchValue } from './query-token-match'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { Translate } from '@/i18n/use-translate'
 import type { ActiveOption } from './tab-create-entry-active-option'
-import type { Bot, BotAgent } from '../../../../../shared/bot-types'
 
 export type TabAgentLaunchOption = {
   agent: TuiAgent
@@ -34,12 +32,7 @@ export type TabAgentLaunchOption = {
   preset?: AgentPickerSetupIdentity
   pickerEntry?: AgentPickerEntry
   reason?: string
-  /** In a bot's home: a chat with that bot, its Home Chat or a side chat on `agent`, not a bare agent. */
-  botChat?: { bot: Bot; agent: BotAgent; home: boolean }
 }
-
-/** Ids of a bot home's chat results; a pinned one that drops out keeps Enter from moving on. */
-export const BOT_CHAT_OPTION_ID_PREFIX = 'bot-chat:'
 
 function normalizeAgentAlias(value: string): string {
   return value.trim().toLowerCase()
@@ -113,7 +106,7 @@ export function buildTabAgentLaunchOptionsFromRows(
       aliases: base?.aliases ?? [],
       label: rowLabel(row, t),
       disabled: row.kind === 'chat-unavailable',
-      reason: rowStatusLabel(row, t),
+      reason: row.kind === 'chat-unavailable' ? chatUnavailableLabel(row.reason, t) : undefined,
       row,
       id: row.kind === 'terminal' ? `agent:${row.agent}` : rowId(row)
     }
@@ -227,7 +220,6 @@ export function matchingAgentPickerLaunchOptions(
         kind: surface === 'chat' ? 'chat' : 'cli',
         executionHostId: setup.entry.rows[0]?.executionHostId
       },
-      ...(surface === 'chat' ? { reason: entrySetupLabel(setup.entry) } : {}),
       preset: { model: setup.model.id, effort: setup.choices.options?.effort },
       setup: { agent: setup.entry.agent, surface, choices: setup.choices },
       pickerEntry: setup.entry

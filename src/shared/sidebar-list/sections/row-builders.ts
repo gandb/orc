@@ -82,46 +82,33 @@ export function appendWorktreeRows(
 ): void {
   const lineageRanges = buildWorktreeLineageRanges(plan)
   const sectionOccurrences = plan.bySection.get(options.sectionKey) ?? []
-  let childIdsByParent: Map<string, string[]> | undefined
-  for (const occurrence of sectionOccurrences) {
+  const childIdsByParent = new Map<string, string[]>()
+  sectionOccurrences.forEach((occurrence) => {
     if (occurrence.parent) {
-      childIdsByParent ??= new Map<string, string[]>()
-      const children = childIdsByParent.get(occurrence.parent.key)
-      if (children) {
-        children.push(occurrence.row.id)
-      } else {
-        childIdsByParent.set(occurrence.parent.key, [occurrence.row.id])
-      }
+      const children = childIdsByParent.get(occurrence.parent.key) ?? []
+      children.push(occurrence.row.id)
+      childIdsByParent.set(occurrence.parent.key, children)
     }
-  }
-  const occurrences =
-    childIdsByParent && options.collapsedGroups.size > 0
-      ? getExpandedWorktreeOccurrences(sectionOccurrences, (worktree) =>
-          options.collapsedGroups.has(getWorktreeLineageGroupKey(worktree))
-        )
-      : sectionOccurrences
-  const needsHostIdentity = Boolean(
-    options.folderPairByIdentity || options.hostContextLabelByWorktreeIdentity
+  })
+  const occurrences = getExpandedWorktreeOccurrences(sectionOccurrences, (worktree) =>
+    options.collapsedGroups.has(getWorktreeLineageGroupKey(worktree))
   )
   for (const occurrence of occurrences) {
     const worktree = occurrence.row
-    const hostIdentity = needsHostIdentity ? getWorktreeHostIdentity(worktree) : undefined
-    const folderPair = hostIdentity ? options.folderPairByIdentity?.get(hostIdentity) : undefined
+    const folderPair = options.folderPairByIdentity?.get(getWorktreeHostIdentity(worktree))
     if (folderPair) {
       result.push(
         buildFolderWorkspaceRow(folderPair, options.groupDepth, occurrence, {
           collapsedGroups: options.collapsedGroups,
-          childWorktreeIds: childIdsByParent?.get(occurrence.key),
+          childWorktreeIds: childIdsByParent.get(occurrence.key),
           descendantIdentities: lineageRanges.get(occurrence.key),
-          hostContextLabel: hostIdentity
-            ? options.hostContextLabelByWorktreeIdentity?.get(hostIdentity)
-            : undefined
+          hostContextLabel: options.hostContextLabelByWorktreeIdentity?.get(
+            getWorktreeHostIdentity(worktree)
+          )
         })
       )
       continue
     }
-    const lineageGroupKey =
-      occurrence.childCount > 0 ? getWorktreeLineageGroupKey(worktree) : undefined
     result.push({
       type: 'item',
       occurrence,
@@ -133,17 +120,16 @@ export function appendWorktreeRows(
       groupDepth: options.groupDepth,
       isLastLineageChild: occurrence.isLastChild,
       lineageChildCount: occurrence.childCount,
-      lineageChildWorktreeIds: childIdsByParent?.get(occurrence.key),
+      lineageChildWorktreeIds: childIdsByParent.get(occurrence.key),
       lineageDescendantIdentities: lineageRanges.get(occurrence.key),
       showProjectName: occurrence.showProjectName,
       hostContextLabel:
-        (hostIdentity
-          ? options.hostContextLabelByWorktreeIdentity?.get(hostIdentity)
-          : undefined) ?? options.hostContextLabelByRepoId?.get(worktree.repoId),
-      ...(lineageGroupKey
+        options.hostContextLabelByWorktreeIdentity?.get(getWorktreeHostIdentity(worktree)) ??
+        options.hostContextLabelByRepoId?.get(worktree.repoId),
+      ...(occurrence.childCount > 0
         ? {
-            lineageGroupKey,
-            lineageCollapsed: options.collapsedGroups.has(lineageGroupKey)
+            lineageGroupKey: getWorktreeLineageGroupKey(worktree),
+            lineageCollapsed: options.collapsedGroups.has(getWorktreeLineageGroupKey(worktree))
           }
         : {})
     })

@@ -23,10 +23,7 @@ export type HostQualifiedWorktreeMetaStore = {
     worktreeId: string,
     executionHostId: ExecutionHostId
   ) => WorktreeMeta | undefined
-  getAllWorktreeMetaForHost?: (
-    executionHostId: ExecutionHostId,
-    repoId?: string
-  ) => Record<string, WorktreeMeta>
+  getAllWorktreeMetaForHost?: (executionHostId: ExecutionHostId) => Record<string, WorktreeMeta>
 }
 
 export function readAllWorktreeMetaForHost<
@@ -34,28 +31,16 @@ export function readAllWorktreeMetaForHost<
 >(
   store: {
     getAllWorktreeMeta: () => Record<string, TMeta>
-    getAllWorktreeMetaForHost?: (
-      executionHostId: ExecutionHostId,
-      repoId?: string
-    ) => Record<string, TMeta>
+    getAllWorktreeMetaForHost?: (executionHostId: ExecutionHostId) => Record<string, TMeta>
   },
-  executionHostId: ExecutionHostId,
-  repoId?: string
+  executionHostId: ExecutionHostId
 ): Record<string, TMeta> {
-  const qualified = store.getAllWorktreeMetaForHost?.(executionHostId, repoId)
+  const qualified = store.getAllWorktreeMetaForHost?.(executionHostId)
   if (qualified) {
     return qualified
   }
   const projected: Record<string, TMeta> = {}
-  const allMeta = store.getAllWorktreeMeta()
-  for (const worktreeId in allMeta) {
-    if (
-      !Object.hasOwn(allMeta, worktreeId) ||
-      (repoId !== undefined && getRepoIdFromWorktreeId(worktreeId) !== repoId)
-    ) {
-      continue
-    }
-    const meta = allMeta[worktreeId]!
+  for (const [worktreeId, meta] of Object.entries(store.getAllWorktreeMeta())) {
     if (!meta.hostId || meta.hostId === executionHostId) {
       projected[worktreeId] = meta
     }
@@ -74,9 +59,9 @@ export function readWorktreeMetaForHost(
 
 export function readAllWorktreeMetaForRepo(
   store: Pick<HostQualifiedWorktreeMetaStore, 'getAllWorktreeMeta' | 'getAllWorktreeMetaForHost'>,
-  repo: Pick<Repo, 'connectionId' | 'executionHostId'> & { id?: string }
+  repo: Pick<Repo, 'connectionId' | 'executionHostId'>
 ): Record<string, WorktreeMeta> {
-  return readAllWorktreeMetaForHost(store, getRepoExecutionHostId(repo), repo.id)
+  return readAllWorktreeMetaForHost(store, getRepoExecutionHostId(repo))
 }
 
 export function readWorktreeMetaForRepo(

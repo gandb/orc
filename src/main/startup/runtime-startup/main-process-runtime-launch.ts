@@ -34,8 +34,10 @@ import { repairKnownPoisonedInstallDirBeforeWindow } from '../windows-install-pe
 import { installServeQuitHandling } from '../serve-launch/serve-quit-handling'
 import { installCloudSessionShutdownFlush } from '../cloud-startup/cloud-session-shutdown-flush'
 import { registerHeadlessServeSshHandlers } from '../serve-launch/headless-serve-ssh-registration'
-import { recordRuntimeRpcStartFailure } from '../../runtime/rpc/server/runtime-rpc-startup-failure'
-import { showRuntimeRpcStartupFailureDialog } from '../../host/electron-runtime-rpc-startup-failure-dialog'
+import {
+  recordRuntimeRpcStartFailure,
+  showRuntimeRpcStartupFailureDialog
+} from '../../runtime/rpc/server/runtime-rpc-startup-failure'
 import { registerCliForHeadlessServe } from '../serve-launch/serve-cli-registration'
 import { startAppImageCopyPreExtraction } from '../../cli/appimage/appimage-copy-pre-extraction'
 import { scheduleAllPendingHistoryTreeRemovals } from '../../pty/history/terminal-history-deletion'
@@ -48,7 +50,7 @@ import {
 import { mainProcessState as state } from '../main-process-state'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { setupHeadlessServeAutoUpdater } from '../../updater/lifecycle/main-window-updater'
-import { preserveStateBeforeUpdateRestart } from '../../core-desktop/update-restart-preservation'
+import { preserveStateBeforeUpdateRestart } from '../../updater/update-restart-preservation'
 import { resolveUpdateInstallMode } from '../../updater/updater-service'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
 import { emitServeBrowserIdentityActionLine } from '../../server/serve-stdout-boundary'
@@ -56,7 +58,7 @@ import { getBrowserIdentityModeStatus } from '../../browser/identity/mode/browse
 import { beginChatJournalStartup, chatJournalHostServing } from './chat-journal-startup'
 import { e2eHeadlessServeWithoutBrowser } from '../serve-launch/e2e-headless-serve-without-browser'
 
-type RuntimeService = NonNullable<typeof state.core.runtime>
+type RuntimeService = NonNullable<typeof state.runtime>
 
 export type MainProcessRuntimeLaunchOptions = {
   openMainWindow: (options?: MainWindowOpenOptions) => BrowserWindow | Promise<BrowserWindow>
@@ -112,7 +114,7 @@ function installRuntimeRpc(
       : {}),
     webClientRoot: getBundledWebClientRoot()
   })
-  state.core.runtimeRpc = runtimeRpc
+  state.runtimeRpc = runtimeRpc
   runtime.setAgentSenderPeerKey(() => runtimeRpc.getE2EEPublicKey())
   runtimeRpc.setMobileDesktopRelayHosts(createRuntimeEnvironmentMobileRelayHosts())
   registerMobileHandlers(runtimeRpc, {
@@ -122,24 +124,18 @@ function installRuntimeRpc(
         !state.mainWindow ||
         state.mainWindow.isDestroyed() ||
         state.mainWindow.webContents.id !== webContentsId ||
-        !state.core.pendingUnpairedDeviceAuthFailure
+        !state.pendingUnpairedDeviceAuthFailure
       ) {
         return false
       }
-      state.core.pendingUnpairedDeviceAuthFailure = false
+      state.pendingUnpairedDeviceAuthFailure = false
       return true
-    }
-  })
-  // Pairing and revocation complete in main with no renderer call, so push them to open lists.
-  runtimeRpc.setOnPairedDevicesChanged(() => {
-    if (state.mainWindow && !state.mainWindow.isDestroyed()) {
-      state.mainWindow.webContents.send('mobile:devicesChanged')
     }
   })
   // Repeated direct-auth failures need a re-pairing explanation rather than silent nonconnection.
   runtimeRpc.setOnUnpairedDeviceAuthFailure(() => {
     // Retain the one-shot across the runtime-start/renderer-mount race.
-    state.core.pendingUnpairedDeviceAuthFailure = true
+    state.pendingUnpairedDeviceAuthFailure = true
     if (state.mainWindow && !state.mainWindow.isDestroyed()) {
       state.mainWindow.webContents.send('mobile:unpairedDeviceAuthFailure')
     }
@@ -168,7 +164,7 @@ async function launchServeMode(
     runtime,
     prepareCodexRuntimeHomeForLaunch,
     () => state.store!.getSettings(),
-    (target) => state.core.claudeRuntimeAuth!.prepareForClaudeLaunch(target),
+    (target) => state.claudeRuntimeAuth!.prepareForClaudeLaunch(target),
     state.store!,
     prepareCodexSessionResumeForLaunch,
     { onCodexHomePtySpawned: handleCodexHomePtySpawned, onPtyExit: handlePtyExit }
@@ -176,7 +172,6 @@ async function launchServeMode(
   await runtime.refreshRestoredOrchestrationAuthority()
   await runtime.reconcileLegacyWorkerTerminals()
   runtime.startupWorkerAuthority.finish()
-  void runtime.reportWorkerStopsAcrossRestartOnce()
   // Main places unshown live terminals before any client attaches.
   if (ORCA_LAYOUT_OWNER_IS_MAIN) {
     await placeUnshownLiveTerminalsBestEffort(runtime)
@@ -191,8 +186,6 @@ async function launchServeMode(
         idleFreeMs: () => memorySaverIdleMs(state.store?.getSettings())
       })
     )
-    // Tabs saved under a profile an older build deleted would otherwise stay listed but never load.
-    void runtime.browserCloseServerPagesOfMissingProfiles()
   }
   publishHeadlessRuntimeGraph(runtime)
   // Register SSH before binding RPC so the first paired client sees targets.
@@ -210,16 +203,16 @@ async function launchServeMode(
   installServeQuitHandling()
   await registerCliForHeadlessServe()
   // Headless automation cannot wait for a renderer that never opens.
-  state.core.automations?.start()
+  state.automations?.start()
   // Arm history-removal GC without a window so interrupted serve deletions do not leak until desktop launch.
   void scheduleAllPendingHistoryTreeRemovals()
   emitServeBrowserIdentityActionLine(getBrowserIdentityModeStatus())
   await printServeReady(serveOptions)
   chatJournalHostServing()
   const store = state.store!
-  setupHeadlessServeAutoUpdater(state.nativeSettings!, runtime, {
+  setupHeadlessServeAutoUpdater(store, {
     onBeforeUpdateQuit: () =>
-      preserveStateBeforeUpdateRestart({ codexRuntimeHome: state.core.codexRuntimeHome, store }),
+      preserveStateBeforeUpdateRestart({ codexRuntimeHome: state.codexRuntimeHome, store }),
     onBeforeUpdateQuitFailure: 'abort',
     updateInstallMode: resolveUpdateInstallMode(true)
   })
@@ -279,7 +272,7 @@ async function launchDesktopMode(
 export async function initializeMainProcessRuntimeLaunch(
   options: MainProcessRuntimeLaunchOptions
 ): Promise<void> {
-  const runtime = state.core.runtime
+  const runtime = state.runtime
   const shellPathHydration = state.windowsShellPathHydration
   if (!runtime || !shellPathHydration) {
     throw new Error('Runtime and shell-path services must be initialized before launch')

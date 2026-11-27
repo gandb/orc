@@ -13,30 +13,28 @@ import type { LinearWorkspaceSelection } from '../../../../shared/linear/workspa
 import { RuntimeLinearReadCommands } from './runtime-linear-read-commands'
 
 export class RuntimeLinearCommands extends RuntimeLinearReadCommands {
-  async linearConnect(apiKey: string): ReturnType<typeof connectLinear> {
+  linearConnect(apiKey: string): ReturnType<typeof connectLinear> {
     return connectLinear(apiKey)
   }
 
-  async linearDisconnect(workspaceId?: string): Promise<{ ok: true }> {
-    await disconnectLinear(workspaceId)
+  linearDisconnect(workspaceId?: string): { ok: true } {
+    disconnectLinear(workspaceId)
     return { ok: true }
   }
 
-  async linearSelectWorkspace(
-    workspaceId: LinearWorkspaceSelection
-  ): ReturnType<typeof getLinearStatus> {
+  linearSelectWorkspace(workspaceId: LinearWorkspaceSelection): ReturnType<typeof getLinearStatus> {
     return selectLinearWorkspace(workspaceId)
   }
 
-  async linearStatus(): ReturnType<typeof getLinearStatus> {
+  linearStatus(): ReturnType<typeof getLinearStatus> {
     return getLinearStatus()
   }
 
-  async linearTestConnection(workspaceId?: string): ReturnType<typeof testLinearConnection> {
+  linearTestConnection(workspaceId?: string): ReturnType<typeof testLinearConnection> {
     return testLinearConnection(workspaceId)
   }
 
-  async linearSearchIssues(
+  linearSearchIssues(
     query: string,
     limit = 20,
     workspaceId?: LinearWorkspaceSelection
@@ -44,7 +42,7 @@ export class RuntimeLinearCommands extends RuntimeLinearReadCommands {
     return searchLinearIssues(query, Math.min(Math.max(1, limit), 50), workspaceId)
   }
 
-  async linearSearchForAgents(args: {
+  linearSearchForAgents(args: {
     query: string
     limit?: number
     workspaceId?: (string & {}) | 'all'

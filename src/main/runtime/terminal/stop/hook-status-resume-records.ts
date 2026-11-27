@@ -21,10 +21,7 @@ import type { CommandOf } from '../../../../shared/workspace-layout/workspace-la
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 /** The part of a pane's previous status the next one may inherit its provider session from. */
-export type PreviousHookStatus = Pick<
-  ResumeRecordStatus,
-  'agentType' | 'state' | 'providerSession' | 'executionHost'
->
+export type PreviousHookStatus = Pick<ResumeRecordStatus, 'agentType' | 'state' | 'providerSession'>
 
 /** Main's word on a pane's launch as `agent`: its note, null for none, undefined when main can't tell. */
 export type PaneLaunchConfigOf = (
@@ -67,9 +64,9 @@ export function resumeStatusFromHookRow(
   if (row.providerSessionOnly || row.structuredHost) {
     return null
   }
-  const own = normalizeAgentProviderSession(row.providerSession)
-  const reused = !own && canReuseStatusProviderSession(previous, row)
-  const providerSession = own ?? (reused ? previous.providerSession : undefined)
+  const providerSession =
+    normalizeAgentProviderSession(row.providerSession) ??
+    (canReuseStatusProviderSession(previous, row) ? previous.providerSession : undefined)
   return {
     paneKey: row.paneKey,
     agentType: row.agentType,
@@ -82,10 +79,6 @@ export function resumeStatusFromHookRow(
     lastAssistantMessage: row.lastAssistantMessage,
     interrupted: row.interrupted,
     ...(row.mainAgent ? { mainAgent: row.mainAgent } : {}),
-    // A status that reuses the pane's session keeps that session's tmux host.
-    ...(row.executionHost === 'shared' || (reused && previous.executionHost === 'shared')
-      ? { executionHost: 'shared' as const }
-      : {}),
     ...(row.worktreeId ? { worktreeId: row.worktreeId } : {})
   }
 }

@@ -259,16 +259,14 @@ export class StructuredAgentSessionHostRuntimeState {
     this.refreshActivity(sessionId)
   }
 
-  /** `landed` waits only for admitted writes, and is false while streamed text is still unsaved. */
-  async flushEventSink(sessionId: string, landed?: true): Promise<boolean> {
-    const sink = () => this.currentEventSink(sessionId)
-    const ok = Promise.resolve({ ok: true } as const)
-    await this.requireSuccessfulBarrier((landed ? sink()?.landed() : sink()?.drained()) ?? ok)
-    if (!landed) {
-      await this.childWork?.drainChildWork(sessionId)
-      await this.requireSuccessfulBarrier(sink()?.drained() ?? ok)
-    }
-    return !landed || !sink()?.hasLiveText()
+  async flushEventSink(sessionId: string): Promise<void> {
+    await this.requireSuccessfulBarrier(
+      this.currentEventSink(sessionId)?.drained() ?? Promise.resolve({ ok: true } as const)
+    )
+    await this.childWork?.drainChildWork(sessionId)
+    await this.requireSuccessfulBarrier(
+      this.currentEventSink(sessionId)?.drained() ?? Promise.resolve({ ok: true } as const)
+    )
   }
 
   async lifecycleBarrier(sessionId: string): Promise<StructuredAgentSessionSinkBarrier> {

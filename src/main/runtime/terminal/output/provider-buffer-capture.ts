@@ -3,27 +3,22 @@ import type {
   RuntimeVisibleTerminalState
 } from '../records/runtime-terminal-state-records'
 import { OrcaRuntimeWithSerializeTerminalBufferFromAvailableState } from './terminal-buffer-selection'
-import type {
-  PtyProviderBufferSnapshot,
-  PtyProviderBufferSnapshotOptions
-} from '../../../providers/pty/provider-contract'
+import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import { TerminalKittyKeyboardModeTracker } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
-import type {
-  RuntimeTerminalProjection,
-  RuntimeTerminalRead
-} from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalRead } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { RuntimeProviderSnapshotReadOptions } from './provider-snapshot-read-options'
 import {
   buildVisibleSnapshotReadFallback,
   shouldFallbackToVisibleTerminalSnapshot,
   terminalReadLimit
 } from './tail/terminal-tail-read'
+import type { RuntimeTerminalProjection } from './terminal-projection'
 import { DEFAULT_TERMINAL_READ_LIMIT } from './tail/terminal-tail-limits'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import {
   projectTerminalTailLines,
   projectTerminalVisibleLines
-} from '../../../daemon/emulation/terminal-screen-projection'
+} from '../view/orca-runtime-terminal-projection'
 import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
 import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
 
@@ -45,17 +40,16 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
 
   protected async captureProviderTerminalBuffer(
     ptyId: string,
-    opts: PtyProviderBufferSnapshotOptions,
+    opts: { scrollbackRows?: number },
     generation: number
   ): Promise<PtyProviderBufferSnapshot | null> {
-    let liveModeScan = this.providerModeSnapshotScansByPtyId.get(ptyId)
-    if (!liveModeScan) {
-      liveModeScan = { tracker: new TerminalKittyKeyboardModeTracker(), pendingCaptures: 0 }
-      this.providerModeSnapshotScansByPtyId.set(ptyId, liveModeScan)
+    const liveModeTracker = new TerminalKittyKeyboardModeTracker()
+    let liveModeTrackers = this.providerModeSnapshotScansByPtyId.get(ptyId)
+    if (!liveModeTrackers) {
+      liveModeTrackers = new Set()
+      this.providerModeSnapshotScansByPtyId.set(ptyId, liveModeTrackers)
     }
-    liveModeScan.pendingCaptures++
-    const liveModeTracker = liveModeScan.tracker
-    const captureStart = liveModeTracker.scanPosition
+    liveModeTrackers.add(liveModeTracker)
     try {
       // Why: daemon PTYs survive an app relaunch before any renderer mounts.
       // Mobile still needs their retained history without navigating desktop.
@@ -72,16 +66,15 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
         snapshotModeTracker.scanReplay(snapshot.data)
       }
       const observedSnapshotMode = snapshotModeTracker.hasObservedAlternateScreenSwitch
-      const observedLiveMode = liveModeTracker.hasObservedAlternateScreenSwitchSince(captureStart)
       let effectiveAlternateScreen: boolean | undefined
-      if (observedSnapshotMode || observedLiveMode) {
+      if (observedSnapshotMode || liveModeTracker.hasObservedAlternateScreenSwitch) {
         const modeTracker = new TerminalKittyKeyboardModeTracker()
         if (observedSnapshotMode) {
           modeTracker.scan(snapshotModeTracker.isAlternateScreen ? '\x1b[?1049h' : '\x1b[?1049l')
         }
         // Why: stream bytes received after the request began can be newer
         // than snapshot metadata, so an observed live transition wins.
-        if (observedLiveMode) {
+        if (liveModeTracker.hasObservedAlternateScreenSwitch) {
           modeTracker.scan(liveModeTracker.isAlternateScreen ? '\x1b[?1049h' : '\x1b[?1049l')
         }
         this.providerModeTrackersByPtyId.set(ptyId, modeTracker)
@@ -95,17 +88,17 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
           ? { alternateScreen: effectiveAlternateScreen }
           : {})
       })
-      if (observedLiveMode) {
+      if (liveModeTracker.hasObservedAlternateScreenSwitch) {
         this.providerSnapshotsWithLiveModeTransition.add(reconciledSnapshot)
       }
       return reconciledSnapshot
     } catch {
       return null
     } finally {
-      liveModeScan.pendingCaptures--
+      liveModeTrackers.delete(liveModeTracker)
       if (
-        liveModeScan.pendingCaptures === 0 &&
-        this.providerModeSnapshotScansByPtyId.get(ptyId) === liveModeScan
+        liveModeTrackers.size === 0 &&
+        this.providerModeSnapshotScansByPtyId.get(ptyId) === liveModeTrackers
       ) {
         this.providerModeSnapshotScansByPtyId.delete(ptyId)
       }
@@ -244,16 +237,15 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
     const lineLimit = terminalReadLimit(limit, DEFAULT_TERMINAL_READ_LIMIT)
     const snapshot = await this.serializeProviderTerminalBuffer(
       ptyId,
-      snapshotOptions.visibleScreenOnly
-        ? { scrollbackRows: 0, visibleProjection: true }
-        : { scrollbackRows: lineLimit },
+      { scrollbackRows: snapshotOptions.visibleScreenOnly ? 0 : lineLimit },
       snapshotOptions
     )
     if (!snapshot) {
       return { lines: [] }
     }
+    // Cached acquisitions can include unrequested scrollback; visible-only reads must parse the grid.
     if (snapshotOptions.visibleScreenOnly) {
-      const projection = snapshot.visibleProjection ?? (await this.parseVisibleSnapshot(snapshot))
+      const projection = await this.parseVisibleSnapshot(snapshot)
       // Live bytes ordered after the provider frame make that frame stale.
       return this.ptyLifecycleGenerationById.get(ptyId) === generation &&
         this.getPtyOutputSequence(ptyId) <= snapshot.seq

@@ -3,18 +3,13 @@ import {
   withGitHubRepoExecution,
   type LocalGitExecOptions
 } from '../repositories/github-repository-identity'
-import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-head'
+import type { PRCheckDetail } from '../../../shared/github/checks/check-types'
 
 import type { GitHubWorkItemDetails } from '../../../shared/github/work-items/work-item-types'
 import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
-import { getPRChecksObservation } from '../client/check/get-pr-checks'
-import type { PRChecksObservation } from '../client/check/pr-checks-last-outcome'
-import { ownerRepoFromPullRequestUrl } from '../client/github-exec-scope'
+import { getPRChecks } from '../client/check/get-pr-checks'
 import { getPRComments } from '../client/fetch/get-pr-comments'
-import {
-  getWorkItemWithRepository,
-  getWorkItemWithExactRepository
-} from '../client/fetch/get-work-item'
+import { getWorkItemWithRepository, getWorkItemByOwnerRepo } from '../client/fetch/get-work-item'
 import { acquire, release } from '../execution/github-operation-slots'
 
 import { resolveGitHubRepoExecution } from '../repositories/github-api-repository'
@@ -55,26 +50,25 @@ async function getPRChecksForDetails(
   prNumber: number,
   headSha: string | undefined,
   repository: GitHubApiRepository | null,
-  canonical: boolean,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<PRChecksObservation> {
+): Promise<PRCheckDetail[]> {
   if (!repository) {
-    return { checks: [] }
+    return []
   }
   try {
-    return await getPRChecksObservation(
+    return await getPRChecks(
       repoPath,
       prNumber,
       headSha,
       repository,
-      { noCache: true, userRefresh: canonical },
+      undefined,
       connectionId,
       ...localGitOptionArgs(localGitOptions)
     )
   } catch (error) {
     console.warn('getWorkItemDetails PR checks failed:', error)
-    return { checks: [] }
+    return []
   }
 }
 
@@ -117,15 +111,18 @@ export async function getWorkItemDetails(
         repository: selectedRepository,
         issueDetails
       } = repositoryTarget
-        ? await getWorkItemWithExactRepository(
-            repoPath,
-            repositoryTarget,
-            number,
-            type === 'pr' ? 'pr' : 'issue',
-            connectionId,
-            localGitOptions,
-            { issueDetails: { fresh: canonical }, includeChecksSummary: false }
-          )
+        ? {
+            item: await getWorkItemByOwnerRepo(
+              repoPath,
+              repositoryTarget,
+              number,
+              type === 'pr' ? 'pr' : 'issue',
+              connectionId,
+              localGitOptions
+            ),
+            repository: repositoryTarget,
+            issueDetails: undefined
+          }
         : await getWorkItemWithRepository(
             repoPath,
             number,
@@ -133,7 +130,7 @@ export async function getWorkItemDetails(
             connectionId,
             localGitOptions,
             preference,
-            { includeIssueDetails: type === 'issue' && !canonical, includeChecksSummary: false }
+            type === 'issue' && !canonical
           )
       if (!item) {
         return null
@@ -141,16 +138,11 @@ export async function getWorkItemDetails(
 
       // The clone selects execution; an addressed item selects every detail read.
       const resolvedRepository =
-        item.type === 'issue' || repositoryTarget
+        repositoryTarget ??
+        (item.type === 'issue'
           ? selectedRepository
-          : (
-              await resolveGitHubRepoExecution(
-                repoPath,
-                item.prRepo ?? ownerRepoFromPullRequestUrl(item.url),
-                connectionId,
-                localGitOptions
-              )
-            ).ownerRepo
+          : (await resolveGitHubRepoExecution(repoPath, item.prRepo, connectionId, localGitOptions))
+              .ownerRepo)
 
       if (item.type === 'issue') {
         return withWorkItemDetailsPermit(async () => {
@@ -220,28 +212,21 @@ export async function getWorkItemDetails(
       }
 
       // Nested client reads own their semaphore permits, so they stay outside these permits.
-      const detailContext = withWorkItemDetailsPermit(() =>
-        getPRDetailContext(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
-      )
       const [{ viewedStates, participants }, metadata, files, comments] = await Promise.all([
-        detailContext,
-        detailContext.then(
-          ({ metadata }) =>
-            metadata ??
-            withWorkItemDetailsPermit(() =>
-              getPRMetadata(
-                repoPath,
-                item.number,
-                resolvedRepository,
-                connectionId,
-                localGitOptions
-              )
-            )
+        withWorkItemDetailsPermit(() =>
+          getPRDetailContext(
+            repoPath,
+            item.number,
+            resolvedRepository,
+            connectionId,
+            localGitOptions
+          )
         ),
         withWorkItemDetailsPermit(() =>
-          getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions, {
-            noCache: canonical
-          })
+          getPRMetadata(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
+        ),
+        withWorkItemDetailsPermit(() =>
+          getPRFiles(repoPath, item.number, resolvedRepository, connectionId, localGitOptions)
         ),
         resolvedRepository
           ? getPRComments(
@@ -255,8 +240,7 @@ export async function getWorkItemDetails(
           : Promise.resolve([])
       ])
 
-      const headSha = metadata.headSha ?? item.headSha
-      const [mentionParticipants, { checks, summary }] = await Promise.all([
+      const [mentionParticipants, checks] = await Promise.all([
         withWorkItemDetailsPermit(() =>
           getMentionParticipants(
             repoPath,
@@ -271,9 +255,8 @@ export async function getWorkItemDetails(
         getPRChecksForDetails(
           repoPath,
           item.number,
-          headSha,
+          metadata.headSha,
           resolvedRepository,
-          canonical,
           connectionId,
           localGitOptions
         )
@@ -281,17 +264,7 @@ export async function getWorkItemDetails(
 
       return {
         item: enrichItemDisplayAvatars(
-          {
-            ...item,
-            ...(resolvedRepository ? { prRepo: resolvedRepository } : {}),
-            checksSummary:
-              summary &&
-              item.number === number &&
-              summary.headSha === normalizePRCheckHeadSha(headSha) &&
-              summary.headSha === normalizePRCheckHeadSha(item.headSha)
-                ? summary.value
-                : undefined
-          },
+          resolvedRepository ? { ...item, prRepo: resolvedRepository } : item,
           mentionParticipants
         ),
         body: metadata.body,

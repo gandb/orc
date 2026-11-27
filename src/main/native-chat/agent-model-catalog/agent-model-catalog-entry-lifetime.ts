@@ -2,7 +2,6 @@ import {
   independentAgentModelCatalog,
   usesModelSpecificAcpEfforts
 } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { seenAgentModelRows, seenRowsTiebreak, withSeenRows } from './agent-model-catalog-seen-rows'
 import type { AgentModelCatalogFailures } from './agent-model-catalog-failures'
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 import type { createAgentModelEffortDiscovery } from './agent-model-catalog-effort-discovery'
@@ -16,10 +15,9 @@ import {
 
 export function agentModelCatalogEntryIsStale(
   entry: AgentModelCatalogEntry,
-  due: boolean,
-  now: number
+  due: boolean
 ): boolean {
-  return due || !entry.discovered || now >= (entry.seen?.relistAfter ?? Infinity)
+  return due || !entry.discovered
 }
 
 export function recordAgentModelCatalogPartialAttempt(
@@ -107,17 +105,14 @@ export function createAgentModelCatalogEntryFactory(
     agent: string,
     success: AgentModelCatalogSuccess,
     source: AgentModelCatalogSource
-  ) => {
-    const previous = retiredObservations.has(fingerprint) ? undefined : entries.get(fingerprint)
-    // A later write is newer even within one millisecond, so an equally long probe replaces a chat's.
-    const clock = now()
-    const at = Math.max(clock, seenRowsTiebreak(agent, previous))
-    return withSeenRows(
-      agentModelCatalogEntryWithSuccess(previous, { agent, fingerprint }, success, source, at),
-      // The retry is 5 minutes of the clock, whatever order the listings were stamped in.
-      seenAgentModelRows(agent, previous?.seen, success.models, source, clock)
+  ) =>
+    agentModelCatalogEntryWithSuccess(
+      retiredObservations.has(fingerprint) ? undefined : entries.get(fingerprint),
+      { agent, fingerprint },
+      success,
+      source,
+      now()
     )
-  }
 }
 
 function writeAgentModelCatalogSuccess(

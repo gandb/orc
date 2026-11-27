@@ -1,4 +1,3 @@
-import { CONNECTOR_CLOUD_MENTIONED_FEATURE } from '../../shared/connector-cloud-features'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
 import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
@@ -10,7 +9,7 @@ import type { ConnectorGitHubInstallations } from './connector-github-installati
 import type { ConnectorRuntimeKind } from './connector-machine'
 import { connectorBots, type ConnectorPlacesStore } from './connector-places'
 import { connectorAccount, desktopConnectorTokenMint } from './connector-token-mint'
-import { connectorTriggers, runTriggerDelivery } from './connector-triggers'
+import { connectorTriggers, triggerRunEvent } from './connector-triggers'
 import { hostNeedsConnector } from './connector-connection-need'
 import type { WebhookHostService } from '../webhooks/webhook-host-service'
 import { botPlaceMigrationOnHello } from '../automations/bot-automation-ref-migration'
@@ -20,17 +19,13 @@ import { BotPrWaker } from '../bots/bot-pr-events'
 import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readDispatchWorkers } from '../runtime/rpc/methods/orchestration/worker/session-workers-method'
-import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
-import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
-import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
-import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
+import { runOwnPrGuarded, type OwnPrGuardDeps } from './own-pr-trigger-guard'
 
 // A slow GitHub read holds the first hello only this long; a later answer still says a new one.
 const FIRST_GITHUB_ANSWER_WAIT_MS = 3_000
 
 export type ConnectorCloudStore = ConnectorPlacesStore &
-  ExternalConversationLinkStore &
-  Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged' | 'flushPendingOrThrowAsync'> &
+  Pick<RuntimeStore, 'getSettings' | 'onSettingsChanged'> &
   Required<Pick<RuntimeStore, 'listAutomations' | 'listAutomationRuns'>>
 
 export type ConnectorCloudHost = {
@@ -71,6 +66,7 @@ export function createConnectorCloud({
   )
   const prWaker = new BotPrWaker({
     record: runtime.botWork,
+    store: () => runtime.botWork.store().wakes,
     now: Date.now,
     send: (address, deliveryId, message) => {
       const seam = runtime.getExternalConversationSeam()
@@ -103,7 +99,10 @@ export function createConnectorCloud({
   })
   // Batches held when Orca last quit go out when due.
   prWaker.resume()
-  const muteDeps = threadMuteDeps(runtime, store)
+  const ownPrGuard: OwnPrGuardDeps = {
+    isBotWork: (pr) => runtime.isBotWorkPullRequest(pr),
+    runs: (automationId) => store.listAutomationRuns(automationId)
+  }
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
@@ -123,7 +122,7 @@ export function createConnectorCloud({
       bots: () =>
         connectorBots(
           store,
-          runtime.bots.enabled(),
+          store.getSettings().botsEnabled !== false,
           // Asks the cloud only for an account with a bot on GitHub.
           (store.getBots?.() ?? []).some((bot) => bot.github) ? gitHubInstallations.ids() : [],
           runtime.getConnectorCloud()?.cloudFeatures() ?? null
@@ -138,27 +137,29 @@ export function createConnectorCloud({
       },
       triggers: () =>
         connectorTriggers(store.listAutomations(), (hookId) => webhooks.pausing(hookId)),
-      runTrigger: (delivery) =>
-        runTriggerDelivery(
-          {
-            automations: store.listAutomations(),
-            bots: store.getBots?.() ?? [],
-            webhook: (call, event) => webhooks.receive(call, event),
-            run: (id, event) => runtime.runAutomationForEvent(id, event)
-          },
+      runTrigger: async (delivery) => {
+        const event = triggerRunEvent(store.listAutomations(), store.getBots?.() ?? [], delivery)
+        if (event?.source === 'webhook') {
+          // Its ledger, not the run, confirms a call.
+          return webhooks.receive(delivery, event)
+        }
+        if (!event) {
+          return false
+        }
+        // The owner's own pull request starts nothing when the bot's own work opened it as them.
+        return runOwnPrGuarded(
+          ownPrGuard,
+          (id, runEvent, gate) => runtime.runAutomationForEvent(id, runEvent, gate),
+          event,
           delivery
-        ),
+        )
+      },
       turnAutomations: (entries) =>
         turnAutomations(store.listAutomations(), store.getBots?.() ?? [], entries, {
           takes: (id, event) =>
             takingAutomation(store, id, event) !== null && !eventRun(store, id, event),
           run: (id, event, inTurn) => runtime.runAutomationForEvent(id, event, inTurn)
         }),
-      // Connectors off: no seam, so no bot thread to mute.
-      threadMute: (delivery, record, carriedBefore) =>
-        runtime.getExternalConversationSeam()
-          ? handleThreadMute(muteDeps, delivery, record, carriedBefore)
-          : null,
       webhookNotice: async (delivery) => webhooks.notice(delivery),
       prEvent: (delivery) => prWaker.handle(delivery.deliveryId, delivery.event),
       helloAnswered: (answer) => {
@@ -186,20 +187,4 @@ export function createConnectorCloud({
       }
     }
   })
-}
-
-/** A bot thread's mute as its link keeps it. */
-function threadMuteDeps(runtime: OrcaRuntimeService, store: ConnectorCloudStore): ThreadMuteDeps {
-  return {
-    waiting: new Map(),
-    read: (key) => readThreadMute(store, key),
-    write: threadMuteSaves(store),
-    saving: threadMuteSaving,
-    // Not known yet (no client runs): keep muting; only a cloud known to lack it lets replies on.
-    mentionsKnown: () =>
-      runtime.getConnectorCloud()?.cloudFeatures()?.has(CONNECTOR_CLOUD_MENTIONED_FEATURE) ?? true,
-    queued: (key, work) =>
-      runtime.getExternalConversationSeam()?.queued(key, work) ??
-      Promise.resolve(work?.()).then(() => undefined)
-  }
 }

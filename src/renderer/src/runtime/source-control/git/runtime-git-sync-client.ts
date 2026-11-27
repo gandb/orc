@@ -2,10 +2,7 @@ import type {
   GitForkSyncExpectedUpstream,
   GitForkSyncResult
 } from '../../../../../shared/git/remotes/git-fork-sync'
-import type {
-  GitUpstreamStatus,
-  RebaseFromBaseResult
-} from '../../../../../shared/git/status/git-status-types'
+import type { GitUpstreamStatus } from '../../../../../shared/git/status/git-status-types'
 import { REBASE_FROM_BASE_RPC_TIMEOUT_MS } from '../../../../../shared/git/remotes/git-rebase-source'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
@@ -50,8 +47,7 @@ export async function abortRuntimeGitRebase(context: RuntimeGitContext): Promise
 
 export async function getRuntimeGitUpstreamStatus(
   context: RuntimeGitContext,
-  pushTarget?: GitPushTarget,
-  options?: { background?: boolean }
+  pushTarget?: GitPushTarget
 ): Promise<GitUpstreamStatus> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
@@ -68,7 +64,7 @@ export async function getRuntimeGitUpstreamStatus(
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       ...(pushTarget ? { pushTarget } : {})
     },
-    { timeoutMs: 15_000, background: options?.background }
+    { timeoutMs: 15_000 }
   )
 }
 
@@ -170,17 +166,17 @@ export async function fastForwardRuntimeGit(
 export async function rebaseRuntimeGitFromBase(
   context: RuntimeGitContext,
   baseRef: string
-): Promise<RebaseFromBaseResult> {
+): Promise<void> {
   const target = context.target
   if (target.kind === 'local' || !context.worktreeId) {
-    return window.api.git.rebaseFromBase({
+    await window.api.git.rebaseFromBase({
       worktreePath: resolveLocalWorktreePath(context),
       baseRef,
       connectionId: context.connectionId
     })
+    return
   }
-  // Older hosts answer { ok: true } only, which reads as no autostash conflict.
-  return callRuntimeRpc<RebaseFromBaseResult>(
+  await callRuntimeRpc(
     target,
     'git.rebaseFromBase',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), baseRef },

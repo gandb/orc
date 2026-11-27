@@ -64,9 +64,10 @@ describe('artifact share record store', () => {
 
     expect(() => clearArtifactShareRecords('local-profile', path)).not.toThrow()
     expect(isArtifactShareLifecycleCurrent('local-profile', path, lifecycle)).toBe(false)
-    const persisted: { lifecycleNonce?: string; shares: object } = JSON.parse(
-      await readFile(recordsPath, 'utf8')
-    )
+    const persisted = JSON.parse(await readFile(recordsPath, 'utf8')) as {
+      lifecycleNonce?: string
+      shares: object
+    }
     expect(persisted.lifecycleNonce).toMatch(/^[0-9a-f-]{36}$/)
     expect(persisted.shares).toEqual({})
   })

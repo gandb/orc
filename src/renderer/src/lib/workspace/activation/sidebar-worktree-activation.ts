@@ -78,9 +78,7 @@ export async function resumeEphemeralVmWorkspace(worktreeId: string): Promise<vo
     const runtime = result.runtime
     if (runtime?.runtimeEnvironmentId) {
       store.getState().setRuntimeEnvironments(await window.api.runtimeEnvironments.list())
-      await store
-        .getState()
-        .refreshRuntimeEnvironmentStatus(runtime.runtimeEnvironmentId, undefined, { force: true })
+      await store.getState().refreshRuntimeEnvironmentStatus(runtime.runtimeEnvironmentId)
     }
   } catch {
     // The VM is awake; host status polling recovers a failed environment refresh.
@@ -120,7 +118,7 @@ export async function suspendEphemeralVmWorkspace(worktreeId: string): Promise<v
   if (environmentId) {
     await store
       .getState()
-      .refreshRuntimeEnvironmentStatus(environmentId, undefined, { force: true })
+      .refreshRuntimeEnvironmentStatus(environmentId)
       .catch(() => undefined)
   }
 }

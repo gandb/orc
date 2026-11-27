@@ -18,7 +18,6 @@ import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-p
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { reportNonGitFolderAdd } from './non-git-folder-confirmation'
 import { upsertAddedRepoWithProjectHostSetup } from '../completion/add-repo-store-upsert'
 import { worktreeRefreshOptions } from '../host-selection/add-repo-runtime-owner'
 import { addRuntimeSshRepo } from '@/runtime/hosts/ssh/runtime-ssh-target-management'
@@ -137,25 +136,13 @@ const NonGitFolderDialog = React.memo(function NonGitFolderDialog() {
         }
       })()
     } else if (folderPath) {
-      // Reported before closeModal, whose eviction would otherwise settle the waiting add as none.
-      reportNonGitFolderAdd(
-        modalData,
-        addNonGitFolder(folderPath, {
-          runtimeEnvironmentId: runtimeEnvironmentId || null,
-          ...(displayName ? { displayName } : {})
-        })
-      )
+      void addNonGitFolder(folderPath, {
+        runtimeEnvironmentId: runtimeEnvironmentId || null,
+        ...(displayName ? { displayName } : {})
+      })
     }
     closeModal()
-  }, [
-    addNonGitFolder,
-    closeModal,
-    displayName,
-    folderPath,
-    connectionId,
-    runtimeEnvironmentId,
-    modalData
-  ])
+  }, [addNonGitFolder, closeModal, displayName, folderPath, connectionId, runtimeEnvironmentId])
 
   const handleOpenChange = useCallback(
     (open: boolean) => {

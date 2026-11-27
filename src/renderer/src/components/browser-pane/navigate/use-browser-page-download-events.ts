@@ -11,7 +11,7 @@ export function useBrowserPageDownloadEvents({
   setResourceNotice
 }: {
   browserTabId: string
-  setResourceNotice: (notice: string | null) => void
+  setResourceNotice: Dispatch<SetStateAction<string | null>>
 }): {
   downloadStates: BrowserDownloadState[]
   setDownloadStates: Dispatch<SetStateAction<BrowserDownloadState[]>>
@@ -34,7 +34,6 @@ export function useBrowserPageDownloadEvents({
           receivedBytes: 0,
           status: 'downloading',
           savePath: event.savePath,
-          ...(event.claimLabel ? { claimLabel: event.claimLabel } : {}),
           error: null,
           progressState: null,
           completedAt: null
@@ -82,9 +81,7 @@ export function useBrowserPageDownloadEvents({
             ? {
                 ...download,
                 status: event.status,
-                // A claimed download's file is the feature's own and gone once read.
-                savePath: event.claimLabel ? null : event.savePath,
-                ...(event.claimLabel ? { claimLabel: event.claimLabel } : {}),
+                savePath: event.savePath,
                 error: event.error,
                 completedAt: Date.now()
               }

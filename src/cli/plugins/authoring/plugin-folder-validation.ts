@@ -118,8 +118,7 @@ export async function validatePluginTarget(target: string): Promise<PluginValida
   errors.push(...(await contentErrors(root, manifest)), ...hostCalls.errors)
   const warnings = [
     ...strictPluginArtifactWarnings(manifest, manifestTextReader(root)),
-    ...hostCalls.warnings,
-    ...(parsed.warnings ?? [])
+    ...hostCalls.warnings
   ]
   return {
     path: root,

@@ -16,7 +16,6 @@ import { useMobileSessionDocumentReaders } from '../files/session-documents/use-
 import { useMobileSessionDiffComments } from '../source-control/review/review-notes/use-mobile-session-diff-comments'
 import { useMobileSessionMarkdownActions } from '../files/session-documents/use-mobile-session-markdown-actions'
 import { useMobileSessionTabReconciliation } from './tabs/use-mobile-session-tab-reconciliation'
-import { useMarkViewedAgentRead } from './tabs/use-mark-viewed-agent-read'
 import { useMobileSessionLifecycle } from './use-mobile-session-lifecycle'
 import { useMobileSessionKeyboardState } from '../terminal/session/input-controls/use-mobile-session-keyboard-state'
 import { useMobileSessionStartup } from './use-mobile-session-startup'
@@ -105,7 +104,6 @@ export function useMobileSessionController() {
   const tabSwitching = Object.assign(keyboardState, useMobileSessionTabSwitching(keyboardState))
   const openNativeSession = useMobileStructuredSessionOpening(tabSwitching)
   useNotificationPaneNavigation({ ...tabSwitching, openNativeSession })
-  useMarkViewedAgentRead(tabSwitching.client, tabSwitching.connState, tabSwitching.activeSessionTab)
   const terminalWebview = Object.assign(tabSwitching, useMobileSessionTerminalWebview(tabSwitching))
   const terminalSendActions = Object.assign(
     terminalWebview,
@@ -146,10 +144,7 @@ export function useMobileSessionController() {
     presentation,
     useMobileSessionPanelRouteActions(presentation)
   )
-  const bot = Object.assign(
-    panelRouteActions,
-    useMobileSessionBot(panelRouteActions, itemLink.access)
-  )
+  const bot = Object.assign(panelRouteActions, useMobileSessionBot(panelRouteActions))
   // The one owner of opening an existing chat, so a fork's source link follows its selection rules.
   const terminalHostSettings = useTerminalHostSettings(bot.client, bot.connState)
   return Object.assign(bot, preferences, { openNativeSession, terminalHostSettings })

@@ -34,10 +34,10 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
   },
   {
     id: 'worktree.palette',
-    title: 'Search everything',
+    title: 'Switch worktree',
     group: 'Global',
     scope: 'global',
-    searchKeywords: ['shortcut', 'global', 'search', 'palette', 'switch worktree', 'jump'],
+    searchKeywords: ['shortcut', 'global', 'worktree', 'switch', 'jump'],
     defaultBindings: platformBindings(['Mod+K'])
   },
   {
@@ -48,8 +48,7 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'global', 'worktree', 'previous', 'up'],
     defaultBindings: platformBindings(['Mod+Shift+ArrowUp']),
     // Why: default Mod+Shift+Up is the field's select-to-start.
-    allowInTextField: 'non-default-chords',
-    runsInChatPrompt: true
+    allowInTextField: 'non-default-chords'
   },
   {
     id: 'worktree.navigateDown',
@@ -59,8 +58,7 @@ export const KEYBINDING_DEFINITION_CORE_1: readonly KeybindingDefinition[] = [
     searchKeywords: ['shortcut', 'global', 'worktree', 'next', 'down'],
     defaultBindings: platformBindings(['Mod+Shift+ArrowDown']),
     // Why: default Mod+Shift+Down is the field's select-to-end.
-    allowInTextField: 'non-default-chords',
-    runsInChatPrompt: true
+    allowInTextField: 'non-default-chords'
   },
   {
     id: 'workspace.create',

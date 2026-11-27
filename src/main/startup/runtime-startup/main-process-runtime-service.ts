@@ -3,8 +3,6 @@ import {
   installDesktopWorkspaceVmWaker,
   configureDesktopCloudServices
 } from '../../runtime/construction/desktop-workspace-services'
-import { setBeforeRuntimeEnvironmentRemoval } from '../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
-import { settlePairedServerAsksOnRemoval } from '../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal'
 import { wireRecipeWorkspaceRemoval } from '../../ephemeral-vm/recipe-workspace-removal-wiring'
 import { wireGitHubIssueLinkTitleFill } from '../../github/workspace-links/github-issue-link-title-wiring'
 import {
@@ -14,17 +12,17 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { sessionSearchScopeCatalogFromStore } from '../../ai-vault-search/scope/session-search-store-scope-catalog'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
+import { app } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getLocalPtyProvider } from '../../ipc/pty/provider/registry'
 import { clearProviderPtyState } from '../../ipc/pty/provider/state-cleanup'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { toAgentStatusIpcPayload } from '../../agent-hooks/server/server-status-identity'
+import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
+import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import { loadAgentSessionClaimSigner } from '../../runtime/agent-session/ownership/agent-session-claim-identity'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
-import type { Store } from '../../persistence/loading-store/store'
-import type { StatsCollector } from '../../stats/collector'
-import type { DesktopCore } from '../../core-desktop/desktop-core'
 import { codexAiVaultSessionResumePreparation } from '../../codex/history/resume/codex-ai-vault-session-resume'
 import { prepareCodexPinnedLaunchHome } from '../agent-accounts/codex-session-resume-launch'
 import { resolveHostCodexSessionSourceHome } from '../../codex/history/rollouts/codex-session-source-home'
@@ -35,6 +33,7 @@ import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/t
 import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-environments/requests/orchestration-environment-transport'
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
 import { onRuntimeEnvironmentStatusPublished } from '../../ipc/runtime-environments/status/runtime-environment-status-owner'
+import { mainProcessState as state } from '../main-process-state'
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
 import {
   codexStructuredLaunchHomeResolvers,
@@ -53,35 +52,32 @@ import { bindTerminalPaneStatusLifecycle } from '../../ipc/pty/pane/terminal-pan
 import { startAgentStateRulesLiveUpdates } from '../../runtime/agent-state-rules/agent-state-rules-live-update'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
-import { installLegacyJournalRetirementReporting } from '../../native-chat/agent-session-journal/journal-legacy-retirement-reporting'
+import { openOffscreenBrowserPageLink } from '../../runtime/browser/commands/offscreen-browser-page-link'
 import { providePairedDesktopComputerName } from '../../ipc/runtime-environments/connections/paired-desktop-account-declaration'
 
-export type DesktopRuntimeServiceDeps = {
-  store: Store
-  stats: StatsCollector
-  userDataPath: string
-  isPackaged: boolean
-  servedOrcaProfileId: string | undefined
-  getDesktopWindowStatus: () => RuntimeDesktopWindowStatus
-  sendTerminalSideEffects: (batch: TerminalSideEffectBatch) => void
-  /** Browser guests, offscreen tab links and profile changes report into this runtime. */
-  attachBrowserHost: (runtime: OrcaRuntimeService) => void
-  registerCleanup: (cleanup: () => void) => void
+export function getDesktopWindowStatus(): RuntimeDesktopWindowStatus {
+  const activation = state.desktopActivationGate
+  if (!activation) {
+    return 'available'
+  }
+  const value = activation.getState()
+  return value === 'ready' ? 'openable' : value
 }
 
-export function initializeMainProcessRuntime(
-  core: DesktopCore,
-  deps: DesktopRuntimeServiceDeps
-): OrcaRuntimeService {
-  const { store, stats, userDataPath } = deps
-  // Desktop and headless serve alike: whichever runs the profile's cleanup reports through here.
-  installLegacyJournalRetirementReporting()
+export function initializeMainProcessRuntime(): OrcaRuntimeService {
+  const store = state.store
+  const stats = state.stats
+  if (!store || !stats) {
+    throw new Error('Store and stats must be initialized before runtime')
+  }
   // Process-scope subscription covers desktop, headless serve and fleet status.
   const observedPaneIdentities = new AgentStatusObservedPaneIdentities()
   const runtime = new OrcaRuntimeService(store, stats, {
     getSetupTerminalTitle: () => translateMain('worktree.setupTerminalTitle', 'Setup'),
-    ...agentHookRuntimeDeps(agentHookServer, observedPaneIdentities, () => store.getSettings()),
-    prepareClaudeAuth: (target) => core.claudeRuntimeAuth!.prepareForClaudeLaunch(target),
+    ...agentHookRuntimeDeps(agentHookServer, observedPaneIdentities, () =>
+      state.store?.getSettings()
+    ),
+    prepareClaudeAuth: (target) => state.claudeRuntimeAuth!.prepareForClaudeLaunch(target),
     agentSessionClaimSigner: loadAgentSessionClaimSigner(
       getProfileUserDataPath(),
       getProfileUserDataPath()
@@ -90,28 +86,34 @@ export function initializeMainProcessRuntime(
     getLocalProvider: () => getLocalPtyProvider(),
     onPtyStopped: clearProviderPtyState,
     // Serve can activate in place; wire now, but enable desktop scanners only for a ready renderer.
-    onTerminalSideEffects: deps.sendTerminalSideEffects,
-    getDesktopWindowStatus: deps.getDesktopWindowStatus,
-    servedOrcaProfileId: deps.servedOrcaProfileId,
+    onTerminalSideEffects: (batch: TerminalSideEffectBatch) => {
+      if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+        state.mainWindow.webContents.send('pty:sideEffect', batch)
+      }
+    },
+    getDesktopWindowStatus,
+    servedOrcaProfileId: state.activeOrcaProfile?.profile.id,
     attestAgentHookCompatibilityAuthority: (candidate) =>
       agentHookServer.attestCompatibilityAuthority(candidate),
+    retireAgentHookCompatibilityAuthority: (paneKey) =>
+      agentHookServer.retireProcessAuthority(paneKey),
     canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null,
     // Resolve per call: the RPC server/device registry is constructed later with this runtime.
     getPairedDeviceName: (pairedDeviceId) =>
-      core.runtimeRpc?.getDeviceRegistry()?.getDevice(pairedDeviceId)?.name ?? null,
+      state.runtimeRpc?.getDeviceRegistry()?.getDevice(pairedDeviceId)?.name ?? null,
     getPairedDeviceAccount: (pairedDeviceId, connectionClaim) =>
-      core.runtimeRpc?.pairedDeviceTypist(pairedDeviceId, connectionClaim) ?? null,
+      state.runtimeRpc?.pairedDeviceTypist(pairedDeviceId, connectionClaim) ?? null,
     // Provide managed Codex homes here for desktop and headless session discovery; core IPC registration is window-only.
     getAdditionalAiVaultCodexHomePaths: () =>
-      core.codexRuntimeHome?.getHostCodexHomePathsForSessionDiscovery() ?? [],
+      state.codexRuntimeHome?.getHostCodexHomePathsForSessionDiscovery() ?? [],
     prepareAiVaultSessionResume: codexAiVaultSessionResumePreparation(() => ({
-      runtimeHome: core.codexRuntimeHome,
+      runtimeHome: state.codexRuntimeHome,
       systemCodexHomePath: resolveHostCodexSessionSourceHome(store.getSettings()),
       preparePinnedLaunchHome: (home) => prepareCodexPinnedLaunchHome(home)
     })),
     ...codexStructuredLaunchHomeResolvers,
     prepareCodexCatalogProbeHome: (homePath) =>
-      core.codexRuntimeHome?.prepareHostCodexHomeForReadOnlyAppServer(
+      state.codexRuntimeHome?.prepareHostCodexHomeForReadOnlyAppServer(
         homePath,
         resolveTuiAgentLaunchEnv('codex', store.getSettings())
       ),
@@ -120,10 +122,10 @@ export function initializeMainProcessRuntime(
       onEnvironmentVerified: (listener) =>
         onRuntimeEnvironmentStatusPublished(trackRuntimeEnvironmentVerifiedTransitions(listener))
     },
-    workspaceSleepPlatform: desktopWorkspaceSleepPlatform(store, () => userDataPath),
+    workspaceSleepPlatform: desktopWorkspaceSleepPlatform(store, () => app.getPath('userData')),
     // Paired/local settings writes must reconcile the scanner child through the same path.
     applySessionSearchSettings: applySessionSearchSettingsChange,
-    skillTransactionRecovery: core.skillTransactionRecovery
+    skillTransactionRecovery: state.skillTransactionRecovery
   })
   // Both desktop and headless serve own a host-local search service.
   const sessionSearch = installChildSessionSearchService({
@@ -132,19 +134,19 @@ export function initializeMainProcessRuntime(
     // Read the host catalog per search so added repos/renamed workspaces are immediately in scope.
     getScopeCatalog: () => sessionSearchScopeCatalogFromStore(store, LOCAL_EXECUTION_HOST_ID)
   })
-  deps.registerCleanup(() => sessionSearch?.dispose())
+  app.once('will-quit', () => sessionSearch?.dispose())
   // Desktop and headless hosts each evaluate their own panes' rules.
   startAgentStateRulesLiveUpdates(store, (rules) =>
     recordDurableCrashBreadcrumb('agent_state_rules_active', rules)
   )
-  wireRecipeWorkspaceRemoval(runtime, store, () => userDataPath)
+  wireRecipeWorkspaceRemoval(runtime, store, () => app.getPath('userData'))
   // Each host titles its own workspaces' untitled GitHub issue links once, when they are linked.
   const disposeIssueLinkTitleFill = wireGitHubIssueLinkTitleFill(store, runtime)
-  deps.registerCleanup(disposeIssueLinkTitleFill)
+  app.once('will-quit', disposeIssueLinkTitleFill)
   bindTerminalPaneStatusLifecycle(runtime, store)
-  core.runtime = runtime
+  state.runtime = runtime
   providePairedDesktopComputerName(() => runtime.readMachineName())
-  installDesktopWorkspaceVmWaker(runtime, () => userDataPath)
+  installDesktopWorkspaceVmWaker(runtime, () => app.getPath('userData'))
   runtime.attachAgentStatusStore(agentHookServer)
   agentHookServer.subscribeEnrichedStatus((enriched) =>
     recordObservedAgentStatusPaneIdentity(observedPaneIdentities, enriched, runtime)
@@ -161,41 +163,40 @@ export function initializeMainProcessRuntime(
   }
   // Rehydrate before clients attach so restarted runtimes can return their owned pages.
   runtime.rehydrateClientHostedBrowserPages()
-  deps.attachBrowserHost(runtime)
-  runtime.startupWorkerAuthority.begin()
-  setBeforeRuntimeEnvironmentRemoval((environmentId) =>
-    settlePairedServerAsksOnRemoval(runtime, environmentId)
+  browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
+    runtime.notifyMobileSessionTabsChanged(worktreeId)
+  })
+  browserManager.setOffscreenTabOpener((request) =>
+    openOffscreenBrowserPageLink(
+      (params, caller) => runtime.browserTabCreate(params, caller),
+      request
+    )
   )
+  browserSessionRegistry.onProfilesChanged = () => runtime.notifyBrowserProfilesChanged()
+  runtime.startupWorkerAuthority.begin()
   return runtime
 }
 
-export function configureRuntimeServices(
-  core: DesktopCore,
-  runtime: OrcaRuntimeService,
-  {
-    store,
-    userDataPath,
-    isPackaged
-  }: Pick<DesktopRuntimeServiceDeps, 'store' | 'userDataPath' | 'isPackaged'>
-): void {
-  const claudeAccounts = core.claudeAccounts
-  const codexAccounts = core.codexAccounts
-  const rateLimits = core.rateLimits
-  if (!claudeAccounts || !codexAccounts || !rateLimits) {
+export function configureRuntimeServices(runtime: OrcaRuntimeService): void {
+  const store = state.store
+  const claudeAccounts = state.claudeAccounts
+  const codexAccounts = state.codexAccounts
+  const rateLimits = state.rateLimits
+  if (!store || !claudeAccounts || !codexAccounts || !rateLimits) {
     throw new Error('Account services must be initialized before runtime wiring')
   }
-  configureDesktopCloudServices(runtime, () => store.getSettings(), userDataPath)
-  runtime.setBotShareClient(BotShareClient.forProfile(userDataPath), {
-    temporaryRoot: join(userDataPath, 'bot-share-downloads'),
-    allowedOrigins: skillPackageDownloadOrigins(!isPackaged),
-    requireHttps: isPackaged
+  configureDesktopCloudServices(runtime, () => state.store?.getSettings(), app.getPath('userData'))
+  runtime.setBotShareClient(BotShareClient.forProfile(app.getPath('userData')), {
+    temporaryRoot: join(app.getPath('userData'), 'bot-share-downloads'),
+    allowedOrigins: skillPackageDownloadOrigins(!app.isPackaged),
+    requireHttps: app.isPackaged
   })
   runtime.setAccountServices({ claudeAccounts, codexAccounts, rateLimits })
   installWslOrcadAccountShim(store)
   runtime.setCommitMessageAgentEnvironmentResolvers({
     // Resolve every Codex launch through runtime-home, including default-account hooks/auth.
     prepareForCodexLaunch: prepareCodexRuntimeHomeForLaunch,
-    prepareForClaudeLaunch: (target) => core.claudeRuntimeAuth!.prepareForClaudeLaunch(target),
+    prepareForClaudeLaunch: (target) => state.claudeRuntimeAuth!.prepareForClaudeLaunch(target),
     resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings())
   })
 }

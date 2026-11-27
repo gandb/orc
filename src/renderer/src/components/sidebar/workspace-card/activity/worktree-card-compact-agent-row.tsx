@@ -1,6 +1,5 @@
-import React, { useCallback, useState } from 'react'
+import React, { useCallback, useEffect, useRef } from 'react'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
-import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from '@/components/dashboard/rows/agent-row-title-floor'
 import {
   AgentStateDot,
   agentStateLabel,
@@ -13,7 +12,6 @@ import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/pres
 import { cn } from '@/lib/class-names'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { useClaudeAgentRowView } from '@/components/dashboard/rows/use-claude-agent-row-view'
-import { useAgentSendTargetRow } from '@/components/dashboard/rows/use-agent-send-target-row'
 import './worktree-card-agent-summary'
 import { agentRowDisplayDotState as getAgentDotState } from '../../../../../../shared/agent-row-dot-state'
 import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
@@ -46,15 +44,14 @@ export function getCompactAgentStatus(
   presentation: ProgramStatusPresentation = resolveRowProgramStatus(agent).presentation,
   t?: Translate
 ): string | null {
-  const tr = t ?? translate
   return compactAgentStatusLine({
     entry: agent.entry,
     state: agent.state,
     presentation,
     now,
     labels: {
-      stopping: tr('components.native-chat.status.stopping', 'Stopping…'),
-      monitoring: agentStateLabel('monitoring', tr)
+      stopping: (t ?? translate)('components.native-chat.status.stopping', 'Stopping…'),
+      monitoring: agentStateLabel('monitoring')
     },
     ...(lastAssistantMessageOverride !== undefined
       ? { lastAssistantMessage: lastAssistantMessageOverride }
@@ -149,19 +146,19 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const primary = getCompactAgentPrimary(agent, conversationName)
   const forkNamed = forked && conversationName !== null
   const isLineageChild = agent.lineage?.depth === 1
-  // Hold assistant text per positive turn clock; derive during render so a discarded render cannot cache a message
-  // and the hold is never one commit behind the message it replaces.
+  // Hold assistant text per positive turn clock; commit in an effect so discarded renders cannot cache messages.
   const turn = agent.entry.stateStartedAt
   const currentMessage = agent.entry.lastAssistantMessage?.trim() ?? ''
   const turnHoldable = agent.state === 'working' && turn > 0
-  const [held, setHeld] = useState<{ turn: number; message: string } | null>(null)
-  if (turnHoldable && currentMessage) {
-    if (held?.turn !== turn || held.message !== currentMessage) {
-      setHeld({ turn, message: currentMessage })
+  const heldMessageRef = useRef<{ turn: number; message: string } | null>(null)
+  useEffect(() => {
+    if (turnHoldable && currentMessage) {
+      heldMessageRef.current = { turn, message: currentMessage }
+    } else if (!turnHoldable) {
+      heldMessageRef.current = null
     }
-  } else if (!turnHoldable && held !== null) {
-    setHeld(null)
-  }
+  }, [turnHoldable, turn, currentMessage])
+  const held = heldMessageRef.current
   const stableMessage =
     turnHoldable && !currentMessage && held?.turn === turn ? held.message : undefined
   const secondary = getCompactAgentSecondary(agent, now, stableMessage, presentation, t)
@@ -184,7 +181,26 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     },
     [agent, onActivate]
   )
-  const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
+  const handleSendTargetClickCapture = useCallback(
+    (e: React.MouseEvent) => {
+      if (!sendTargetStatus) {
+        return
+      }
+      const target = e.target
+      if (
+        target instanceof Element &&
+        target.closest('button, a, input, textarea, select, [role="button"]')
+      ) {
+        return
+      }
+      e.preventDefault()
+      e.stopPropagation()
+      if (sendTargetStatus === 'eligible') {
+        onSendTargetClick?.(agent.paneKey)
+      }
+    },
+    [agent.paneKey, onSendTargetClick, sendTargetStatus]
+  )
   const timestamp = shortTime ? (
     <span
       className={cn(
@@ -202,51 +218,20 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     highlighted && !isUnvisited && 'text-foreground'
   )
 
-  const modelChip =
-    showModel && model ? (
-      <span
-        className={cn(
-          'min-w-0 max-w-24 truncate font-mono text-3xs',
-          highlighted ? 'text-foreground/70' : 'text-muted-foreground/70'
-        )}
-        title={model}
-      >
-        {model}
-      </span>
-    ) : null
-  const line = (
-    <span
-      className={cn('min-w-0 flex-1 truncate', modelChip && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP)}
-      title={sendTargetDisabledReason ? undefined : rowTitle}
-    >
-      <span className={leadClassName}>{shownNode(leadingText)}</span>
-      {trailingText && (
-        <span className={highlighted ? 'text-foreground/70' : 'text-muted-foreground/65'}>
-          {' '}
-          - {shownNode(trailingText)}
-        </span>
-      )}
-    </span>
-  )
-
   const rowBody = (
     <>
       {agent.childRow ? (
-        <>
-          {/* Share chat-strip child content so both surfaces report the same state. */}
-          <AgentChildRowContent
-            row={agent.childRow}
-            now={now}
-            leadClassName={leadClassName}
-            trailClassName={highlighted ? 'text-foreground/70' : 'text-muted-foreground/65'}
-            separator=" - "
-            dotTitle={sendTargetDisabledReason ? null : undefined}
-            tooltipSide="right"
-            lineTitle={!sendTargetDisabledReason}
-            lineClassName={modelChip ? AGENT_ROW_TITLE_BESIDE_MODEL_CHIP : undefined}
-          />
-          {modelChip}
-        </>
+        // Share chat-strip child content so both surfaces report the same state.
+        <AgentChildRowContent
+          row={agent.childRow}
+          now={now}
+          leadClassName={leadClassName}
+          trailClassName={highlighted ? 'text-foreground/70' : 'text-muted-foreground/65'}
+          separator=" - "
+          dotTitle={sendTargetDisabledReason ? null : undefined}
+          tooltipSide="right"
+          lineTitle={!sendTargetDisabledReason}
+        />
       ) : (
         <>
           {/* Show the actionable disabled reason over every hit area. */}
@@ -263,15 +248,30 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
               <AgentTypeIcon agentType={agent.agentType} size={13} />
             </span>
           )}
-          {modelChip ? (
-            <span className="flex min-w-0 flex-1 items-center gap-1">
-              {line}
-              {modelChip}
-            </span>
-          ) : (
-            line
-          )}
+          <span
+            className="min-w-0 flex-1 truncate"
+            title={sendTargetDisabledReason ? undefined : rowTitle}
+          >
+            <span className={leadClassName}>{shownNode(leadingText)}</span>
+            {trailingText && (
+              <span className={highlighted ? 'text-foreground/70' : 'text-muted-foreground/65'}>
+                {' '}
+                - {shownNode(trailingText)}
+              </span>
+            )}
+          </span>
         </>
+      )}
+      {showModel && model && (
+        <span
+          className={cn(
+            'min-w-0 max-w-24 truncate font-mono text-3xs',
+            highlighted ? 'text-foreground/70' : 'text-muted-foreground/70'
+          )}
+          title={model}
+        >
+          {model}
+        </span>
       )}
       {hasChildDisclosure && !childAgentsExpanded && (
         <span
@@ -313,15 +313,11 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
         sendTargetStatus === 'sending' && 'cursor-progress opacity-75',
         sendTargetStatus === 'disabled' && 'cursor-default opacity-60'
       )}
-      onClickCapture={sendTargetRow.onClickCapture}
+      onClickCapture={handleSendTargetClickCapture}
       onClick={handleActivate}
-      onMouseDown={(e) => {
-        e.stopPropagation()
-        sendTargetRow.onMouseDown(e)
-      }}
+      onMouseDown={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
       onDragStart={(e) => e.stopPropagation()}
-      data-workspace-agent-row=""
       data-focused-agent-pane={highlighted ? 'true' : undefined}
       data-current={view?.current ? 'true' : undefined}
       aria-current={view?.current ? 'true' : undefined}

@@ -36,7 +36,11 @@ async function openBlamedCommit(blame: FocusedLineBlame, failureMessage: string)
   }
 }
 
-export function GitBlameStatusSegment(): React.JSX.Element | null {
+export function GitBlameStatusSegment({
+  iconOnly
+}: {
+  iconOnly: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   const blame = useFocusedLineBlame()
   // Derived, not stored: only the visible editor's blame shows, so switching worktrees or tabs hides it.
@@ -67,11 +71,13 @@ export function GitBlameStatusSegment(): React.JSX.Element | null {
           aria-label={t('editor.gitBlame.statusAriaLabel', 'Git blame: {{summary}}', { summary })}
         >
           <GitCommitHorizontal className={`size-3 shrink-0 ${blame.stale ? 'opacity-50' : ''}`} />
-          <span
-            className={`max-w-64 truncate text-[11px] font-medium ${blame.stale ? 'opacity-50' : ''}`}
-          >
-            {summary}
-          </span>
+          {!iconOnly ? (
+            <span
+              className={`max-w-64 truncate text-[11px] font-medium ${blame.stale ? 'opacity-50' : ''}`}
+            >
+              {summary}
+            </span>
+          ) : null}
         </button>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={6} className="max-w-80">

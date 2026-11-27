@@ -22,30 +22,33 @@ import {
   SUPPORTED_CERTIFICATE_ERROR_CODE
 } from './browser-certificate-identity'
 import { normalizeCertificateError } from '../../../shared/browser/certificate-trust/browser-certificate-errors'
-import { BrowserSessionCertificateDecisions } from './browser-session-certificate-decisions'
-import {
-  installBrowserSessionRequestGate,
-  removeBrowserSessionRequestGate
-} from '../sessions/requests/browser-session-request-gate'
+import { BrowserCertificateRequestGuard } from './browser-certificate-request-guard'
 
 export class BrowserCertificateTrustController {
   private readonly pendingByGuestId = new Map<number, PendingCertificateChallenge>()
   private readonly navigationSequenceByGuestId = new Map<number, number>()
   private readonly expiryTimerByGuestId = new Map<number, ReturnType<typeof setTimeout>>()
-  private readonly decisions = new BrowserSessionCertificateDecisions()
-  // Sessions whose certificate exceptions Orca answers; others keep Chromium's default denial.
-  private readonly sessions = new Set<Electron.Session>()
+  private readonly requestGuard: BrowserCertificateRequestGuard
 
-  constructor(private readonly dependencies: BrowserCertificateTrustControllerDependencies) {}
+  constructor(private readonly dependencies: BrowserCertificateTrustControllerDependencies) {
+    this.requestGuard = new BrowserCertificateRequestGuard({
+      onBlockedMainFrame: (blocked) => {
+        const context = this.dependencies.resolveManagedGuestContext(blocked.webContentsId)
+        if (context) {
+          this.recordPendingChallenge({
+            ...blocked,
+            browserPageId: context.browserPageId
+          })
+        }
+      }
+    })
+  }
 
   installSessionRequestGuard(session: Electron.Session): void {
-    this.sessions.add(session)
-    installBrowserSessionRequestGate(session)
+    this.requestGuard.installSession(session)
   }
   removeSessionRequestGuard(session: Electron.Session): void {
-    this.sessions.delete(session)
-    this.decisions.forget(session)
-    removeBrowserSessionRequestGate(session)
+    this.requestGuard.removeSession(session)
   }
 
   handleCertificateError(args: {
@@ -75,8 +78,13 @@ export class BrowserCertificateTrustController {
         return
       }
       const identity = { secureEndpoint: endpoint, leafCertificateSha256: digest, error }
-      const session = args.webContents.session
-      if (this.sessions.has(session) && this.decisions.trusts(session, identity)) {
+      if (
+        this.requestGuard.shouldTrustCertificate(
+          args.webContents.session,
+          args.webContents.id,
+          identity
+        )
+      ) {
         args.event.preventDefault()
         answer(true)
         return
@@ -86,8 +94,7 @@ export class BrowserCertificateTrustController {
         parsed.protocol === 'https:' &&
         error === SUPPORTED_CERTIFICATE_ERROR &&
         isEligibleLocalCertificateHost(parsed.hostname) &&
-        this.sessions.has(session) &&
-        this.decisions.canOffer(session, identity)
+        this.requestGuard.canOfferCertificate(args.webContents.session, identity)
       ) {
         this.recordPendingChallenge({
           webContentsId: args.webContents.id,
@@ -121,6 +128,7 @@ export class BrowserCertificateTrustController {
     try {
       this.clearPending(webContentsId, true)
     } finally {
+      this.requestGuard.revokeGuest(webContentsId)
       this.navigationSequenceByGuestId.delete(webContentsId)
     }
   }
@@ -131,6 +139,10 @@ export class BrowserCertificateTrustController {
       (this.navigationSequenceByGuestId.get(webContentsId) ?? 0) + 1
     )
     this.clearPending(webContentsId, true)
+  }
+
+  onMainFrameNavigationCommitted(webContentsId: number, url: string): void {
+    this.requestGuard.revokeForCommittedNavigation(webContentsId, url)
   }
 
   hasFailureForGuest(webContentsId: number): boolean {
@@ -182,13 +194,12 @@ export class BrowserCertificateTrustController {
     if (!context || context.browserPageId !== browserPageId || !guest || guest.isDestroyed()) {
       return { ok: false, reason: 'missing' }
     }
-    const granted =
-      this.sessions.has(guest.session) &&
-      this.decisions.accept(guest.session, {
-        secureEndpoint: pending.secureEndpoint,
-        leafCertificateSha256: pending.leafCertificateSha256,
-        error: pending.error
-      })
+    const granted = this.requestGuard.grant(guest.session, {
+      guestWebContentsId: webContentsId,
+      secureEndpoint: pending.secureEndpoint,
+      leafCertificateSha256: pending.leafCertificateSha256,
+      error: pending.error
+    })
     if (!granted) {
       return { ok: false, reason: 'ineligible' }
     }

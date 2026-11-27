@@ -79,10 +79,7 @@ function pillAccessibleName(title: string, value: string, t: Translate = transla
       })
 }
 
-function PickerTrigger({
-  triggerRef,
-  ...props
-}: {
+function PickerTrigger(props: {
   modelLabel: string
   /** The options' values, shown after the model; empty when there are none to show. */
   optionsLabel: string
@@ -100,7 +97,7 @@ function PickerTrigger({
       <TooltipTrigger asChild>
         <PopoverTrigger asChild>
           <Button
-            ref={triggerRef}
+            ref={props.triggerRef}
             type="button"
             variant="ghost"
             size="xs"
@@ -223,11 +220,10 @@ function SessionOptionPopover(props: {
     if (descriptor.id === 'effort') {
       setOpen(false)
     }
-    // During a provider fallback, picking the saved model is a real change.
     if (
       descriptor.valueSource === 'unknown' ||
       descriptor.valueSource === 'default' ||
-      (descriptor.fallbackModel ?? descriptor.kind.currentValue) !== value
+      descriptor.kind.currentValue !== value
     ) {
       props.onSet(descriptor, value)
     }
@@ -309,7 +305,7 @@ function SessionOptionPopover(props: {
         {model.kind.type === 'select' && !model.action ? (
           <NativeChatModelCombobox
             choices={model.kind.choices}
-            currentValue={model.fallbackModel ?? model.kind.currentValue}
+            currentValue={model.kind.currentValue}
             readOnly={!model.settable}
             readOnlyReason={modelReason}
             busy={pendingIds.has(model.id)}

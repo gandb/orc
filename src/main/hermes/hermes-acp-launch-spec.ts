@@ -14,8 +14,6 @@ import {
   resolveHermesActiveProfileHome
 } from './hermes-default-home'
 import { HERMES_TRANSCRIPT_IMPORT } from './hermes-transcript-import'
-import { deliverHermesInstructions } from '../acp/launch/acp-instructions'
-import { publishHermesSessionToolEnv } from './hermes-session-tool-env'
 
 // Chats and terminals share the profile's session store; `--resume` also takes a session title.
 const HERMES_SESSION_HISTORY: StructuredAgentSessionHistory = {
@@ -69,24 +67,16 @@ export const HERMES_LAUNCH_SPEC: AcpLaunchSpec = {
     values: { ask: 'ask', 'accept-edits': 'workspace_session', 'full-access': 'session' },
     fullAccessAnswersRequests: true
   },
-  // Only a session lists models, and Hermes stores it at session/new without an ACP delete, so its
-  // own CLI deletes the listing session once the process exits.
+  // Hermes cannot delete sessions, so a listing session would stay in the profile's store.
   modelDiscovery: {
-    kind: 'session',
-    listingNamesConfiguredModel: false,
-    inPrivateFolder: true,
-    listsOnDemand: true,
-    discardSession: async ({ sessionId, runAgent }) => {
-      await runAgent(['sessions', 'delete', '--yes', sessionId])
-    }
+    kind: 'unavailable',
+    reason: 'Hermes lists its models only inside a session it cannot delete'
   },
-  instructions: deliverHermesInstructions,
-  instructionsInWorkspace: true,
   compaction: true,
   compactionInstructions: true,
   transcriptImport: HERMES_TRANSCRIPT_IMPORT,
   sessionHistory: HERMES_SESSION_HISTORY,
   keepsEverySession: true,
   // Tools run in the profile's gateway, which outlives the chat that started it and serves the rest.
-  sharedToolProcess: { publishSessionEnv: publishHermesSessionToolEnv }
+  sharedToolProcess: true
 }

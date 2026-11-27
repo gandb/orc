@@ -15,9 +15,11 @@ export function HostNewBotSheet({ controller }: { controller: HostScreenControll
     () => newBotComputers({ desktopLabel: state.hostName, listings: bots, serverHosts: servers }),
     [state.hostName, bots, servers]
   )
-  const botsOn = (target: string) =>
+  const botNamesOn = (target: string) =>
     bots.flatMap((listing) =>
-      listing.kind === 'listed' && listing.hostId === target ? listing.bots : []
+      listing.kind === 'listed' && listing.hostId === target
+        ? listing.bots.map((bot) => bot.name)
+        : []
     )
   const clientFor = (target: string) =>
     newBotTargetClient({ client, hostCapabilities, target, servers })
@@ -26,16 +28,10 @@ export function HostNewBotSheet({ controller }: { controller: HostScreenControll
       visible={newBot.hostId !== null}
       computerId={newBot.hostId}
       computers={computers}
-      botsOn={botsOn}
+      botNamesOn={botNamesOn}
       clientFor={clientFor}
       pairedClientFor={() => clientFor(LOCAL_EXECUTION_HOST_ID)}
       onClose={() => newBot.open(null)}
-      onOpenBot={(bot, computer, homeDraft) => {
-        newBot.open(null)
-        openBotHome({ pairedHostId: hostId, executionHost: computer.hostId }, bot, {
-          homeDraft
-        })
-      }}
       onCreated={(bot, computer) => {
         newBot.open(null)
         newBot.created()

@@ -1,6 +1,6 @@
 import React from 'react'
 import { Button } from '@/components/ui/button'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import type {
   GitBranchChangeEntry,
   GitBranchCompareSummary
@@ -14,36 +14,11 @@ import { formatSourceControlRefLabel } from '../panel/branch-context-stats'
 import { SourceControlBranchTreeDirectoryRow } from './tree-directory-rows'
 import { VirtualizedList } from '../../../ui/virtualized-list'
 
-/** Count title for Committed on Branch: what its file count measures against the compare base. */
-export function branchSectionCountTitle(
-  t: Translate,
-  branchSummary: GitBranchCompareSummary,
-  fileCount: number,
-  totalBranchEntryCount: number
-): string | undefined {
-  const baseRef = branchSummary.baseRef?.trim()
-  // Counts measure current base differences, not historical touches; omit the total label when filters narrow the list.
-  return baseRef && fileCount === totalBranchEntryCount
-    ? t(
-        'auto.components.right.sidebar.SourceControl.branchFilesChangedVsBase',
-        '{{count}} files changed vs {{ref}}',
-        {
-          count: fileCount,
-          ref: formatSourceControlRefLabel(baseRef),
-          defaultValue_one: '{{count}} file changed vs {{ref}}'
-        }
-      )
-    : undefined
-}
-
-/** A committed-files section: Committed on Branch, or the files of a picked commit. */
 export function SourceControlBranchSection({
-  label,
-  countTitle,
-  sectionKey,
-  onViewAll,
   activeOpenRowKeys,
+  branchSummary,
   filteredBranchEntries,
+  totalBranchEntryCount,
   collapsedSections,
   toggleSection,
   sourceControlViewMode,
@@ -55,18 +30,14 @@ export function SourceControlBranchSection({
   worktreePath,
   revealInExplorer,
   activeConnectionId,
-  openEntry,
-  diffCommentCountByPath,
-  headerButtonRef,
-  children
+  openCommittedDiff,
+  openBranchAllDiffs,
+  diffCommentCountByPath
 }: {
-  label: string
-  countTitle?: string
-  /** Collapse-state key; the commit view keeps its own so it never inherits Committed on Branch's. */
-  sectionKey: 'branch' | 'commit'
-  onViewAll?: () => void
   activeOpenRowKeys: ReadonlySet<string>
+  branchSummary: GitBranchCompareSummary
   filteredBranchEntries: GitBranchChangeEntry[]
+  totalBranchEntryCount: number
   collapsedSections: Set<string>
   toggleSection: (section: string) => void
   sourceControlViewMode: SourceControlViewMode
@@ -78,96 +49,110 @@ export function SourceControlBranchSection({
   worktreePath: string
   revealInExplorer: (worktreeId: string, absolutePath: string) => void
   activeConnectionId: string | null
-  openEntry: (entry: GitBranchChangeEntry, event?: SourceControlRowOpenEvent) => void
+  openCommittedDiff: (entry: GitBranchChangeEntry, event?: SourceControlRowOpenEvent) => void
+  openBranchAllDiffs: (
+    worktreeId: string,
+    worktreePath: string,
+    summary: GitBranchCompareSummary
+  ) => void
   diffCommentCountByPath: Map<string, number>
-  headerButtonRef?: React.Ref<HTMLButtonElement>
-  /** Replaces the rows, for loading/error/empty states. */
-  children?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
+  const baseRef = branchSummary.baseRef?.trim()
   const fileCount = filteredBranchEntries.length
-  const collapsed = collapsedSections.has(sectionKey)
+  // Counts measure current base differences, not historical touches; omit the total label when filters narrow the list.
+  const countTitle =
+    baseRef && fileCount === totalBranchEntryCount
+      ? t(
+          'auto.components.right.sidebar.SourceControl.branchFilesChangedVsBase',
+          '{{count}} files changed vs {{ref}}',
+          {
+            count: fileCount,
+            ref: formatSourceControlRefLabel(baseRef),
+            defaultValue_one: '{{count}} file changed vs {{ref}}'
+          }
+        )
+      : undefined
 
   return (
     <div>
       <SectionHeader
-        label={label}
+        label={t('auto.components.right.sidebar.SourceControl.d7ae61269b', 'Committed on Branch')}
         count={fileCount}
         countTitle={countTitle}
-        buttonRef={headerButtonRef}
-        isCollapsed={collapsed}
-        onToggle={() => toggleSection(sectionKey)}
+        isCollapsed={collapsedSections.has('branch')}
+        onToggle={() => toggleSection('branch')}
         actions={
-          onViewAll ? (
-            <Button
-              type="button"
-              variant="muted-field-icon"
-              size="xs"
-              onClick={(e) => {
-                e.stopPropagation()
-                onViewAll()
-              }}
-            >
-              {t('auto.components.right.sidebar.SourceControl.48db37cca9', 'View all')}
-            </Button>
-          ) : undefined
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="px-1.5 text-muted-foreground hover:text-foreground"
+            onClick={(e) => {
+              e.stopPropagation()
+              if (currentWorktreeId && worktreePath && branchSummary) {
+                openBranchAllDiffs(currentWorktreeId, worktreePath, branchSummary)
+              }
+            }}
+          >
+            {t('auto.components.right.sidebar.SourceControl.48db37cca9', 'View all')}
+          </Button>
         }
       />
-      {!collapsed &&
-        (children ??
-          (sourceControlViewMode === 'tree' ? (
-            <VirtualizedList
-              rows={visibleBranchTreeRows}
-              scrollElement={fileListScrollElement}
-              getRowKey={(node) => node.key}
-              renderRow={(node) => {
-                if (node.type === 'directory') {
-                  return (
-                    <SourceControlBranchTreeDirectoryRow
-                      key={node.key}
-                      node={node}
-                      isCollapsed={collapsedTreeDirs.has(node.key)}
-                      onToggle={() => toggleTreeDir(node.key)}
-                    />
-                  )
-                }
+      {!collapsedSections.has('branch') &&
+        (sourceControlViewMode === 'tree' ? (
+          <VirtualizedList
+            rows={visibleBranchTreeRows}
+            scrollElement={fileListScrollElement}
+            getRowKey={(node) => node.key}
+            renderRow={(node) => {
+              if (node.type === 'directory') {
                 return (
-                  <BranchEntryRow
+                  <SourceControlBranchTreeDirectoryRow
                     key={node.key}
-                    entry={node.entry}
-                    currentWorktreeId={currentWorktreeId}
-                    worktreePath={worktreePath}
-                    depth={node.depth}
-                    isOpenFile={activeOpenRowKeys.has(node.key)}
-                    onRevealInExplorer={revealInExplorer}
-                    connectionId={activeConnectionId}
-                    onOpen={(event) => openEntry(node.entry, event)}
-                    commentCount={diffCommentCountByPath.get(node.entry.path) ?? 0}
-                    showPathHint={false}
+                    node={node}
+                    isCollapsed={collapsedTreeDirs.has(node.key)}
+                    onToggle={() => toggleTreeDir(node.key)}
                   />
                 )
-              }}
-            />
-          ) : (
-            <VirtualizedList
-              rows={filteredBranchEntries}
-              scrollElement={fileListScrollElement}
-              getRowKey={(entry) => `branch::${entry.path}`}
-              renderRow={(entry) => (
+              }
+              return (
                 <BranchEntryRow
-                  key={`branch::${entry.path}`}
-                  isOpenFile={activeOpenRowKeys.has(`branch::${entry.path}`)}
-                  entry={entry}
+                  key={node.key}
+                  entry={node.entry}
                   currentWorktreeId={currentWorktreeId}
                   worktreePath={worktreePath}
+                  depth={node.depth}
+                  isOpenFile={activeOpenRowKeys.has(node.key)}
                   onRevealInExplorer={revealInExplorer}
                   connectionId={activeConnectionId}
-                  onOpen={(event) => openEntry(entry, event)}
-                  commentCount={diffCommentCountByPath.get(entry.path) ?? 0}
+                  onOpen={(event) => openCommittedDiff(node.entry, event)}
+                  commentCount={diffCommentCountByPath.get(node.entry.path) ?? 0}
+                  showPathHint={false}
                 />
-              )}
-            />
-          )))}
+              )
+            }}
+          />
+        ) : (
+          <VirtualizedList
+            rows={filteredBranchEntries}
+            scrollElement={fileListScrollElement}
+            getRowKey={(entry) => `branch::${entry.path}`}
+            renderRow={(entry) => (
+              <BranchEntryRow
+                key={`branch::${entry.path}`}
+                isOpenFile={activeOpenRowKeys.has(`branch::${entry.path}`)}
+                entry={entry}
+                currentWorktreeId={currentWorktreeId}
+                worktreePath={worktreePath}
+                onRevealInExplorer={revealInExplorer}
+                connectionId={activeConnectionId}
+                onOpen={(event) => openCommittedDiff(entry, event)}
+                commentCount={diffCommentCountByPath.get(entry.path) ?? 0}
+              />
+            )}
+          />
+        ))}
     </div>
   )
 }

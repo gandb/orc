@@ -7,10 +7,7 @@ import {
 } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
-import {
-  withMovedAccountHome,
-  type createAgentSessionOwnerProof
-} from '../ownership/agent-session-owner-proof'
+import type { createAgentSessionOwnerProof } from '../ownership/agent-session-owner-proof'
 import { recordAgentSessionAcquisitionExit } from '../ownership/agent-session-acquisition-exit-transition'
 import {
   commitAgentSessionProcessIdentity,
@@ -150,19 +147,15 @@ export function applyAgentSessionRecordCommand(
         }),
         command.args.accountAcquisition
       )
-      next = withMovedAccountHome(
-        command.args.launchedAccountHome
-          ? {
-              ...proved,
-              launchedAccount: {
-                fence: command.args.fence,
-                accountHome: command.args.launchedAccountHome
-              }
+      next = command.args.launchedAccountHome
+        ? {
+            ...proved,
+            launchedAccount: {
+              fence: command.args.fence,
+              accountHome: command.args.launchedAccountHome
             }
-          : proved,
-        record,
-        command.args.movedAccountHome
-      )
+          }
+        : proved
       break
     }
     case 'evict':

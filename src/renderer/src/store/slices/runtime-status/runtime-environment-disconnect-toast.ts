@@ -55,7 +55,7 @@ export function showRuntimeDisconnectedToast(
           retrying = true
           showToast(Number.POSITIVE_INFINITY)
           void getState()
-            .refreshRuntimeEnvironmentStatus(environmentId, undefined, { force: true })
+            .refreshRuntimeEnvironmentStatus(environmentId)
             .then((reachable) => {
               const stillSaved = getState().runtimeEnvironments.some(
                 (entry) => entry.id === environmentId

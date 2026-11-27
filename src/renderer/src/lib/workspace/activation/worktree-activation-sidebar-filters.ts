@@ -1,6 +1,5 @@
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { useAppStore } from '@/store/index'
-import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
   isAutomationGeneratedWorkspace,
   isCliCreatedWorkspace,
@@ -16,7 +15,6 @@ export function isWorktreeInHiddenProject(wt: Pick<Worktree, 'repoId' | 'hostId'
   // The sidebar's own hidden-project check, with its default host, so both agree on unstamped rows.
   return buildVisibleWorktreeOptionsFromState(
     state,
-    readRuntimeStatuses(),
     getIndexedRepoMap(state.repos)
   ).hiddenProjects.isRowHidden(wt)
 }

@@ -250,22 +250,10 @@ export function orchestrationSenderName(
   party: Party,
   sources: SenderNamingSources,
   reportedDispatchId?: string,
-  observation = observeOrchestrationSender(party, sources, reportedDispatchId)
+  observation = observeOrchestrationSender(party, sources, reportedDispatchId),
+  taskName?: string | null
 ): string | null {
   const { chat, terminal } = observation
-  return crewDisplayName(
-    liveSenderName(observation, sources),
-    observedTaskName(observation, sources.db),
-    chat?.fallback,
-    terminal?.agent ? formatAgentTypeLabel(terminal.agent) : null
-  )
-}
-
-/** The name the sender's live chat or terminal tab gives it; null once neither names it. */
-export function liveSenderName(
-  { chat, terminal }: Pick<SenderObservation, 'chat' | 'terminal'>,
-  sources: Pick<SenderNamingSources, 'generatedTitlesEnabled'>
-): string | null {
   const terminalName = terminal?.tab
     ? getAgentRowConversationName(
         terminal.tab,
@@ -275,7 +263,15 @@ export function liveSenderName(
         terminal.providerSessionId
       )
     : null
-  return crewDisplayName(chat?.ownName, terminalName)
+  const ownName = crewDisplayName(chat?.ownName, terminalName)
+  if (ownName) {
+    return ownName
+  }
+  return crewDisplayName(
+    taskName !== undefined ? taskName : observedTaskName(observation, sources.db),
+    chat?.fallback,
+    terminal?.agent ? formatAgentTypeLabel(terminal.agent) : null
+  )
 }
 
 function observedTaskName(

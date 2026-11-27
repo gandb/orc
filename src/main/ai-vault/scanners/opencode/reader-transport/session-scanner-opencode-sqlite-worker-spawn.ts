@@ -3,6 +3,9 @@ import {
   recordSessionScanIssue,
   scanIssueTextFromError
 } from '../../../parsing/session-scan-issues'
+import { existsSync } from 'node:fs'
+import type { Worker } from 'node:worker_threads'
+import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
 import type * as AiVault from '../../../../../shared/ai-vault/contracts/ai-vault-types'
 import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
 import { openCodeTranscriptPageLimit } from '../../../../../shared/agent-session/lifecycle/provider-handles/opencode-transcript-page-limit'
@@ -11,8 +14,7 @@ import type {
   OpenCodeNativeChatReadRequest,
   OpenCodeSqliteCaptureValue
 } from './session-scanner-opencode-sqlite-worker-protocol'
-import type { OpenCodeSqliteWorkerClient } from './session-scanner-opencode-sqlite-worker-client'
-import { getNativeOpenCodeSqliteClient } from './session-scanner-opencode-sqlite-shared-client'
+import { OpenCodeSqliteWorkerClient } from './session-scanner-opencode-sqlite-worker-client'
 import {
   buildOpenCodeSqliteCandidatePath,
   splitOpenCodeSqliteCandidate
@@ -22,11 +24,37 @@ import {
   openCodeWslClient,
   openCodeWslPath
 } from './session-scanner-opencode-wsl-client'
+import { findForeignSqliteReaderEntry } from '../../../../foreign-sqlite-readers/foreign-sqlite-reader-entry-path'
 import { runOpenCodeSqliteScanRequest } from '../sqlite/session-scanner-opencode-sqlite-scan-scope'
 import {
   noteAiVaultScanDatabases,
   openAiVaultScanSource
 } from '../../../scan-lifecycle/ai-vault-scan-progress'
+
+export function resolveOpenCodeSqliteWorkerEntryPath(
+  runtimeDir = __dirname,
+  pathExists: (path: string) => boolean = existsSync
+): string {
+  return findForeignSqliteReaderEntry(runtimeDir, pathExists)
+}
+
+function defaultWorkerFactory(): Worker {
+  const workerPath = resolveOpenCodeSqliteWorkerEntryPath()
+  // Fail synchronously for missing bundles rather than waiting for an impossible worker response.
+  if (!existsSync(workerPath)) {
+    throw new Error(`OpenCode SQLite worker entry not found: ${workerPath}`)
+  }
+  return spawnWorkerThread(workerPath, { name: 'orca-opencode-sqlite-reader' })
+}
+
+let sharedClient: OpenCodeSqliteWorkerClient | null = null
+
+function getSharedClient(): OpenCodeSqliteWorkerClient {
+  sharedClient ??= new OpenCodeSqliteWorkerClient({
+    workerFactory: defaultWorkerFactory
+  })
+  return sharedClient
+}
 
 export type SqliteParseArgs = Omit<Parameters<OpenCodeSqliteWorkerClient['parse']>[0], 'agent'>
 export type SqliteCaptureArgs = Omit<Parameters<OpenCodeSqliteWorkerClient['capture']>[0], 'agent'>
@@ -126,9 +154,7 @@ async function listCandidatesForHost(
     groups.set(key, group)
   }
   const candidates = await Promise.all([
-    native.length
-      ? getNativeOpenCodeSqliteClient().then((client) => client.list({ ...args, dbPaths: native }))
-      : Promise.resolve([]),
+    native.length ? getSharedClient().list({ ...args, dbPaths: native }) : Promise.resolve([]),
     ...[...groups.values()].map(async ({ distro, paths }) => {
       const scopePaths = args.scopePaths?.length
         ? aiVaultScopePathsForWslDistro(args.scopePaths, distro)
@@ -197,7 +223,7 @@ export async function parseForHost(
 ): Promise<AiVault.AiVaultSession | null> {
   const wsl = openCodeWslPath(args.dbPath)
   if (!wsl) {
-    return (await getNativeOpenCodeSqliteClient()).parse(args)
+    return getSharedClient().parse(args)
   }
   const session = await runOpenCodeSqliteScanRequest(
     args.signal,
@@ -220,7 +246,7 @@ export async function captureForHost(
 ): Promise<OpenCodeSqliteCaptureValue> {
   const wsl = openCodeWslPath(args.dbPath)
   if (!wsl) {
-    return (await getNativeOpenCodeSqliteClient()).capture(args)
+    return getSharedClient().capture(args)
   }
   const capture = await runOpenCodeSqliteScanRequest(
     args.signal,
@@ -249,7 +275,7 @@ export async function readNativeChatForHost(
   const wsl = openCodeWslPath(request.dbPath)
   const client = wsl
     ? await openCodeWslClient(wsl.distro, request.dbPath, signal)
-    : await getNativeOpenCodeSqliteClient()
+    : getSharedClient()
   return client.readNativeChat({ ...request, dbPath: wsl?.linuxPath ?? request.dbPath }, signal)
 }
 
@@ -293,8 +319,6 @@ export async function readOpenCodeForkCoverageViaWorker(
   signal?: AbortSignal
 ): Promise<string[]> {
   const wsl = openCodeWslPath(args.dbPath)
-  const client = wsl
-    ? await openCodeWslClient(wsl.distro, args.dbPath, signal)
-    : await getNativeOpenCodeSqliteClient()
+  const client = wsl ? await openCodeWslClient(wsl.distro, args.dbPath, signal) : getSharedClient()
   return client.readForkCoverage({ ...args, dbPath: wsl?.linuxPath ?? args.dbPath }, signal)
 }

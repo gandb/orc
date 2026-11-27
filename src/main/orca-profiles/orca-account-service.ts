@@ -16,11 +16,6 @@ import {
   signOutCurrentOrcaProfile
 } from './cloud-auth/profile-cloud-service'
 import { refreshCurrentOrcaProfileAuth } from './cloud-auth/profile-cloud-capability-refresh'
-import { openOrcaCloudConsole } from './cloud-console/cloud-console-link'
-import type {
-  OrcaCloudConsoleOpenResult,
-  OrcaCloudConsoleSection
-} from '../../shared/orca-cloud-console'
 import type { OrcaCloudAuthConfig } from './cloud-auth/profile-cloud-auth-config'
 import { signInCurrentOrcaProfileWithCode } from './cloud-auth/profile-cloud-code-sign-in'
 import type { OrcaCloudAuthorizationCode } from './cloud-auth/profile-cloud-pkce'
@@ -33,8 +28,6 @@ import type {
 export type OrcaAccountLifecycleHooks = {
   /** After a sign-in, org change or capability refresh succeeds. */
   onAuthMutation?: () => void
-  /** After `onAuthMutation`, for a completed sign-in only (never a refresh), even as the same account. */
-  onSignedIn?: () => void
   /** Before sign-out touches the network, so nothing keeps running as the old account. */
   onBeforeSignOut?: () => void
   onAfterSignOut?: () => void
@@ -111,7 +104,6 @@ export class OrcaAccountService {
     )
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
-      this.hooks.onSignedIn?.()
     }
     return result
   }
@@ -131,7 +123,6 @@ export class OrcaAccountService {
     })
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
-      this.hooks.onSignedIn?.()
     }
     return result
   }
@@ -149,16 +140,9 @@ export class OrcaAccountService {
     return result
   }
 
-  openConsole(section: OrcaCloudConsoleSection): Promise<OrcaCloudConsoleOpenResult> {
-    return openOrcaCloudConsole(this.userDataPath(), section, this.openBrowser)
-  }
-
-  async refreshAuth(options?: {
-    notifyUnchanged?: boolean
-  }): Promise<RefreshCurrentOrcaProfileAuthResult> {
-    const previous = options?.notifyUnchanged === false ? this.getAuthStatus() : undefined
+  async refreshAuth(): Promise<RefreshCurrentOrcaProfileAuthResult> {
     const result = await refreshCurrentOrcaProfileAuth(this.userDataPath())
-    if (result.status === 'refreshed' && (!previous || authPolicyChanged(previous, result.auth))) {
+    if (result.status === 'refreshed') {
       this.hooks.onAuthMutation?.()
     }
     return result
@@ -187,14 +171,4 @@ export class OrcaAccountService {
     this.hooks.onBeforeSignOut?.()
     return signOutCurrentOrcaProfile(this.userDataPath()).finally(this.hooks.onAfterSignOut)
   }
-}
-
-function authPolicyChanged(previous: OrcaProfileAuthStatus, next: OrcaProfileAuthStatus): boolean {
-  return (
-    previous.cloud?.activeOrgId !== next.cloud?.activeOrgId ||
-    previous.state !== next.state ||
-    JSON.stringify(previous.capabilities?.flags) !== JSON.stringify(next.capabilities?.flags) ||
-    JSON.stringify(previous.capabilities?.teamPolicy) !==
-      JSON.stringify(next.capabilities?.teamPolicy)
-  )
 }

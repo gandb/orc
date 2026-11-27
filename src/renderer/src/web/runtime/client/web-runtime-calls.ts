@@ -98,14 +98,10 @@ type RuntimeClient = ReturnType<typeof getClientForEnvironment>
 async function probeRuntimeStatus(
   client: RuntimeClient,
   params: unknown,
-  timeoutMs: number | undefined,
-  force?: true
+  timeoutMs: number | undefined
 ): Promise<RuntimeRpcResponse<unknown>> {
   const epoch = client.connectionEpoch
-  const response = await client.call('status.get', params, {
-    timeoutMs,
-    ...(force ? { force } : {})
-  })
+  const response = await client.call('status.get', params, { timeoutMs })
   const runtimeId = responseRuntimeId(response)
   if (response.ok && runtimeId && client.connectionEpoch === epoch) {
     probedConnections.set(client, { epoch, runtimeId })
@@ -119,11 +115,10 @@ async function callPinnedToRuntime(
   method: string,
   params: unknown,
   timeoutMs: number | undefined,
-  expectedEnvironmentRuntimeId: string | undefined,
-  forceStatusProbe?: true
+  expectedEnvironmentRuntimeId: string | undefined
 ): Promise<RuntimeRpcResponse<unknown>> {
   if (method === 'status.get') {
-    return probeRuntimeStatus(client, params, timeoutMs, forceStatusProbe)
+    return probeRuntimeStatus(client, params, timeoutMs)
   }
   if (expectedEnvironmentRuntimeId === undefined) {
     return client.call(method, params, { timeoutMs })
@@ -144,8 +139,7 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
   params?: unknown,
   timeoutMs?: number,
   expectedEnvironmentPairingRevision?: number,
-  expectedEnvironmentRuntimeId?: string,
-  forceStatusProbe?: true
+  expectedEnvironmentRuntimeId?: string
 ): Promise<RuntimeRpcResponse<TResult>> {
   const environment = resolveEnvironment(selector)
   const assertPairing = () => assertEnvironmentPairing(selector, expectedEnvironmentPairingRevision)
@@ -166,8 +160,7 @@ export async function callEnvironmentEnvelope<TResult = unknown>(
         method,
         params,
         timeoutMs,
-        expectedEnvironmentRuntimeId,
-        forceStatusProbe
+        expectedEnvironmentRuntimeId
       )
     },
     0,
@@ -263,17 +256,8 @@ export const callWebRuntimeEnvironment: PreloadApi['runtimeEnvironments']['call'
 export const getWebRuntimeStatus: PreloadApi['runtimeEnvironments']['getStatus'] = ({
   selector,
   timeoutMs,
-  observeOnly,
-  force
+  observeOnly
 }) =>
   observeOnly
-    ? observeWebRuntimeStatus(selector, timeoutMs, force)
-    : callEnvironmentEnvelope<RuntimeStatus>(
-        selector,
-        'status.get',
-        undefined,
-        timeoutMs,
-        undefined,
-        undefined,
-        force
-      )
+    ? observeWebRuntimeStatus(selector, timeoutMs)
+    : callEnvironmentEnvelope<RuntimeStatus>(selector, 'status.get', undefined, timeoutMs)

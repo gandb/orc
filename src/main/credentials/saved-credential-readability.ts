@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { existsSync, readFileSync } from 'node:fs'
 import { getSecretStore } from '../../shared/secure-storage/secret-store'
 
 export type SavedCredentialUnreadable =
@@ -26,16 +26,16 @@ function secretStoreWorks(): boolean {
 }
 
 /** Read disk to see other-app rewrites; stay silent because Settings polls this. */
-export async function savedCredentialUnreadable(
+export function savedCredentialUnreadable(
   file: SavedCredentialFile
-): Promise<SavedCredentialUnreadable | undefined> {
+): SavedCredentialUnreadable | undefined {
+  if (!existsSync(file.path)) {
+    return undefined
+  }
   let text: string
   try {
-    text = await readFile(file.path, 'utf8')
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return undefined
-    }
+    text = readFileSync(file.path, 'utf8')
+  } catch {
     return 'unreadable'
   }
   if (!text.startsWith(file.envelopePrefix)) {
