@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Circle, CircleDot, Minus, Plus } from 'lucide-react'
+import { Check, Circle, CircleDot, Minus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -13,7 +12,6 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   DIRECTORY_TODO_BLOCKED_PREFIX,
-  type DirectoryTodoMutation,
   type DirectoryTodoStatus,
   type SavedDirectoryTodoTask
 } from '../../../../../shared/workspace/directory-todo'
@@ -52,11 +50,8 @@ function DirectoryTodoList({ directory }: { directory: string }): React.JSX.Elem
   const [loadFailed, setLoadFailed] = useState(false)
   const [writeError, setWriteError] = useState<string | null>(null)
   const [filter, setFilter] = useState('')
-  const [draft, setDraft] = useState('')
-  const [editing, setEditing] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const writeVersion = useRef(0)
-  const draftInput = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     let closed = false
@@ -88,18 +83,21 @@ function DirectoryTodoList({ directory }: { directory: string }): React.JSX.Elem
     }
   }, [directory])
 
-  async function mutate(operation: DirectoryTodoMutation): Promise<boolean> {
+  async function updateStatus(id: number, status: DirectoryTodoStatus): Promise<void> {
     if (busy) {
-      return false
+      return
     }
     setBusy(true)
     setWriteError(null)
     writeVersion.current += 1
     try {
-      const updated = await window.api.app.directoryTodo(directory, operation)
+      const updated = await window.api.app.directoryTodo(directory, {
+        action: 'status',
+        id,
+        status
+      })
       setTasks(updated)
       setLoadFailed(false)
-      return true
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
       const prefix = message.indexOf(DIRECTORY_TODO_BLOCKED_PREFIX)
@@ -108,7 +106,6 @@ function DirectoryTodoList({ directory }: { directory: string }): React.JSX.Elem
           ? t('directoryTodo.writeFailed', 'Could not save this change. Try again.')
           : message.slice(prefix + DIRECTORY_TODO_BLOCKED_PREFIX.length)
       )
-      return false
     } finally {
       writeVersion.current += 1
       setBusy(false)
@@ -123,28 +120,6 @@ function DirectoryTodoList({ directory }: { directory: string }): React.JSX.Elem
     (task) => task.status === 'completed' || task.status === 'cancelled'
   ).length
   const filterLabel = t('directoryTodo.filter', 'Filter tasks')
-  const draftLabel =
-    editing === null ? t('directoryTodo.add', 'Add task') : t('directoryTodo.rename', 'Rename task')
-  const saveLabel = t('directoryTodo.save', 'Save task')
-
-  function resetDraft(): void {
-    setDraft('')
-    setEditing(null)
-  }
-
-  async function submitDraft(): Promise<void> {
-    const content = draft.trim()
-    if (!content) {
-      return
-    }
-    const saved = await mutate(
-      editing === null ? { action: 'add', content } : { action: 'rename', id: editing, content }
-    )
-    if (saved) {
-      resetDraft()
-      setFilter('')
-    }
-  }
 
   return (
     <section className="flex min-h-0 flex-1 flex-col" aria-label={t('directoryTodo.title', 'Todo')}>
@@ -156,43 +131,6 @@ function DirectoryTodoList({ directory }: { directory: string }): React.JSX.Elem
           </span>
         )}
       </header>
-      <form
-        className="flex shrink-0 gap-1 px-3 pt-2"
-        onSubmit={(event) => {
-          event.preventDefault()
-          void submitDraft()
-        }}
-      >
-        <Input
-          ref={draftInput}
-          className="h-7 min-w-0 text-xs"
-          aria-label={draftLabel}
-          placeholder={draftLabel}
-          maxLength={4000}
-          value={draft}
-          disabled={busy}
-          onChange={(event) => setDraft(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && editing !== null) {
-              resetDraft()
-            }
-          }}
-        />
-        <Button
-          type="submit"
-          size="icon-sm"
-          variant="ghost"
-          aria-label={saveLabel}
-          disabled={busy || !draft.trim()}
-        >
-          {editing === null ? <Plus /> : <Check />}
-        </Button>
-        {editing !== null && (
-          <Button type="button" size="sm" variant="ghost" onClick={resetDraft}>
-            {t('directoryTodo.cancelEdit', 'Cancel')}
-          </Button>
-        )}
-      </form>
       {tasks && tasks.length > 0 && (
         <div className="shrink-0 px-3 pt-2">
           <Input
@@ -227,17 +165,6 @@ function DirectoryTodoList({ directory }: { directory: string }): React.JSX.Elem
                 ? t('directoryTodo.empty', 'No tasks for this directory')
                 : t('directoryTodo.noMatches', 'No matching tasks')}
           </p>
-          {tasks?.length === 0 && (
-            <Button
-              className="mt-1"
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => void mutate({ action: 'import' })}
-            >
-              {t('directoryTodo.import', 'Import existing tasks')}
-            </Button>
-          )}
         </div>
       )}
       <ol className="min-h-0 overflow-y-auto px-2 py-2">
@@ -246,14 +173,7 @@ function DirectoryTodoList({ directory }: { directory: string }): React.JSX.Elem
             key={task.id}
             task={task}
             busy={busy}
-            onRename={() => {
-              setEditing(task.id)
-              setDraft(task.content)
-              requestAnimationFrame(() => draftInput.current?.focus())
-            }}
-            onMutate={(operation) => {
-              void mutate(operation)
-            }}
+            onStatus={(status) => void updateStatus(task.id, status)}
           />
         ))}
       </ol>
@@ -264,13 +184,11 @@ function DirectoryTodoList({ directory }: { directory: string }): React.JSX.Elem
 function DirectoryTodoRow({
   task,
   busy,
-  onRename,
-  onMutate
+  onStatus
 }: {
   task: SavedDirectoryTodoTask
   busy: boolean
-  onRename: () => void
-  onMutate: (operation: DirectoryTodoMutation) => void
+  onStatus: (status: DirectoryTodoStatus) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const status = statuses[task.status]
@@ -303,21 +221,11 @@ function DirectoryTodoRow({
             <DropdownMenuItem
               key={value}
               disabled={value === task.status}
-              onSelect={() => onMutate({ action: 'status', id: task.id, status: value })}
+              onSelect={() => onStatus(value)}
             >
               {t(statuses[value].key, statuses[value].label)}
             </DropdownMenuItem>
           ))}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={onRename}>
-            {t('directoryTodo.rename', 'Rename task')}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            variant="destructive"
-            onSelect={() => onMutate({ action: 'remove', id: task.id })}
-          >
-            {t('directoryTodo.remove', 'Remove task')}
-          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       <span className="shrink-0 py-1.5 tabular-nums text-muted-foreground">{task.number}</span>

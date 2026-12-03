@@ -1,6 +1,8 @@
 import type { CommandSpec } from '../discovery/command-spec'
 import { CLI_GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
 
+const addFlags = ['depth', 'before', 'after', 'under']
+
 const commands = [
   { action: 'list', args: [], summary: 'List tasks for the current directory' },
   { action: 'add', args: ['text'], summary: 'Add a pending task to the current directory' },
@@ -26,10 +28,10 @@ export const DIRECTORY_TODO_COMMAND_SPECS: CommandSpec[] = commands.map(
       'orca todo',
       action,
       ...args.map((name) => `<${name}>`),
-      ...(action === 'add' ? ['[--depth <n>]'] : []),
+      ...(action === 'add' ? ['[--depth <n> | --before <id> | --after <id> | --under <id>]'] : []),
       '[--json]'
     ].join(' '),
-    allowedFlags: [...CLI_GLOBAL_FLAGS, ...args, ...(action === 'add' ? ['depth'] : [])],
+    allowedFlags: [...CLI_GLOBAL_FLAGS, ...args, ...(action === 'add' ? addFlags : [])],
     positionalArgs: args,
     destructive: action === 'remove'
   })

@@ -1,6 +1,7 @@
 import { mkdir, realpath } from 'node:fs/promises'
 import {
   directoryTodoMutation,
+  type DirectoryTodoMutation,
   type SavedDirectoryTodoTask
 } from '../../shared/workspace/directory-todo'
 import { createDirectoryTodoStore } from '../../main/directory-todo/directory-todo-store'
@@ -60,14 +61,31 @@ function taskId(ctx: HandlerContext): number {
   return Number(getRequiredStringFlag(ctx.flags, 'id'))
 }
 
+function addMutation(ctx: HandlerContext): Extract<DirectoryTodoMutation, { action: 'add' }> {
+  const depth = getOptionalNumberFlag(ctx.flags, 'depth')
+  const anchors = (['before', 'after', 'under'] as const)
+    .map((relative) => ({ relative, id: getOptionalNumberFlag(ctx.flags, relative) }))
+    .filter(
+      (anchor): anchor is { relative: typeof anchor.relative; id: number } =>
+        anchor.id !== undefined
+    )
+  if (anchors.length > 1 || (anchors.length === 1 && depth !== undefined)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Choose one of --before, --after, --under, or --depth.'
+    )
+  }
+  return {
+    action: 'add',
+    content: getRequiredStringFlag(ctx.flags, 'text'),
+    depth,
+    placement: anchors[0]
+  }
+}
+
 export const DIRECTORY_TODO_HANDLERS: Record<string, CommandHandler> = {
   'todo list': (ctx) => run(ctx),
-  'todo add': (ctx) =>
-    run(ctx, {
-      action: 'add',
-      content: getRequiredStringFlag(ctx.flags, 'text'),
-      depth: getOptionalNumberFlag(ctx.flags, 'depth')
-    }),
+  'todo add': (ctx) => run(ctx, addMutation(ctx)),
   'todo rename': (ctx) =>
     run(ctx, {
       action: 'rename',

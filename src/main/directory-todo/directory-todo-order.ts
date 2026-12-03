@@ -39,17 +39,35 @@ export function validateDirectoryTodoStatus(
     return position < index ? conflicts(other, updated) : conflicts(updated, other)
   })
   if (blockers.length > 0) {
-    const reasons = blockers.map(
-      (blocker) => `Task ${reference(blocker)} is ${state[blocker.status]}.`
-    )
     const request =
       status === 'pending'
         ? `Cannot return task ${reference(task)} to pending.`
         : `Cannot ${action[status]} task ${reference(task)}.`
-    throw new DirectoryTodoBlockedError(
-      `${DIRECTORY_TODO_BLOCKED_PREFIX}${request} ${reasons.join(' ')} Nothing was changed.`
-    )
+    reject(request, blockers)
   }
+}
+
+export function validateDirectoryTodoInsertion(
+  tasks: readonly SavedDirectoryTodoTask[],
+  index: number,
+  depth: number
+): void {
+  const parent = tasks[index - 1]?.number.split('.').slice(0, depth).join('.')
+  const blockers = tasks.filter((task, position) =>
+    position < index
+      ? isClosed(task.status) && `${parent}.`.startsWith(`${task.number}.`)
+      : task.status !== 'pending'
+  )
+  if (blockers.length > 0) {
+    reject('Cannot insert a pending task at that position.', blockers)
+  }
+}
+
+function reject(request: string, blockers: readonly SavedDirectoryTodoTask[]): never {
+  const reasons = blockers.map((task) => `Task ${reference(task)} is ${state[task.status]}.`)
+  throw new DirectoryTodoBlockedError(
+    `${DIRECTORY_TODO_BLOCKED_PREFIX}${request} ${reasons.join(' ')} Nothing was changed.`
+  )
 }
 
 function reference(task: SavedDirectoryTodoTask): string {

@@ -15,8 +15,14 @@ export const DIRECTORY_TODO_BLOCKED_PREFIX = 'Todo blocked. '
 
 const id = z.number().int().positive()
 const content = z.string().trim().min(1).max(4000)
+const placement = z.object({ relative: z.enum(['before', 'after', 'under']), id })
 export const directoryTodoMutation = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('add'), content, depth: z.number().int().nonnegative().optional() }),
+  z.object({
+    action: z.literal('add'),
+    content,
+    depth: z.number().int().nonnegative().optional(),
+    placement: placement.optional()
+  }),
   z.object({ action: z.literal('rename'), id, content }),
   z.object({ action: z.literal('status'), id, status: directoryTodoStatus }),
   z.object({ action: z.literal('remove'), id }),
