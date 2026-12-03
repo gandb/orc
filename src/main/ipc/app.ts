@@ -11,6 +11,8 @@ import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrom
 import { relaunchApp, runBeforeRelaunchCleanup } from '../startup/quit/app-relaunch'
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
 import { isTrustedUIRenderer } from './ui'
+import { createDirectoryTodoStore } from '../directory-todo/directory-todo-store'
+import { directoryTodoMutation } from '../../shared/workspace/directory-todo'
 import { prepareWindowsAdministratorRestart } from '../windows/windows-administrator-restart'
 import { quitProcess } from '../startup/quit/process-quit-request'
 import type { Store } from '../persistence/loading-store/store'
@@ -24,7 +26,8 @@ import { destroySystemTray, rebuildSystemTrayMenu } from '../tray/system-tray'
 import {
   ensureDefaultFloatingWorkspacePath,
   trustFloatingWorkspaceDirectory,
-  resolveFloatingTerminalCwd
+  resolveFloatingTerminalCwd,
+  resolveTrustedConversationDirectory
 } from './worktrees/floating-workspace-directory'
 import {
   isMarkdownDocumentName,
@@ -250,6 +253,21 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   ipcMain.handle('app:getFloatingMarkdownDirectory', () => ensureDefaultFloatingWorkspacePath())
 
   ipcMain.handle('app:pickFloatingMarkdownDocument', (event) => pickFloatingMarkdownDocument(event))
+
+  const directoryTodo = createDirectoryTodoStore(app.getPath('userData'))
+  ipcMain.handle('app:directoryTodo', async (event, directory: unknown, mutation?: unknown) => {
+    if (
+      !isTrustedUIRenderer(event.sender) ||
+      event.senderFrame !== event.sender.mainFrame ||
+      typeof directory !== 'string'
+    ) {
+      throw new Error('Invalid directory Todo request')
+    }
+    const trusted = await resolveTrustedConversationDirectory(directory, store.getSettings())
+    return mutation === undefined
+      ? directoryTodo.list(trusted)
+      : directoryTodo.mutate(trusted, directoryTodoMutation.parse(mutation))
+  })
 
   ipcMain.handle('app:pickFloatingWorkspaceDirectory', (event) =>
     pickFloatingWorkspaceDirectory(event, store)

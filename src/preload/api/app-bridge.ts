@@ -110,6 +110,8 @@ export const appApi = {
     ipcRenderer.invoke('app:pickFloatingMarkdownDocument'),
   pickFloatingWorkspaceDirectory: (): Promise<string | null> =>
     ipcRenderer.invoke('app:pickFloatingWorkspaceDirectory'),
+  directoryTodo: (directory, mutation) =>
+    ipcRenderer.invoke('app:directoryTodo', directory, mutation),
   writeTerminalRenderDesyncEvidence: (args: WriteTerminalRenderDesyncEvidenceArgs) =>
     ipcRenderer.invoke('terminal:writeRenderDesyncEvidence', args)
 } satisfies PreloadApi['app']

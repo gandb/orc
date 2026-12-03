@@ -20,6 +20,7 @@ const FolderWorkspaceWorktreesPanel = lazy(
 const FolderWorkspacePrChecksPanel = lazy(
   () => import('./hosted-review/folder-checks/FolderWorkspacePrChecksPanel')
 )
+const DirectoryTodoPanel = lazy(() => import('./directory-todo/DirectoryTodoPanel'))
 const PluginPanel = lazy(() => import('./plugin-panels/PluginPanel'))
 const BotActivityPanel = lazy(() => import('../bots/BotActivityPanel'))
 const BotConnectorsPanel = lazy(() => import('../bots/BotConnectorsPanel'))
@@ -27,6 +28,7 @@ const BotChatsPanel = lazy(() => import('../bots/BotChatsPanel'))
 
 type RightSidebarPanelContentProps = {
   effectiveTab: ActiveRightSidebarTab
+  directory: string | null
   rightSidebarOpen: boolean
   focusVaultSearch: boolean
   onVaultSearchFocusHandled: () => void
@@ -34,6 +36,7 @@ type RightSidebarPanelContentProps = {
 
 export function RightSidebarPanelContent({
   effectiveTab,
+  directory,
   rightSidebarOpen,
   focusVaultSearch,
   onVaultSearchFocusHandled
@@ -49,6 +52,7 @@ export function RightSidebarPanelContent({
     >
       <Suspense fallback={effectiveTab === 'bot-chats' ? <BotChatsSkeleton toolbar /> : null}>
         {effectiveTab === 'explorer' && <FileExplorer />}
+        {effectiveTab === 'todo' && <DirectoryTodoPanel key={directory} directory={directory} />}
         {effectiveTab === 'source-control' &&
           (isFolderWorkspace ? (
             rightSidebarOpen && <FolderWorkspaceSourceControl />

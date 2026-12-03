@@ -22,6 +22,11 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   LINEAR_HANDLER_GROUP,
   REFERENCE_HANDLER_GROUP,
   {
+    name: 'directory-todo',
+    keys: ['todo list', 'todo add', 'todo rename', 'todo status', 'todo remove', 'todo import'],
+    load: async () => (await import('../directory-todo/directory-todo.js')).DIRECTORY_TODO_HANDLERS
+  },
+  {
     name: 'core',
     keys: ['claude-teams', 'open', 'serve', 'status'],
     load: async () => (await import('../runtime/commands/cli-lifecycle-handlers.js')).CORE_HANDLERS

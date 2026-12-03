@@ -41,11 +41,7 @@ import { useBotPanelMemory } from '../bots/use-bot-panel-memory'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
-function RightSidebarInner({
-  directoryConversationOpen = false
-}: {
-  directoryConversationOpen?: boolean
-}): React.JSX.Element {
+function RightSidebarInner({ directory = null }: { directory?: string | null }): React.JSX.Element {
   const t = useTranslate()
   const contextPlugin = useActivityBarContextPlugin()
   useUiLanguageRevision()
@@ -82,7 +78,10 @@ function RightSidebarInner({
     pluginFetchStatus,
     installedPluginTabKeys,
     isBotPage
-  } = useRightSidebarActivityItems({ rightSidebarOpen, directoryConversationOpen })
+  } = useRightSidebarActivityItems({
+    rightSidebarOpen,
+    directoryConversationOpen: directory !== null
+  })
   const { effectiveTab, selectActivityTab } = useRightSidebarTabRouting({
     visibleItems,
     activeFolderWorkspaceKey,
@@ -161,6 +160,7 @@ function RightSidebarInner({
         // Keep panels mounted across worktree switches; remounts caused Windows IPC storms and multi-second freezes.
         <RightSidebarPanelContent
           effectiveTab={effectiveTab}
+          directory={directory}
           rightSidebarOpen={rightSidebarOpen}
           focusVaultSearch={focusVaultSearch}
           onVaultSearchFocusHandled={() => setFocusVaultSearch(false)}

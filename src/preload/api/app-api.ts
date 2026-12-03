@@ -16,6 +16,11 @@ import type { WorkspaceSessionState } from '../../shared/workspace-session/works
 import type { KeyboardLayoutSnapshot } from '../../shared/keybindings/keyboard-layout-snapshot'
 import type { KeyboardLayoutChangeEvent } from '../../shared/keybindings/keyboard-layout-events'
 
+import type {
+  DirectoryTodoMutation,
+  SavedDirectoryTodoTask
+} from '../../shared/workspace/directory-todo'
+
 export type AppApi = {
   getSystemLanguageDetection?: (
     browserPreferences?: readonly string[]
@@ -76,6 +81,10 @@ export type AppApi = {
   pickFloatingMarkdownDocument: () => Promise<MarkdownDocument | null>
   /** Picks a directory and authorizes Floating Workspace markdown creation. */
   pickFloatingWorkspaceDirectory: () => Promise<string | null>
+  directoryTodo: (
+    directory: string,
+    mutation?: DirectoryTodoMutation
+  ) => Promise<SavedDirectoryTodoTask[]>
   /** Persists flag-gated terminal render evidence under app-owned userData. */
   writeTerminalRenderDesyncEvidence: (
     args: WriteTerminalRenderDesyncEvidenceArgs

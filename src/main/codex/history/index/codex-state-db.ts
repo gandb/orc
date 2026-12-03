@@ -37,14 +37,14 @@ export function findNewestCodexStateDbPath(codexHomePath: string): string | null
 
 // Codex's own order: the home's config, then CODEX_SQLITE_HOME, then the home itself. A shared
 // account home keeps its databases in the history store.
-function resolveCodexSqliteHome(codexHomePath: string): string {
+export function resolveCodexSqliteHome(codexHomePath: string, env = process.env): string {
   let config = ''
   try {
     config = readAgentStateFileSync(join(codexHomePath, 'config.toml'))
   } catch {
     // No readable config: Codex uses its defaults too.
   }
-  const configured = readCodexConfiguredSqliteHome(config) ?? process.env.CODEX_SQLITE_HOME?.trim()
+  const configured = readCodexConfiguredSqliteHome(config) ?? env.CODEX_SQLITE_HOME?.trim()
   if (!configured) {
     return codexHomePath
   }

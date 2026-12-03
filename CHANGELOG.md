@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Enforce task order when changing Todo statuses. The panel and CLI report the tasks that block a change.
+- Add subtasks from the native Todo CLI with `orca todo add <text> --depth <n>`.
+
+- Open the Todo sidebar automatically when entering a directory conversation. Switching terminal tabs keeps the current sidebar selection.
+
+- Route the old Tarefas plugin panel and its status-bar button to the built-in Todo, including profiles that still have the plugin installed.
+
+- Create and manage tasks in Orc's built-in directory sidebar. Switch directories to see their own lists, or import an existing OpenCode, Codex, or Orca list into an empty directory list. Agents can manage the same list with `orca todo` from the directory.
+
 - Open a conversation in a selected local directory and return to it from In Progress without adding a project, workspace, or Git worktree.
 - Rename folder conversations and move them between board phases. Names and phases survive reopening the application.
 - Open folder conversations in the Orca terminal with `codex resume --last` in the selected directory.

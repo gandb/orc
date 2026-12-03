@@ -1,3 +1,5 @@
+import { isLegacyDirectoryTodoCommand } from '../../../../../shared/workspace/legacy-directory-todo-plugin'
+import { useAppStore } from '@/store/index'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import { dispatchAppCommand, type AppCommandSource } from '../../app-commands/app-command-dispatch'
 
@@ -6,6 +8,12 @@ export async function executePluginCommand(
   command: ActivePluginCommand,
   source: AppCommandSource
 ): Promise<unknown> {
+  if (isLegacyDirectoryTodoCommand(command)) {
+    const state = useAppStore.getState()
+    state.setRightSidebarTab('todo')
+    state.setRightSidebarOpen(true)
+    return undefined
+  }
   if (command.handler.type === 'built-in') {
     if (!dispatchAppCommand(command.handler.action, source)) {
       throw new Error('built-in action is unavailable in the current context')

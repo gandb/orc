@@ -1,4 +1,5 @@
 import { toast } from 'sonner'
+import { isLegacyDirectoryTodoCommand } from '../../../../../shared/workspace/legacy-directory-todo-plugin'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { PluginDeclarativeIconGlyph } from '@/components/plugins/declarative/plugin-declarative-icons'
 import { executePluginCommand } from '@/lib/plugins/commands/plugin-command-execution'
@@ -36,12 +37,15 @@ function PluginStatusBarItem({
   const unavailable = item.command
     ? pluginCommandUnavailableReason(item.command, activeWorktreeId, t)
     : null
-  const tooltip = unavailable ? `${item.tooltip} · ${unavailable}` : item.tooltip
-  const showText = item.text !== undefined && (!iconOnly || !item.icon)
+  const legacyTodo = isLegacyDirectoryTodoCommand(item.command)
+  const text = legacyTodo ? t('directoryTodo.title', 'Todo') : item.text
+  const description = legacyTodo ? t('directoryTodo.open', 'Open directory Todo') : item.tooltip
+  const tooltip = unavailable ? `${description} · ${unavailable}` : description
+  const showText = text !== undefined && (!iconOnly || !item.icon)
   const content = (
     <>
       {item.icon ? <PluginDeclarativeIconGlyph name={item.icon} className="size-3" /> : null}
-      {showText ? <span className="text-[11px]">{item.text}</span> : null}
+      {showText ? <span className="text-[11px]">{text}</span> : null}
     </>
   )
   return (
@@ -54,7 +58,7 @@ function PluginStatusBarItem({
             data-tone={item.tone}
             data-pressable={unavailable ? 'false' : 'true'}
             aria-disabled={unavailable ? true : undefined}
-            aria-label={item.text ? `${item.text}, ${tooltip}` : tooltip}
+            aria-label={text ? `${text}, ${tooltip}` : tooltip}
             onClick={() => {
               if (!unavailable) {
                 runItemCommand(item)

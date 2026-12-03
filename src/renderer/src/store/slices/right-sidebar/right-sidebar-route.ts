@@ -1,7 +1,9 @@
-import type {
-  ActiveRightSidebarTab,
-  RightSidebarExplorerView
+import {
+  isStaticRightSidebarTab,
+  type ActiveRightSidebarTab,
+  type RightSidebarExplorerView
 } from '../../../../../shared/ui-chrome/ui-chrome-types'
+import { LEGACY_DIRECTORY_TODO_TAB } from '../../../../../shared/workspace/legacy-directory-todo-plugin'
 import { isPluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
 
 export type RightSidebarRoute = {
@@ -24,6 +26,9 @@ export function normalizeRightSidebarRoute(
   options?: NormalizeRightSidebarRouteOptions
 ): RightSidebarRoute {
   // Why: older builds persisted Search as a standalone activity tab.
+  if (tab === LEGACY_DIRECTORY_TODO_TAB) {
+    return { rightSidebarTab: 'todo', rightSidebarExplorerView: 'files' }
+  }
   if (tab === 'search') {
     return { rightSidebarTab: 'explorer', rightSidebarExplorerView: 'search' }
   }
@@ -34,19 +39,7 @@ export function normalizeRightSidebarRoute(
     }
     return { rightSidebarTab: tab, rightSidebarExplorerView: 'files' }
   }
-  if (
-    tab === 'explorer' ||
-    tab === 'vault' ||
-    tab === 'workspaces' ||
-    tab === 'pr-checks' ||
-    tab === 'source-control' ||
-    tab === 'checks' ||
-    tab === 'ports' ||
-    tab === 'bot-activity' ||
-    tab === 'bot-automations' ||
-    tab === 'bot-connectors' ||
-    tab === 'bot-chats'
-  ) {
+  if (isStaticRightSidebarTab(tab) && tab !== 'search') {
     return {
       rightSidebarTab: tab,
       rightSidebarExplorerView:

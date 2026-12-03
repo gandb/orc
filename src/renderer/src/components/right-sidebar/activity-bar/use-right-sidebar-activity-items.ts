@@ -6,10 +6,12 @@ import {
   GitBranch,
   House,
   ListChecks,
+  ListTodo,
   MessagesSquare,
   Workflow
 } from 'lucide-react'
 import { useAppStore } from '@/store'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -214,6 +216,16 @@ export function useRightSidebarActivityItems({
         shortcut: portsShortcut === 'Unassigned' ? '' : portsShortcut,
         sshOnly: true
       },
+      ...(!isPairedWebClientWindow()
+        ? [
+            {
+              id: 'todo' as const,
+              icon: ListTodo,
+              title: t('directoryTodo.title', 'Todo'),
+              shortcut: ''
+            }
+          ]
+        : []),
       // Append plugin tabs to preserve built-in navigation positions.
       ...getPluginPanelActivityItems(visiblePluginPanels, pluginPanelErrors).map((item) => ({
         ...item,

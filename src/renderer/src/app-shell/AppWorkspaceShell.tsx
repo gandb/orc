@@ -340,7 +340,9 @@ export function AppWorkspaceShell(props: {
               'Retry the sidebar or switch tabs to reload this surface.'
             )}
           >
-            <RightSidebar directoryConversationOpen={showsDirectoryConversation} />
+            <RightSidebar
+              directory={showsDirectoryConversation ? directoryConversation.directory : null}
+            />
           </RecoverableRenderErrorBoundary>
         ) : null}
       </div>

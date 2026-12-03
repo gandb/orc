@@ -83,9 +83,17 @@ async function openDirectoryConversation(conversation: DirectoryConversation): P
   state.setActiveTabForWorktree(worktreeId, tab.id)
   setDirectoryConversationFlag(conversation.sessionId, 'sleeping', false)
   setDirectoryConversationFlag(conversation.sessionId, 'removed', false)
+  const enteringDirectory =
+    state.activeView !== 'terminal' ||
+    state.activeWorktreeId !== null ||
+    selection.getState().active?.directory !== directory
   state.setActiveWorktree(null)
   state.setActiveView('terminal')
   selection.setState({ active: conversation })
+  if (enteringDirectory) {
+    state.setRightSidebarTab('todo')
+    state.setRightSidebarOpen(true)
+  }
 }
 
 function closeDirectoryTerminals(
