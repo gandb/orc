@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add `orca todo help`, display-number shortcuts, and `orca todo advance` to the standard CLI. The bundled agent guide points to the detailed help for Todo work.
 - Highlight the active Todo task with a tinted row and an outlined glow. Click the row to change its status.
 - Keep Todo task organization in the agent CLI. The sidebar displays tasks and lets users change their status. Agents can insert tasks before, after, or under existing tasks using their IDs, and the Todo recalculates the display numbers.
 - Enforce task order when changing Todo statuses. The panel and CLI report the tasks that block a change.

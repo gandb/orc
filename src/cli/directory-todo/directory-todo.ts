@@ -6,9 +6,16 @@ import {
 } from '../../shared/workspace/directory-todo'
 import { createDirectoryTodoStore } from '../../main/directory-todo/directory-todo-store'
 import { DirectoryTodoBlockedError } from '../../main/directory-todo/directory-todo-order'
-import { getOptionalNumberFlag, getRequiredStringFlag } from '../arguments/flags'
+import {
+  getOptionalNumberFlag,
+  getOptionalStringFlag,
+  getRequiredStringFlag
+} from '../arguments/flags'
+import { printHelp } from '../discovery/help'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { DIRECTORY_TODO_COMMAND_SPECS, DIRECTORY_TODO_HELP } from '../specs/directory-todo'
+import { advanceTodo, findTodoByNumber, type ListTodoTasks } from './directory-todo-workflow'
 
 const marks = { pending: ' ', in_progress: '~', completed: 'x', cancelled: '-' } as const
 
@@ -26,7 +33,7 @@ function print(tasks: SavedDirectoryTodoTask[], json: boolean): void {
   )
 }
 
-async function run(ctx: HandlerContext, input?: unknown): Promise<void> {
+async function openTodo(ctx: HandlerContext) {
   if (ctx.client.isRemote) {
     throw new RuntimeClientError(
       'invalid_argument',
@@ -34,70 +41,112 @@ async function run(ctx: HandlerContext, input?: unknown): Promise<void> {
     )
   }
   const cwd = await realpath(ctx.cwd)
-  const store = createDirectoryTodoStore(ctx.client.userDataPath)
-  if (input === undefined) {
-    print(store.list(cwd), ctx.json)
-    return
-  }
-  const operation = directoryTodoMutation.safeParse(input)
-  if (!operation.success) {
-    throw new RuntimeClientError(
-      'invalid_argument',
-      'Provide a valid task ID, status, task text, or depth.'
-    )
-  }
-  await mkdir(ctx.client.userDataPath, { recursive: true })
-  try {
-    print(await store.mutate(cwd, operation.data), ctx.json)
-  } catch (error) {
-    if (error instanceof DirectoryTodoBlockedError) {
-      throw new RuntimeClientError('todo_blocked', error.message)
+  const profile = ctx.client.userDataPath
+  const store = createDirectoryTodoStore(profile)
+  return {
+    list: () => store.list(cwd),
+    async mutate(input: unknown) {
+      const operation = directoryTodoMutation.safeParse(input)
+      if (!operation.success) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          'Provide a valid task ID, status, task text, or depth.'
+        )
+      }
+      await mkdir(profile, { recursive: true })
+      try {
+        return await store.mutate(cwd, operation.data)
+      } catch (error) {
+        if (error instanceof DirectoryTodoBlockedError) {
+          throw new RuntimeClientError('todo_blocked', error.message)
+        }
+        throw error
+      }
     }
-    throw error
   }
 }
 
-function taskId(ctx: HandlerContext): number {
-  return Number(getRequiredStringFlag(ctx.flags, 'id'))
+async function run(ctx: HandlerContext, input?: (list: ListTodoTasks) => unknown): Promise<void> {
+  const todo = await openTodo(ctx)
+  print(input ? await todo.mutate(input(todo.list)) : todo.list(), ctx.json)
 }
 
-function addMutation(ctx: HandlerContext): Extract<DirectoryTodoMutation, { action: 'add' }> {
+function taskId(ctx: HandlerContext, list: ListTodoTasks): number {
+  const target = getRequiredStringFlag(ctx.flags, 'id')
+  return ctx.flags.get('number') === true ? findTodoByNumber(list(), target).id : Number(target)
+}
+
+function addMutation(
+  ctx: HandlerContext,
+  list: ListTodoTasks
+): Extract<DirectoryTodoMutation, { action: 'add' }> {
   const depth = getOptionalNumberFlag(ctx.flags, 'depth')
-  const anchors = (['before', 'after', 'under'] as const)
-    .map((relative) => ({ relative, id: getOptionalNumberFlag(ctx.flags, relative) }))
-    .filter(
-      (anchor): anchor is { relative: typeof anchor.relative; id: number } =>
-        anchor.id !== undefined
-    )
+  const byNumber = ctx.flags.get('number') === true
+  const anchors = (['before', 'after', 'under'] as const).flatMap((relative) => {
+    const target = byNumber
+      ? getOptionalStringFlag(ctx.flags, relative)
+      : getOptionalNumberFlag(ctx.flags, relative)
+    return target === undefined ? [] : [{ relative, target }]
+  })
   if (anchors.length > 1 || (anchors.length === 1 && depth !== undefined)) {
     throw new RuntimeClientError(
       'invalid_argument',
       'Choose one of --before, --after, --under, or --depth.'
     )
   }
+  const anchor = anchors[0]
   return {
     action: 'add',
     content: getRequiredStringFlag(ctx.flags, 'text'),
     depth,
-    placement: anchors[0]
+    placement: anchor && {
+      relative: anchor.relative,
+      id:
+        typeof anchor.target === 'number'
+          ? anchor.target
+          : findTodoByNumber(list(), anchor.target).id
+    }
   }
 }
 
 export const DIRECTORY_TODO_HANDLERS: Record<string, CommandHandler> = {
+  'todo help': async (ctx) => {
+    if (ctx.json) {
+      console.log(
+        JSON.stringify({ ...DIRECTORY_TODO_HELP, commands: DIRECTORY_TODO_COMMAND_SPECS }, null, 2)
+      )
+    } else {
+      printHelp(DIRECTORY_TODO_COMMAND_SPECS, ['todo', 'help'])
+    }
+  },
   'todo list': (ctx) => run(ctx),
-  'todo add': (ctx) => run(ctx, addMutation(ctx)),
+  'todo add': (ctx) => run(ctx, (list) => addMutation(ctx, list)),
   'todo rename': (ctx) =>
-    run(ctx, {
+    run(ctx, (list) => ({
       action: 'rename',
-      id: taskId(ctx),
+      id: taskId(ctx, list),
       content: getRequiredStringFlag(ctx.flags, 'text')
-    }),
+    })),
   'todo status': (ctx) =>
-    run(ctx, {
+    run(ctx, (list) => ({
       action: 'status',
-      id: taskId(ctx),
+      id: taskId(ctx, list),
       status: getRequiredStringFlag(ctx.flags, 'status')
-    }),
-  'todo remove': (ctx) => run(ctx, { action: 'remove', id: taskId(ctx) }),
-  'todo import': (ctx) => run(ctx, { action: 'import' })
+    })),
+  'todo remove': (ctx) => run(ctx, (list) => ({ action: 'remove', id: taskId(ctx, list) })),
+  'todo import': (ctx) => run(ctx, () => ({ action: 'import' })),
+  'todo advance': async (ctx) => {
+    const number = getRequiredStringFlag(ctx.flags, 'task-number')
+    const result = await advanceTodo(number, await openTodo(ctx))
+    if (ctx.json) {
+      console.log(JSON.stringify(result, null, 2))
+      return
+    }
+    console.log(`Completed ${result.completed.number} ${result.completed.content}.`)
+    console.log(
+      result.active
+        ? `In progress: ${result.active.number} ${result.active.content}.`
+        : 'No pending task at this level.'
+    )
+  }
 }

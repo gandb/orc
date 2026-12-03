@@ -231,7 +231,7 @@ const ORCA_CLI_MARKDOWN = [
   "---",
   "name: orca-cli",
   "description: >-",
-  "  Operate Orca-managed worktrees, folder contexts, terminals, repos, automations, worktree",
+  "  Operate Orca-managed directory Todos, worktrees, folder contexts, terminals, repos, automations, worktree",
   "  comments, and Orca's embedded browser through the `orca` CLI. Use when the user says",
   "  \"$orca-cli\", \"Orca worktree\", \"child worktree\", \"spawn codex/claude in a worktree\",",
   "  \"read/wait/send Orca terminal\", \"handoff\" / \"handover\" / \"give this to another agent\",",
@@ -254,6 +254,8 @@ const ORCA_CLI_MARKDOWN = [
   "**Dev builds (`pnpm dev`):** after `pnpm build:cli` the dev CLI is `orca-dev`, and `./config/scripts/orca-dev.mjs` invokes it worktree-locally without depending on the /usr/local/bin symlink. Plain `orca` targets any installed production Orca.",
   "",
   "Prefer `--json` for agent-driven calls. If the CLI is missing, say so explicitly instead of inspecting source files first.",
+  "",
+  "For a request to manage the directory Todo, run `ORCA todo help` in that directory for the commands, ordering rules, and examples.",
   "",
   "## Full Handoffs",
   "",
@@ -4971,7 +4973,7 @@ export const BUNDLED_SKILL_GUIDES = [
   },
   {
     name: "orca-cli",
-    description: "Operate Orca-managed worktrees, folder contexts, terminals, repos, automations, worktree comments, and Orca's embedded browser through the `orca` CLI. Use when the user says \"$orca-cli\", \"Orca worktree\", \"child worktree\", \"spawn codex/claude in a worktree\", \"read/wait/send Orca terminal\", \"handoff\" / \"handover\" / \"give this to another agent\", \"ask/tell/message another agent\" (including an agent on a paired Orca server), or \"Orca browser\". Also use for opening, testing, screenshotting, or checking how a local or external web page renders while working in Orca, unless the user or project names another browser tool; plain HTTP or API calls (curl, fetch) do not need it. Prefer it over raw git worktree, ad hoc PTYs, or Computer Use when Orca state is involved. Use Computer Use only when a visible window needs GUI control that a CLI, filesystem, or API cannot do.",
+    description: "Operate Orca-managed directory Todos, worktrees, folder contexts, terminals, repos, automations, worktree comments, and Orca's embedded browser through the `orca` CLI. Use when the user says \"$orca-cli\", \"Orca worktree\", \"child worktree\", \"spawn codex/claude in a worktree\", \"read/wait/send Orca terminal\", \"handoff\" / \"handover\" / \"give this to another agent\", \"ask/tell/message another agent\" (including an agent on a paired Orca server), or \"Orca browser\". Also use for opening, testing, screenshotting, or checking how a local or external web page renders while working in Orca, unless the user or project names another browser tool; plain HTTP or API calls (curl, fetch) do not need it. Prefer it over raw git worktree, ad hoc PTYs, or Computer Use when Orca state is involved. Use Computer Use only when a visible window needs GUI control that a CLI, filesystem, or API cannot do.",
     markdown: ORCA_CLI_MARKDOWN,
     aliases: [],
     references: [{ name: "artifacts", markdown: ORCA_CLI_ARTIFACTS_REFERENCE_MARKDOWN }, { name: "automations", markdown: ORCA_CLI_AUTOMATIONS_REFERENCE_MARKDOWN }, { name: "bot-import", markdown: ORCA_CLI_BOT_IMPORT_REFERENCE_MARKDOWN }, { name: "bots", markdown: ORCA_CLI_BOTS_REFERENCE_MARKDOWN }, { name: "browser", markdown: ORCA_CLI_BROWSER_REFERENCE_MARKDOWN }, { name: "composio", markdown: ORCA_CLI_COMPOSIO_REFERENCE_MARKDOWN }, { name: "google-setup", markdown: ORCA_CLI_GOOGLE_SETUP_REFERENCE_MARKDOWN }, { name: "plugins", markdown: ORCA_CLI_PLUGINS_REFERENCE_MARKDOWN }, { name: "skill-sharing", markdown: ORCA_CLI_SKILL_SHARING_REFERENCE_MARKDOWN }]

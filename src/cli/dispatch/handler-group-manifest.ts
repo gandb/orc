@@ -23,7 +23,16 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
   REFERENCE_HANDLER_GROUP,
   {
     name: 'directory-todo',
-    keys: ['todo list', 'todo add', 'todo rename', 'todo status', 'todo remove', 'todo import'],
+    keys: [
+      'todo help',
+      'todo list',
+      'todo add',
+      'todo rename',
+      'todo status',
+      'todo remove',
+      'todo advance',
+      'todo import'
+    ],
     load: async () => (await import('../directory-todo/directory-todo.js')).DIRECTORY_TODO_HANDLERS
   },
   {
