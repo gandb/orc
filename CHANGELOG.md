@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Highlight the active Todo task with a tinted row and an outlined glow. Click the row to change its status.
 - Keep Todo task organization in the agent CLI. The sidebar displays tasks and lets users change their status. Agents can insert tasks before, after, or under existing tasks using their IDs, and the Todo recalculates the display numbers.
 - Enforce task order when changing Todo statuses. The panel and CLI report the tasks that block a change.
 - Add subtasks from the native Todo CLI with `orca todo add <text> --depth <n>`.

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Check, Circle, CircleDot, Minus } from 'lucide-react'
+import { Check, Circle, Minus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -18,7 +18,7 @@ import {
 
 const statuses = {
   pending: { icon: Circle, key: 'directoryTodo.status.pending', label: 'Pending' },
-  in_progress: { icon: CircleDot, key: 'directoryTodo.status.inProgress', label: 'In progress' },
+  in_progress: { icon: null, key: 'directoryTodo.status.inProgress', label: 'In progress' },
   completed: { icon: Check, key: 'directoryTodo.status.completed', label: 'Completed' },
   cancelled: { icon: Minus, key: 'directoryTodo.status.cancelled', label: 'Cancelled' }
 } as const
@@ -194,26 +194,32 @@ function DirectoryTodoRow({
   const status = statuses[task.status]
   const Icon = status.icon
   const label = t(status.key, status.label)
+  const active = task.status === 'in_progress'
+  const cancelled = task.status === 'cancelled'
   return (
-    <li
-      className={cn(
-        'flex min-h-7 items-start gap-1 rounded-sm text-xs',
-        task.number.includes('.') && 'ml-3',
-        task.status === 'in_progress' && 'bg-accent font-medium',
-        task.status === 'cancelled' && 'text-muted-foreground'
-      )}
-    >
+    <li className={cn(task.number.includes('.') && 'ml-3')} data-current={active || undefined}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button
             type="button"
-            size="icon-sm"
             variant="ghost"
+            className={cn(
+              'h-auto min-h-8 w-full items-start justify-start gap-1 rounded-sm p-0 text-left text-xs font-normal whitespace-normal focus-visible:ring-inset',
+              active &&
+                'bg-workspace-status-progress/20 text-foreground inset-ring inset-ring-workspace-status-progress/65 font-semibold shadow-xs shadow-workspace-status-progress/40 hover:bg-workspace-status-progress/25 hover:text-foreground dark:hover:bg-workspace-status-progress/25',
+              cancelled && 'text-muted-foreground'
+            )}
             disabled={busy}
             aria-label={`${label} · ${task.content}`}
             title={label}
           >
-            <Icon className="size-3.5" aria-hidden="true" />
+            <span className="flex size-8 shrink-0 items-center justify-center" aria-hidden="true">
+              {Icon && <Icon className="size-3.5" />}
+            </span>
+            <span className="shrink-0 py-2 tabular-nums text-muted-foreground">{task.number}</span>
+            <span className={cn('min-w-0 break-words py-2 pr-2', cancelled && 'line-through')}>
+              {task.content}
+            </span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
@@ -228,12 +234,6 @@ function DirectoryTodoRow({
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <span className="shrink-0 py-1.5 tabular-nums text-muted-foreground">{task.number}</span>
-      <span
-        className={cn('min-w-0 break-words py-1.5', task.status === 'cancelled' && 'line-through')}
-      >
-        {task.content}
-      </span>
     </li>
   )
 }
