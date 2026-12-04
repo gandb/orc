@@ -142,6 +142,7 @@ export function FileExplorerRow({
         <button
           data-file-explorer-row=""
           data-selected={isSelected ? 'true' : undefined}
+          aria-expanded={node.isDirectory ? isExpanded : undefined}
           className={cn(
             'flex w-full items-center gap-1 rounded-sm px-2 py-1 text-left text-xs transition-colors',
             !isSelected && 'hover:bg-accent hover:text-foreground',
@@ -267,6 +268,7 @@ export function FileExplorerRow({
         </button>
       </ContextMenuTrigger>
       <FileExplorerRowContextMenu
+        sourceWorkspaceId={sourceWorkspaceId}
         node={node}
         isExpanded={isExpanded}
         deleteShortcutLabel={deleteShortcutLabel}

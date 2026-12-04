@@ -57,6 +57,7 @@ type FileExplorerRowContextMenuProps = Pick<
   | 'isExpanded'
   | 'deleteShortcutLabel'
   | 'connectionId'
+  | 'sourceWorkspaceId'
   | 'runtimeDownloadContext'
   | 'canOpenInOrcaBrowser'
   | 'canCollapseFolderSubtree'
@@ -81,6 +82,7 @@ export function FileExplorerRowContextMenu({
   isExpanded,
   deleteShortcutLabel,
   connectionId,
+  sourceWorkspaceId,
   runtimeDownloadContext,
   canOpenInOrcaBrowser,
   canCollapseFolderSubtree,
@@ -101,7 +103,7 @@ export function FileExplorerRowContextMenu({
 }: FileExplorerRowContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
+  const activeWorktreeId = useAppStore((s) => sourceWorkspaceId ?? s.activeWorktreeId)
   const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
   const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
   const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
@@ -112,9 +114,9 @@ export function FileExplorerRowContextMenu({
   )
   const showCopyFileAction = shouldShowCopyFileAction(node, connectionId, selectionSize)
   const revealOwner = useAppStore((s) =>
-    getWorkspaceFileRevealOwner(s, s.activeWorktreeId, {
+    getWorkspaceFileRevealOwner(s, activeWorktreeId, {
       connectionId,
-      runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(s, s.activeWorktreeId)
+      runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(s, activeWorktreeId)
     })
   )
   const revealBlocked = isRevealOrEditorOpenBlocked(revealOwner)

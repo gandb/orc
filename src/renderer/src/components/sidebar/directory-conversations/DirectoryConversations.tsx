@@ -81,17 +81,25 @@ async function openDirectoryConversation(conversation: DirectoryConversation): P
     }
   })
   state.setActiveTabForWorktree(worktreeId, tab.id)
+  state.setActiveTabType('terminal', worktreeId)
   setDirectoryConversationFlag(conversation.sessionId, 'sleeping', false)
   setDirectoryConversationFlag(conversation.sessionId, 'removed', false)
+  const previousDirectory = selection.getState().active?.directory
+  const keepExplorer =
+    previousDirectory !== undefined &&
+    state.rightSidebarOpen &&
+    state.rightSidebarTab === 'explorer'
   const enteringDirectory =
     state.activeView !== 'terminal' ||
     state.activeWorktreeId !== null ||
-    selection.getState().active?.directory !== directory
+    previousDirectory !== directory
   state.setActiveWorktree(null)
   state.setActiveView('terminal')
   selection.setState({ active: conversation })
   if (enteringDirectory) {
-    state.setRightSidebarTab('todo')
+    if (!keepExplorer) {
+      state.setRightSidebarTab('todo')
+    }
     state.setRightSidebarOpen(true)
   }
 }

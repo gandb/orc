@@ -51,10 +51,11 @@ export async function listQuickOpenFiles(
   maxSerializedBytes?: number,
   /** Applied before `maxResults`, so the cap counts matches rather than scanned files. */
   pathFilter?: (relativePath: string) => boolean,
-  options: { includeIgnored?: boolean; followSymlinks?: boolean; candidatePaths?: string[] } = {}
+  options: { includeIgnored?: boolean; followSymlinks?: boolean; candidatePaths?: string[] } = {},
+  authorizeRoot: (path: string) => Promise<string> = (path) => resolveAuthorizedPath(path, store)
 ): Promise<string[]> {
   listingCancellation.throwIfFileListingCancelled(signal)
-  const authorizedRootPath = await resolveAuthorizedPath(rootPath, store)
+  const authorizedRootPath = await authorizeRoot(rootPath)
   const { wslDistro, wslDistroForOutput } = resolveBundledRipgrepWslRouting(
     authorizedRootPath,
     getLocalGitOptionsForRegisteredWorktree(store, rootPath, authorizedRootPath).wslDistro,

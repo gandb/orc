@@ -1,3 +1,4 @@
+import { directoryFromConversationSelector } from '../../../../../../shared/workspace/identity/directory-conversation-id'
 import type React from 'react'
 import type { RefObject } from 'react'
 import { useCallback, useMemo } from 'react'
@@ -144,6 +145,7 @@ export function useFileExplorerNodeCommands({
         return
       }
       showRightSidebarSearch({
+        scopeId: activeWorktreeId,
         includePattern: folderRelativePathToIncludeGlob(node.relativePath)
       })
     },
@@ -165,6 +167,16 @@ export function useFileExplorerNodeCommands({
   const handleOpenInTerminal = useCallback(
     (node: TreeNode) => {
       if (!activeWorktreeId || !node.isDirectory) {
+        return
+      }
+      if (directoryFromConversationSelector(activeWorktreeId)) {
+        const state = useAppStore.getState()
+        const tab = state.createTab(activeWorktreeId, undefined, undefined, {
+          startupCwd: node.path,
+          activate: false
+        })
+        state.setActiveTabForWorktree(activeWorktreeId, tab.id)
+        state.setActiveTabType('terminal', activeWorktreeId)
         return
       }
       createNewTerminalTab(activeWorktreeId, undefined, { startupCwd: node.path })

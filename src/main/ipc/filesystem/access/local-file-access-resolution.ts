@@ -9,6 +9,7 @@ import {
 } from './filesystem-auth'
 import { isDescendantOrEqual } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { getFloatingWorkspaceFileRoots } from '../../worktrees/floating-workspace-directory'
+import { getDirectoryConversationFileRoot } from '../../worktrees/directory-conversation-file-root'
 import {
   isDeviceNamespacePath,
   isNetworkSharePath,
@@ -33,9 +34,12 @@ export async function resolveDesktopAuthorizedPath(
   store: RuntimeStore,
   options: ResolveAuthorizedPathOptions = {}
 ): Promise<string> {
+  const { extraRoots, exactRoots } = getFloatingWorkspaceFileRoots(store)
+  const directory = getDirectoryConversationFileRoot(store)
   return resolveAuthorizedPath(targetPath, store, {
     ...options,
-    ...getFloatingWorkspaceFileRoots(store)
+    extraRoots,
+    exactRoots: directory ? [...exactRoots, directory] : exactRoots
   })
 }
 

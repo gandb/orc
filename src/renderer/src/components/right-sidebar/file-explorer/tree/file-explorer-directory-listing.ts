@@ -7,6 +7,7 @@ import {
   runtimeDirectoryPagesSupported
 } from '@/runtime/files/reads/runtime-directory-page-client'
 import { readUserOpenedDirectory } from '@/lib/files/access/user-opened-local-path'
+import { directoryFromConversationSelector } from '../../../../../../shared/workspace/identity/directory-conversation-id'
 import {
   FILE_READ_DIR_MAX_PAGE_ENTRIES,
   isDirListingTooLargeForRemoteError,
@@ -152,6 +153,17 @@ export async function readFileExplorerDirectory(
     followProjectFolderLink?: boolean
   } = {}
 ): Promise<FileExplorerDirectoryListing> {
+  const directory = activeWorktreeId ? directoryFromConversationSelector(activeWorktreeId) : null
+  if (directory !== null) {
+    return {
+      entries: await window.api.app.listDirectoryConversationFiles(
+        directory,
+        dirPath,
+        options.wakeWslDistro
+      ),
+      operationOwner: { kind: 'local' }
+    }
+  }
   const operationOwner = getFileExplorerOperationOwner(activeWorktreeId)
   const route = getFileExplorerOperationRoute(operationOwner)
   if (!route) {

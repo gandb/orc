@@ -10,6 +10,7 @@ import type {
 } from '../../shared/terminal/diagnostics/terminal-render-desync-evidence'
 import type { MacCapturedDigitRowChord } from '../../shared/keybindings/macos-symbolic-hotkeys'
 import type { MarkdownDocument } from '../../shared/file-listing/file-document'
+import type { DirEntry } from '../../shared/file-listing/directory-entry'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrome-types'
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
@@ -81,6 +82,12 @@ export type AppApi = {
   pickFloatingMarkdownDocument: () => Promise<MarkdownDocument | null>
   /** Picks a directory and authorizes Floating Workspace markdown creation. */
   pickFloatingWorkspaceDirectory: () => Promise<string | null>
+  setDirectoryConversationFileRoot: (directory: string | null) => Promise<void>
+  listDirectoryConversationFiles: (
+    directory: string,
+    listingPath: string,
+    wakeWslDistro?: boolean
+  ) => Promise<DirEntry[]>
   directoryTodo: (
     directory: string,
     mutation?: DirectoryTodoMutation

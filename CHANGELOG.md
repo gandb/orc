@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Use the conversation folder as the Explorer root across terminal, editor, and browser tabs. The Explorer supports file actions, name and content search, clipboard and file manager actions, drag and drop, and undo and redo.
 - Add `orca todo help`, display-number shortcuts, and `orca todo advance` to the standard CLI. The bundled agent guide points to the detailed help for Todo work.
 - Highlight the active Todo task with a tinted row and an outlined glow. Click the row to change its status.
 - Keep Todo task organization in the agent CLI. The sidebar displays tasks and lets users change their status. Agents can insert tasks before, after, or under existing tasks using their IDs, and the Todo recalculates the display numbers.

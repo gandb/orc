@@ -51,7 +51,7 @@ export function RightSidebarPanelContent({
       data-plugin-panel-surface={isPluginPanelTabKey(effectiveTab) ? effectiveTab : undefined}
     >
       <Suspense fallback={effectiveTab === 'bot-chats' ? <BotChatsSkeleton toolbar /> : null}>
-        {effectiveTab === 'explorer' && <FileExplorer />}
+        {effectiveTab === 'explorer' && <FileExplorer directory={directory} />}
         {effectiveTab === 'todo' && <DirectoryTodoPanel key={directory} directory={directory} />}
         {effectiveTab === 'source-control' &&
           (isFolderWorkspace ? (

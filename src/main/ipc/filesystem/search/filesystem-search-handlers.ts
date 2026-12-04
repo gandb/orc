@@ -1,4 +1,5 @@
 import { ipcMain } from 'electron'
+import { resolve } from 'node:path'
 import { listQuickOpenFiles } from './filesystem-list-files'
 import {
   isFileNameFilterQueryTooLarge,
@@ -7,6 +8,9 @@ import {
 } from '../../../../shared/file-listing/file-name-filter-tokens'
 import type { FilesystemHandlerContext } from '../filesystem-handler-context'
 import { registerFilesystemContentSearchHandler } from './filesystem-content-search-handler'
+import { resolveDesktopAuthorizedPath } from '../access/local-file-access-resolution'
+import { getDirectoryConversationFileRoot } from '../../worktrees/directory-conversation-file-root'
+import { isDescendantOrEqualExact } from '../../../filesystem/local-file-io/filesystem-path-containment'
 
 export function registerFilesystemSearchHandlers(context: FilesystemHandlerContext): void {
   registerFilesystemContentSearchHandler(context)
@@ -41,6 +45,9 @@ export function registerFilesystemSearchHandlers(context: FilesystemHandlerConte
           return []
         }
         const nameFilterTokens = args.nameFilter ? splitFileNameFilterTokens(args.nameFilter) : []
+        const directory = getDirectoryConversationFileRoot(store)
+        const searchInConversation =
+          directory !== undefined && isDescendantOrEqualExact(resolve(args.rootPath), directory)
         return await listQuickOpenFiles(
           args.rootPath,
           store,
@@ -51,7 +58,11 @@ export function registerFilesystemSearchHandlers(context: FilesystemHandlerConte
           nameFilterTokens.length > 0
             ? (relativePath) => pathMatchesFileNameFilterTokens(relativePath, nameFilterTokens)
             : undefined,
-          args
+          {
+            ...args,
+            followSymlinks: searchInConversation ? false : args.followSymlinks
+          },
+          (path) => resolveDesktopAuthorizedPath(path, store)
         )
       } finally {
         listFilesCancellations.finish(event, args.requestToken, controller)

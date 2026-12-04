@@ -26,6 +26,7 @@ export type RightSidebarState = {
   setRightSidebarExplorerView: (view: RightSidebarExplorerView) => void
   showRightSidebarFiles: () => void
   showRightSidebarSearch: (payload?: {
+    scopeId?: string
     query?: string | null
     includePattern?: string | null
   }) => void
@@ -86,27 +87,28 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
       })),
     showRightSidebarSearch: (payload) =>
       set((s) => {
+        const scopeId = payload?.scopeId ?? s.activeWorktreeId
         const next = {
           rightSidebarOpen: true,
           rightSidebarTab: 'explorer' as const,
           rightSidebarExplorerView: 'search' as const,
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
-          ...(s.activeWorktreeId
+          ...(scopeId
             ? {
                 rightSidebarExplorerViewByWorktree: {
                   ...s.rightSidebarExplorerViewByWorktree,
-                  [s.activeWorktreeId]: 'search' as const
+                  [scopeId]: 'search' as const
                 }
               }
             : {})
         }
-        if (!s.activeWorktreeId) {
+        if (!scopeId) {
           return next
         }
 
         const query = payload?.query?.trim() ? payload.query : null
         const includePattern = payload?.includePattern?.trim() ? payload.includePattern : null
-        const current = s.fileSearchStateByWorktree[s.activeWorktreeId] || defaultFileSearchState()
+        const current = s.fileSearchStateByWorktree[scopeId] || defaultFileSearchState()
         const shouldSeed = Boolean(query || (includePattern && current.query.trim()))
         const shouldFocus = !shouldSeed
         const nextSearchState = {
@@ -129,7 +131,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
           ...next,
           fileSearchStateByWorktree: {
             ...s.fileSearchStateByWorktree,
-            [s.activeWorktreeId]: nextSearchState
+            [scopeId]: nextSearchState
           }
         }
       }),

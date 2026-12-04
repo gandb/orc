@@ -1,3 +1,4 @@
+import { directoryFromConversationSelector } from '../../../../../shared/workspace/identity/directory-conversation-id'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -60,7 +61,10 @@ export function getResolvedExecutionHostIdForWorktree(
   if (!worktreeId) {
     return null
   }
-  if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+  if (
+    worktreeId === FLOATING_TERMINAL_WORKTREE_ID ||
+    directoryFromConversationSelector(worktreeId)
+  ) {
     return LOCAL_EXECUTION_HOST_ID
   }
   const scope = parseWorkspaceKey(worktreeId)

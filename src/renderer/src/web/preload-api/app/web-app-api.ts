@@ -58,6 +58,9 @@ export function createWebAppApi(): Partial<PreloadApi> {
       pickFloatingMarkdownDocument: () => Promise.resolve(null),
       pickFloatingWorkspaceDirectory: () => Promise.resolve(null),
       directoryTodo: () => Promise.reject(new Error('Directory tasks require a local Orc window.')),
+      setDirectoryConversationFileRoot: async () => {},
+      listDirectoryConversationFiles: () =>
+        Promise.reject(new Error('Directory Explorer requires a local Orc window.')),
       // Browser fallback has no app-owned userData dir; reject so the sentinel can't claim sensitive evidence was persisted.
       writeTerminalRenderDesyncEvidence: () =>
         Promise.reject(

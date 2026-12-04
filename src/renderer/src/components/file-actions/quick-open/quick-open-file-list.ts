@@ -23,6 +23,7 @@ import {
 } from '@/components/file-actions/quick-open/quick-open-capped-local-listing'
 import { useAppStore } from '@/store'
 import { useFileListWorktree } from '@/store/workspaces/selection/use-selected-worktree'
+import { directoryFromConversationSelector } from '../../../../../shared/workspace/identity/directory-conversation-id'
 import { useWorktreesForRepo } from '@/store/slices/worktrees/listing/use-worktree-catalog'
 import type { FileExplorerOperationOwner } from '@/components/right-sidebar/file-explorer/tree/file-explorer-types'
 import {
@@ -72,7 +73,8 @@ export function useRuntimeFileListForWorktree({
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
   const worktree = useFileListWorktree(worktreeId)
-  const worktreePath = worktree?.path ?? null
+  const worktreePath =
+    worktree?.path ?? (worktreeId ? directoryFromConversationSelector(worktreeId) : null)
   const repoWorktrees = useWorktreesForRepo(worktree?.repoId ?? null)
   const [listing, setListing] = useState(NO_LISTING)
   const [loadingRequest, setLoadingRequest] = useState({ requestKey: '', loading: false })

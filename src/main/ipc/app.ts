@@ -13,6 +13,8 @@ import { setWindowMaterialSuppressed } from '../window/presentation/window-mater
 import { isTrustedUIRenderer } from './ui'
 import { createDirectoryTodoStore } from '../directory-todo/directory-todo-store'
 import { directoryTodoMutation } from '../../shared/workspace/directory-todo'
+import { listDirectoryConversationFiles } from './worktrees/directory-conversation-file-listing'
+import { setDirectoryConversationFileRoot } from './worktrees/directory-conversation-file-root'
 import { prepareWindowsAdministratorRestart } from '../windows/windows-administrator-restart'
 import { quitProcess } from '../startup/quit/process-quit-request'
 import type { Store } from '../persistence/loading-store/store'
@@ -271,5 +273,48 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
 
   ipcMain.handle('app:pickFloatingWorkspaceDirectory', (event) =>
     pickFloatingWorkspaceDirectory(event, store)
+  )
+  let directoryRootSender: Electron.WebContents | null = null
+  ipcMain.handle('app:setDirectoryConversationFileRoot', (event, directory: unknown) => {
+    if (
+      !isTrustedUIRenderer(event.sender) ||
+      event.senderFrame !== event.sender.mainFrame ||
+      (directory !== null && typeof directory !== 'string')
+    ) {
+      throw new Error('Invalid directory Explorer scope')
+    }
+    if (directory === null && directoryRootSender !== event.sender) {
+      return
+    }
+    setDirectoryConversationFileRoot(store, directory)
+    if (directory !== null && directoryRootSender !== event.sender) {
+      const sender = event.sender
+      directoryRootSender = sender
+      sender.once('destroyed', () => {
+        if (directoryRootSender === sender) {
+          setDirectoryConversationFileRoot(store, null)
+          directoryRootSender = null
+        }
+      })
+    }
+  })
+  ipcMain.handle(
+    'app:listDirectoryConversationFiles',
+    (event, directory: unknown, listingPath: unknown, wakeWslDistro: unknown) => {
+      if (
+        !isTrustedUIRenderer(event.sender) ||
+        event.senderFrame !== event.sender.mainFrame ||
+        typeof directory !== 'string' ||
+        typeof listingPath !== 'string'
+      ) {
+        throw new Error('Invalid directory Explorer request')
+      }
+      return listDirectoryConversationFiles(
+        store.getSettings(),
+        directory,
+        listingPath,
+        wakeWslDistro === true
+      )
+    }
   )
 }

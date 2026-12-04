@@ -9,6 +9,7 @@ import type { Store } from '../../../persistence/loading-store/store'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { directoryFromConversationSelector } from '../../../../shared/workspace/identity/directory-conversation-id'
 import { resolveTrustedConversationDirectory } from '../../worktrees/floating-workspace-directory'
+import { resolveDirectoryConversationChildPath } from '../../worktrees/directory-conversation-file-listing'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   resolveTerminalStartupCwdForWorkspace,
@@ -53,10 +54,19 @@ export function assertWorkspaceAcceptsNewPty(
     if (directory === null) {
       return assertFolderWorkspacePtyPathUsable(store, worktreeId, passiveWslRestore, connectionId)
     }
-    if (!store || connectionId || cwd !== directory) {
+    if (!store || connectionId || !cwd) {
       throw new Error('directory_conversation_path_unavailable')
     }
-    return resolveTrustedConversationDirectory(directory, store.getSettings()).then(() => undefined)
+    return resolveTrustedConversationDirectory(directory, store.getSettings()).then(
+      async (root) => {
+        if (cwd !== root) {
+          const child = await resolveDirectoryConversationChildPath(root, cwd)
+          if (!(await stat(child)).isDirectory()) {
+            throw new Error('directory_conversation_path_unavailable')
+          }
+        }
+      }
+    )
   }
   const fencedByCwd = !!cwd && isWslMoveCwdFenced(cwd)
   if (fencedByCwd || isWslMoveWorkspaceBlocked(store, worktreeId)) {

@@ -5,8 +5,12 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { getDirectoryConversationOperationRoute } from './local-terminal-scope-route'
+export {
+  getDirectoryConversationOperationRoute,
+  getFloatingWorkspaceOperationRoute
+} from './local-terminal-scope-route'
 import { resolveExactWorktreeRoute } from './worktree-owner-route'
 import {
   findIndexedDetectedWorktrees,
@@ -28,15 +32,6 @@ import {
 export type WorktreeOperationRoute = {
   executionHostId: ExecutionHostId | null
   runtimeEnvironmentId: string | null
-}
-
-/** The floating workspace has no host record; its files always live on this machine. */
-export function getFloatingWorkspaceOperationRoute(
-  worktreeId: string
-): WorktreeOperationRoute | null {
-  return worktreeId === FLOATING_TERMINAL_WORKTREE_ID
-    ? { executionHostId: LOCAL_EXECUTION_HOST_ID, runtimeEnvironmentId: null }
-    : null
 }
 
 export type WorktreeOperationRouteResolution =
@@ -80,6 +75,12 @@ export function resolveWorktreeOperationRouteResultForHost(
   executionHostId: ExecutionHostId
 ): WorktreeOperationRouteResolution {
   const host = parseExecutionHostId(executionHostId)
+  const directoryRoute = getDirectoryConversationOperationRoute(worktreeId)
+  if (directoryRoute) {
+    return host?.kind === 'local'
+      ? { kind: 'resolved', route: directoryRoute }
+      : { kind: 'missing' }
+  }
   // Why: an unparseable qualifier is not evidence of an owner — fail closed.
   return host ? resolveSelectedHostRoute(state, worktreeId, host) : { kind: 'missing' }
 }
@@ -251,6 +252,10 @@ export function resolveWorktreeOperationRouteResult(
   state: WorktreeOperationRouteState,
   worktreeId: string
 ): WorktreeOperationRouteResolution {
+  const directoryRoute = getDirectoryConversationOperationRoute(worktreeId)
+  if (directoryRoute) {
+    return { kind: 'resolved', route: directoryRoute }
+  }
   const resolution = resolveOwnerRouteResult(state, worktreeId)
   return resolution.kind === 'resolved'
     ? { kind: 'resolved', route: onPairedWebClientHost(state, resolution.route) }

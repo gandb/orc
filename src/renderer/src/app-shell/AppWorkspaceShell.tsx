@@ -1,4 +1,5 @@
-import { memo, Suspense, useCallback, useRef } from 'react'
+import { memo, Suspense, useCallback, useLayoutEffect, useRef } from 'react'
+import { toast } from 'sonner'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
@@ -189,6 +190,18 @@ export function AppWorkspaceShell(props: {
     layout.activeView === 'terminal' &&
     !layout.hasActiveWorktree &&
     !layout.creationLayoutActive
+  const directory = showsDirectoryConversation ? directoryConversation.directory : null
+  useLayoutEffect(() => {
+    if (!directory) {
+      return
+    }
+    void window.api.app.setDirectoryConversationFileRoot(directory).catch((error: unknown) => {
+      toast.error(error instanceof Error ? error.message : String(error))
+    })
+    return () => {
+      void window.api.app.setDirectoryConversationFileRoot(null).catch(() => undefined)
+    }
+  }, [directory])
   const titlebarLeftControls = <TitlebarLeftControls layout={layout} />
   const titlebarMainStrip = <TitlebarMainStrip layout={layout} />
   // Keep scroll memory above sidebar view remounts to preserve list position.
@@ -340,9 +353,7 @@ export function AppWorkspaceShell(props: {
               'Retry the sidebar or switch tabs to reload this surface.'
             )}
           >
-            <RightSidebar
-              directory={showsDirectoryConversation ? directoryConversation.directory : null}
-            />
+            <RightSidebar directory={directory} />
           </RecoverableRenderErrorBoundary>
         ) : null}
       </div>

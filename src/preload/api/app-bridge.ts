@@ -110,6 +110,10 @@ export const appApi = {
     ipcRenderer.invoke('app:pickFloatingMarkdownDocument'),
   pickFloatingWorkspaceDirectory: (): Promise<string | null> =>
     ipcRenderer.invoke('app:pickFloatingWorkspaceDirectory'),
+  setDirectoryConversationFileRoot: (directory) =>
+    ipcRenderer.invoke('app:setDirectoryConversationFileRoot', directory),
+  listDirectoryConversationFiles: (directory, listingPath, wakeWslDistro) =>
+    ipcRenderer.invoke('app:listDirectoryConversationFiles', directory, listingPath, wakeWslDistro),
   directoryTodo: (directory, mutation) =>
     ipcRenderer.invoke('app:directoryTodo', directory, mutation),
   writeTerminalRenderDesyncEvidence: (args: WriteTerminalRenderDesyncEvidenceArgs) =>

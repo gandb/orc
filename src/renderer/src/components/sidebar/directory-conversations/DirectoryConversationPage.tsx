@@ -1,4 +1,6 @@
+import { Suspense, useCallback } from 'react'
 import { X } from 'lucide-react'
+import { useShallow } from 'zustand/react/shallow'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import TerminalPane from '@/components/terminal-pane/TerminalPane'
@@ -7,6 +9,11 @@ import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import type { TerminalTabCloseIntent } from '@/components/terminal/tab-lifecycle/terminal-tab-close-intent'
 import { useAppStore } from '@/store/index'
+import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { registerBrowserOverlaySlotViewport } from '@/components/browser-pane/host-guest/viewport/browser-page-viewport'
+import { DeferredBrowserContent } from '@/components/browser-pane/assemble-chrome/DeferredBrowserContent'
+import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { directoryConversationId } from '../../../../../shared/workspace/identity/directory-conversation-id'
 import {
   directoryConversationLabel,
@@ -14,20 +21,71 @@ import {
   useActiveDirectoryConversation
 } from './DirectoryConversations'
 
+const EditorPanel = lazyWithRetry(() => import('@/components/editor/EditorPanel'))
+const BrowserPane = lazyWithRetry(
+  () => import('@/components/browser-pane/assemble-chrome/browser-workspace-pane')
+)
+const NO_TERMINAL_TABS: TerminalTab[] = []
+
+function DirectoryBrowserTab({
+  tab,
+  active
+}: {
+  tab: BrowserWorkspace
+  active: boolean
+}): React.JSX.Element {
+  const setViewport = useCallback(
+    (node: HTMLDivElement | null) => registerBrowserOverlaySlotViewport(tab.id, node),
+    [tab.id]
+  )
+  return (
+    <div className={active ? 'absolute inset-0 flex min-h-0 flex-col overflow-clip' : 'hidden'}>
+      <div ref={setViewport} className="absolute inset-0 flex min-h-0 flex-col" />
+      <DeferredBrowserContent mountEligible={active}>
+        <BrowserPane browserTab={tab} isActive={active} />
+      </DeferredBrowserContent>
+    </div>
+  )
+}
+
 export function DirectoryConversationPage(): React.JSX.Element | null {
   const t = useTranslate()
   const conversation = useActiveDirectoryConversation()
   const worktreeId = conversation ? directoryConversationId(conversation.directory) : null
-  const tabs = useAppStore((state) => (worktreeId ? state.tabsByWorktree[worktreeId] : undefined))
+  const tabs = useAppStore(
+    (state) => (worktreeId && state.tabsByWorktree[worktreeId]) || NO_TERMINAL_TABS
+  )
   const selectedTab = useAppStore((state) =>
     worktreeId ? state.activeTabIdByWorktree[worktreeId] : undefined
   )
   const expandedPaneByTabId = useAppStore((state) => state.expandedPaneByTabId)
-  if (!conversation || !worktreeId || !tabs?.length) {
+  const editorFiles = useAppStore(
+    useShallow((state) => state.openFiles.filter((file) => file.worktreeId === worktreeId))
+  )
+  const browserTabs = useAppStore((state) =>
+    worktreeId ? state.browserTabsByWorktree[worktreeId] : undefined
+  )
+  const activeFileId = useAppStore((state) =>
+    worktreeId ? (state.activeFileIdByWorktree[worktreeId] ?? null) : null
+  )
+  const activeBrowserTabId = useAppStore((state) =>
+    worktreeId ? (state.activeBrowserTabIdByWorktree[worktreeId] ?? null) : null
+  )
+  const selectedTabType = useAppStore((state) =>
+    worktreeId ? state.activeTabTypeByWorktree[worktreeId] : undefined
+  )
+  if (!conversation || !worktreeId) {
     return null
   }
   const { directory, sessionId } = conversation
-  const activeTabId = tabs.find((tab) => tab.id === selectedTab)?.id ?? tabs[0].id
+  const activeTabId = tabs.find((tab) => tab.id === selectedTab)?.id ?? tabs[0]?.id ?? null
+  const activeBrowser = browserTabs?.find((tab) => tab.id === activeBrowserTabId)
+  const activeTabType =
+    selectedTabType === 'editor' && editorFiles.some((file) => file.id === activeFileId)
+      ? 'editor'
+      : selectedTabType === 'browser' && activeBrowser
+        ? 'browser'
+        : 'terminal'
   const closeTerminal = (
     tabId: string,
     reason: TerminalTabCloseIntent,
@@ -38,7 +96,12 @@ export function DirectoryConversationPage(): React.JSX.Element | null {
       lifecyclePtyId,
       preserveWorktreeSelection: true,
       onClosed: () => {
-        if (!useAppStore.getState().tabsByWorktree[worktreeId]?.length) {
+        const state = useAppStore.getState()
+        if (
+          !state.tabsByWorktree[worktreeId]?.length &&
+          !state.browserTabsByWorktree[worktreeId]?.length &&
+          !state.openFiles.some((file) => file.worktreeId === worktreeId)
+        ) {
           dismissDirectoryConversation(sessionId)
         }
       }
@@ -48,6 +111,7 @@ export function DirectoryConversationPage(): React.JSX.Element | null {
     const state = useAppStore.getState()
     const tab = state.createTab(worktreeId, undefined, shell, { startupCwd: directory })
     state.setActiveTabForWorktree(worktreeId, tab.id)
+    state.setActiveTabType('terminal', worktreeId)
     focusTerminalTabSurface(tab.id)
   }
   const closeRelativeTabs = (tabId: string, direction: 'left' | 'right' | 'others'): void => {
@@ -96,8 +160,21 @@ export function DirectoryConversationPage(): React.JSX.Element | null {
           expandedPaneByTabId={expandedPaneByTabId}
           terminalOnly
           showAgentLaunchItems={false}
+          activeTabType={activeTabType}
+          editorFiles={editorFiles}
+          activeFileId={activeFileId}
+          onActivateFile={(fileId) => useAppStore.getState().setActiveFile(fileId, worktreeId)}
+          onCloseFile={(fileId) => useAppStore.getState().closeFile(fileId)}
+          browserTabs={browserTabs}
+          activeBrowserTabId={activeBrowserTabId}
+          onActivateBrowserTab={(tabId) =>
+            useAppStore.getState().setActiveBrowserTab(tabId, worktreeId)
+          }
+          onCloseBrowserTab={(tabId) => useAppStore.getState().closeBrowserTab(tabId)}
           onActivate={(tabId) => {
-            useAppStore.getState().setActiveTabForWorktree(worktreeId, tabId)
+            const state = useAppStore.getState()
+            state.setActiveTabForWorktree(worktreeId, tabId)
+            state.setActiveTabType('terminal', worktreeId)
             focusTerminalTabSurface(tabId)
           }}
           onClose={(tabId) => closeTerminal(tabId, 'user')}
@@ -115,14 +192,14 @@ export function DirectoryConversationPage(): React.JSX.Element | null {
       </div>
       <div className="relative min-h-0 min-w-0 flex-1">
         {tabs.map((tab) => {
-          const active = tab.id === activeTabId
+          const active = activeTabType === 'terminal' && tab.id === activeTabId
           return (
             <div key={tab.id} className={active ? 'absolute inset-0' : 'hidden'}>
               <TerminalPane
                 key={tab.generation ?? 0}
                 tabId={tab.id}
                 worktreeId={worktreeId}
-                cwd={directory}
+                cwd={tab.startupCwd ?? directory}
                 isActive={active}
                 isVisible={active}
                 isWorktreeActive
@@ -133,6 +210,20 @@ export function DirectoryConversationPage(): React.JSX.Element | null {
             </div>
           )
         })}
+        <Suspense fallback={null}>
+          {activeTabType === 'editor' && (
+            <div className="absolute inset-0 flex min-h-0 flex-col">
+              <EditorPanel activeFileId={activeFileId} />
+            </div>
+          )}
+          {browserTabs?.map((tab) => (
+            <DirectoryBrowserTab
+              key={tab.id}
+              tab={tab}
+              active={activeTabType === 'browser' && tab.id === activeBrowserTabId}
+            />
+          ))}
+        </Suspense>
       </div>
     </div>
   )

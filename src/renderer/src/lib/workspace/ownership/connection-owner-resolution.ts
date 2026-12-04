@@ -1,3 +1,4 @@
+import { directoryFromConversationSelector } from '../../../../../shared/workspace/identity/directory-conversation-id'
 import type { AppState } from '@/store/types'
 import { findIndexedRepoOwnerForHost, resolveIndexedRepoOwner } from './repo-owner-index'
 import { resolveIndexedWorktreeOwner } from './worktree-runtime-owner-index'
@@ -63,7 +64,11 @@ export function getConnectionIdFromState(
   state: ConnectionOwnerState,
   worktreeId: string | null
 ): string | null | undefined {
-  if (!worktreeId || worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+  if (
+    !worktreeId ||
+    worktreeId === FLOATING_TERMINAL_WORKTREE_ID ||
+    directoryFromConversationSelector(worktreeId)
+  ) {
     return null
   }
   const parsedWorkspaceKey = parseWorkspaceKey(worktreeId)

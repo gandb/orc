@@ -5,6 +5,7 @@ import { getEditorFileReadContext } from '@/lib/editor/file-operations/editor-fi
 import { getFolderFileConnectionOwnerFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { directoryFromConversationSelector } from '../../../../../shared/workspace/identity/directory-conversation-id'
 
 const openFileIndexes = new WeakMap<readonly OpenFile[], Map<string, OpenFile>>()
 
@@ -25,6 +26,9 @@ export type GitBlameTarget = { git: RuntimeGitContext; relativePath: string }
  * registered repo root and its HEAD signal is the child's worktree id.
  */
 export function resolveGitBlameTarget(state: AppState, file: OpenFile): GitBlameTarget | null {
+  if (directoryFromConversationSelector(file.worktreeId)) {
+    return null
+  }
   const scope = parseWorkspaceKey(file.worktreeId)
   try {
     if (scope?.type !== 'folder') {

@@ -12,6 +12,7 @@ import {
 import type { WorktreeOperationGenerationSnapshot } from '../../workspace/ownership/worktree-operation-generation'
 import {
   getFloatingWorkspaceOperationRoute,
+  getDirectoryConversationOperationRoute,
   resolveWorktreeOperationRoute,
   resolveWorktreeOperationRouteResultForHost
 } from '../../workspace/ownership/worktree-operation-route'
@@ -151,9 +152,11 @@ export function resolveEditorOwnerRoute(
 ): WorktreeOperationRouteResolution & {
   ownershipProjection: EditorFileOperationProvenance['ownershipProjection']
 } {
-  const floatingRoute = getFloatingWorkspaceOperationRoute(worktreeId)
-  if (floatingRoute) {
-    return { kind: 'resolved', route: floatingRoute, ownershipProjection: 'explicit' }
+  const localRoute =
+    getFloatingWorkspaceOperationRoute(worktreeId) ??
+    getDirectoryConversationOperationRoute(worktreeId)
+  if (localRoute) {
+    return { kind: 'resolved', route: localRoute, ownershipProjection: 'explicit' }
   }
   const ownerState = focusFreeRouteStateOf(state)
   if (folderHostId && parseWorkspaceKey(worktreeId)?.type !== 'folder') {

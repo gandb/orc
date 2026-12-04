@@ -28,7 +28,10 @@ import {
   type HostAuthority
 } from '../../../../../shared/execution-host/host-authority'
 import type { ExecutionHostOwnerMatch } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
-import { getFloatingWorkspaceOperationRoute } from './worktree-operation-route'
+import {
+  getDirectoryConversationOperationRoute,
+  getFloatingWorkspaceOperationRoute
+} from './worktree-operation-route'
 import { resolveExplicitWorktreeOperationRouteResult } from './worktree-operation-catalog-route'
 import type { WorktreeRuntimeOwnerState } from './worktree-runtime-owner-state'
 
@@ -52,9 +55,11 @@ export function getKnownExecutionHostIdForWorktree(
   if (!worktreeId) {
     return 'local'
   }
-  const floatingRoute = getFloatingWorkspaceOperationRoute(worktreeId)
-  if (floatingRoute) {
-    return floatingRoute.executionHostId
+  const localRoute =
+    getFloatingWorkspaceOperationRoute(worktreeId) ??
+    getDirectoryConversationOperationRoute(worktreeId)
+  if (localRoute) {
+    return localRoute.executionHostId
   }
   const activeHostId = getActiveWorkspaceExecutionHostId(state, worktreeId)
   if (activeHostId) {
