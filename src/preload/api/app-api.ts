@@ -88,6 +88,7 @@ export type AppApi = {
     listingPath: string,
     wakeWslDistro?: boolean
   ) => Promise<DirEntry[]>
+  getDirectoryTodoMcpUrl: (directory: string) => Promise<string>
   directoryTodo: (
     directory: string,
     mutation?: DirectoryTodoMutation

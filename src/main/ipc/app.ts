@@ -12,6 +12,7 @@ import { relaunchApp, runBeforeRelaunchCleanup } from '../startup/quit/app-relau
 import { setWindowMaterialSuppressed } from '../window/presentation/window-material-suppression'
 import { isTrustedUIRenderer } from './ui'
 import { createDirectoryTodoStore } from '../directory-todo/directory-todo-store'
+import { createDirectoryTodoMcp } from '../directory-todo/directory-todo-mcp'
 import { directoryTodoMutation } from '../../shared/workspace/directory-todo'
 import { listDirectoryConversationFiles } from './worktrees/directory-conversation-file-listing'
 import { setDirectoryConversationFileRoot } from './worktrees/directory-conversation-file-root'
@@ -257,6 +258,20 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
   ipcMain.handle('app:pickFloatingMarkdownDocument', (event) => pickFloatingMarkdownDocument(event))
 
   const directoryTodo = createDirectoryTodoStore(app.getPath('userData'))
+  const authorizeDirectoryTodo = (directory: string) =>
+    resolveTrustedConversationDirectory(directory, store.getSettings())
+  const directoryTodoMcp = createDirectoryTodoMcp(directoryTodo, authorizeDirectoryTodo)
+  app.once('will-quit', directoryTodoMcp.close)
+  ipcMain.handle('app:getDirectoryTodoMcpUrl', (event, directory: unknown) => {
+    if (
+      !isTrustedUIRenderer(event.sender) ||
+      event.senderFrame !== event.sender.mainFrame ||
+      typeof directory !== 'string'
+    ) {
+      throw new Error('Invalid directory Todo request')
+    }
+    return directoryTodoMcp.urlForDirectory(directory)
+  })
   ipcMain.handle('app:directoryTodo', async (event, directory: unknown, mutation?: unknown) => {
     if (
       !isTrustedUIRenderer(event.sender) ||
@@ -265,7 +280,7 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
     ) {
       throw new Error('Invalid directory Todo request')
     }
-    const trusted = await resolveTrustedConversationDirectory(directory, store.getSettings())
+    const trusted = await authorizeDirectoryTodo(directory)
     return mutation === undefined
       ? directoryTodo.list(trusted)
       : directoryTodo.mutate(trusted, directoryTodoMutation.parse(mutation))

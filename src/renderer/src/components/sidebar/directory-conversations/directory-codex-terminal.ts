@@ -11,7 +11,14 @@ export async function prepareDirectoryCodexLaunch(
 ): Promise<string> {
   await stopDirectoryTerminals(worktreeId)
   // Detect saved conversations after terminal writers release their history.
-  return resolveDirectoryCodexCommand(directory)
+  const [command, todoUrl] = await Promise.all([
+    resolveDirectoryCodexCommand(directory),
+    window.api.app.getDirectoryTodoMcpUrl(directory)
+  ])
+  return command.replace(
+    /^codex\b/,
+    `codex -c mcp_servers.orc_todo.url=${todoUrl} -c mcp_servers.orc_todo.default_tools_approval_mode=approve`
+  )
 }
 
 async function resolveDirectoryCodexCommand(directory: string): Promise<string> {

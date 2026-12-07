@@ -255,7 +255,7 @@ const ORCA_CLI_MARKDOWN = [
   "",
   "Prefer `--json` for agent-driven calls. If the CLI is missing, say so explicitly instead of inspecting source files first.",
   "",
-  "For a request to manage the directory Todo, run `ORCA todo help` in that directory for the commands, ordering rules, and examples.",
+  "To manage the directory Todo, use the `orc_todo` tools when available. Run `ORCA todo help` in that directory for the CLI commands, ordering rules, and examples.",
   "",
   "## Full Handoffs",
   "",

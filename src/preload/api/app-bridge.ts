@@ -114,6 +114,8 @@ export const appApi = {
     ipcRenderer.invoke('app:setDirectoryConversationFileRoot', directory),
   listDirectoryConversationFiles: (directory, listingPath, wakeWslDistro) =>
     ipcRenderer.invoke('app:listDirectoryConversationFiles', directory, listingPath, wakeWslDistro),
+  getDirectoryTodoMcpUrl: (directory) =>
+    ipcRenderer.invoke('app:getDirectoryTodoMcpUrl', directory),
   directoryTodo: (directory, mutation) =>
     ipcRenderer.invoke('app:directoryTodo', directory, mutation),
   writeTerminalRenderDesyncEvidence: (args: WriteTerminalRenderDesyncEvidenceArgs) =>

@@ -57,6 +57,8 @@ export function createWebAppApi(): Partial<PreloadApi> {
       getFloatingMarkdownDirectory: () => Promise.resolve(''),
       pickFloatingMarkdownDocument: () => Promise.resolve(null),
       pickFloatingWorkspaceDirectory: () => Promise.resolve(null),
+      getDirectoryTodoMcpUrl: () =>
+        Promise.reject(new Error('Directory tasks require a local Orc window.')),
       directoryTodo: () => Promise.reject(new Error('Directory tasks require a local Orc window.')),
       setDirectoryConversationFileRoot: async () => {},
       listDirectoryConversationFiles: () =>
