@@ -10,14 +10,11 @@ import type { SettingsInteractionController } from './use-settings-interaction-c
 import type { SettingsRenderContext } from './settings-render-context'
 import {
   renderAccountsSettingsSection,
-  renderAgentsSettingsSection,
   renderDesktopCapabilitySettingsSections,
   renderLinearSettingsSection,
-  renderOrchestrationSettingsSection
 } from './settings-capability-section-renderers'
 import {
   renderArtifactsSettingsSection,
-  renderSessionHistorySettingsSection,
   renderAutomationsSettingsSection,
   renderGeneralSettingsSection,
   renderIntegrationsSettingsSection,
@@ -60,7 +57,6 @@ import {
   renderPluginsSettingsSection
 } from './settings-advanced-section-renderers'
 import { renderProjectSettingsSections } from './settings-project-section-renderer'
-import { renderBotsSettingsSections } from '../bots/settings-bots-section-renderer'
 import { botIdFromSettingsSectionId, isBotsSettingsSection } from '../bots/bot-settings-section-ids'
 import {
   SettingsHostScopePicker,
@@ -168,9 +164,7 @@ export function renderSettingsPage(
             ) : (
               <SettingsContentScrollElementProvider value={interactions.contentScrollElement}>
                 <ActiveSettingsSectionProvider value={model.activeSectionId}>
-                  {renderAgentsSettingsSection(context, t)}
                   {renderAccountsSettingsSection(context, t)}
-                  {renderOrchestrationSettingsSection(context, t)}
                   {renderLinearSettingsSection(context, t)}
                   {renderDesktopCapabilitySettingsSections(context, t)}
                   {renderOrcaAccountSettingsSection(context, t)}
@@ -178,13 +172,11 @@ export function renderSettingsPage(
                   {renderGeneralSettingsSection(context, t)}
                   {renderWorkspaceCleanupSettingsSection(context, t)}
                   {renderIntegrationsSettingsSection(context, t)}
-                  {renderBotsSettingsSections(context)}
                   {renderMobileSettingsSection(context, t)}
                   {renderAutomationsSettingsSection(context, t)}
                   {renderArtifactsSettingsSection(context, t)}
                   {renderShareSkillsSettingsSection(context, t)}
                   {renderSharedLinksSettingsSection(context, t)}
-                  {renderSessionHistorySettingsSection(context, t)}
                   {renderGitSettingsSection(context, t)}
                   {renderTasksSettingsSection(context, t)}
                   {renderTerminalSettingsSection(context, t)}

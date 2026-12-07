@@ -6,8 +6,8 @@ const getTypedEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   targetSectionId: 'chat-permissions',
   title: translate('settings.chat.permissionsTitle', 'Permissions for new chats'),
   description: translate(
-    'settings.chat.permissionsDescriptionOwnAgents',
-    'New chats follow each agent’s permission in Settings → Agents.'
+    'settings.chat.providerPermissions',
+    'New chats use the permissions shown below.'
   )
 }))
 
@@ -15,8 +15,8 @@ const getLegacyEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   targetSectionId: 'chat-permissions',
   title: translate('settings.chat.permissionsTitle', 'Permissions for new chats'),
   description: translate(
-    'settings.chat.permissionsDescription',
-    'New chats only. Agent-specific defaults are in Settings → Agents.'
+    'settings.chat.newChatPermissions',
+    'Applies to new chats.'
   )
 }))
 

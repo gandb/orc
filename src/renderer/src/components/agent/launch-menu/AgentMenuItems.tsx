@@ -20,7 +20,6 @@ import {
 } from '@/lib/agent-session/launch/prompt/new-agent-prompt-outcome'
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
-import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
 import {
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -225,7 +224,6 @@ export function ProjectedAgentMenuItems({
             </span>
           </DropdownMenuItem>
         ))}
-        <OpenAgentSettingsMenuItem />
       </>
     )
   }
@@ -332,7 +330,6 @@ export function ProjectedAgentMenuItems({
           )
         })
       )}
-      <OpenAgentSettingsMenuItem />
     </>
   )
 }

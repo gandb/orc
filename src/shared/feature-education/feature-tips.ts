@@ -94,7 +94,7 @@ export type CompletedFeatureTipState = {
   featureInteractions?: FeatureInteractionState
 }
 
-export const FEATURE_TIPS = [
+export const FEATURE_TIPS: readonly FeatureTip[] = [
   {
     // First, so upgraded profiles meet it on their first launch after Chat UI left Experimental.
     id: 'chat-ui-here',
@@ -104,28 +104,6 @@ export const FEATURE_TIPS = [
     description: 'Agents can now open as a chat, with rich messages, visuals and images.',
     action: 'use-chat-ui',
     ctaLabel: 'Use Chat UI',
-    completedByFeatureInteractions: []
-  },
-  {
-    id: 'bots-teammate',
-    priority: 'new',
-    eyebrow: 'New',
-    title: 'Your AI teammate',
-    description:
-      'Ask it in a thread. It runs the work, gets it reviewed and brings back a pull request.',
-    action: 'create-bot',
-    ctaLabel: 'Create a bot',
-    completedByFeatureInteractions: []
-  },
-  {
-    id: 'agent-session-search',
-    priority: 'new',
-    eyebrow: 'New',
-    title: 'Search every agent session',
-    description:
-      'Find any past conversation by what was said in it, then pick up where the agent left off.',
-    action: 'enable-session-search',
-    ctaLabel: 'Turn on session search',
     completedByFeatureInteractions: []
   },
   {

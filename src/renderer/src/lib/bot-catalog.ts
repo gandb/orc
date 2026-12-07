@@ -183,15 +183,12 @@ export function useBotHostConnectorStatus(
   return useSyncExternalStore(subscribe, read, read)
 }
 
-/** Settings › Bots › Enable bots, on unless turned off. Off hides every bot surface; the bots and their folders stay. */
-export function useBotsEnabled(): boolean {
-  return useAppStore((state) => state.settings?.botsEnabled !== false)
+/** Orc does not expose a bot catalog. */
+export function readBotsEnabled(): boolean {
+  return false
 }
 
-/** `useBotsEnabled` for code outside React. */
-export function readBotsEnabled(): boolean {
-  return useAppStore.getState().settings?.botsEnabled !== false
-}
+export const useBotsEnabled = readBotsEnabled
 
 /** Makes the bot on `hostId`; it answers stamped with that host, so calls about it go there. */
 export async function createBot(hostId: ExecutionHostId, params: BotCreateParams): Promise<Bot> {

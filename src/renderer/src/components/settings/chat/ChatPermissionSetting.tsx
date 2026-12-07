@@ -7,8 +7,6 @@ import {
 import { agentChatPermissionModes } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { TUI_AGENT_DISPLAY_NAMES } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { PERMISSION_CHOICE_AGENTS } from '../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
-import { useAppStore } from '@/store/index'
-import { Button } from '../../ui/button'
 import { NativeChatPermissionModePicker } from '../../native-chat/session/options/controls/NativeChatPermissionModePicker'
 import { nativeChatPermissionModeLabel } from '../../native-chat/session/options/controls/native-chat-permission-mode-labels'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
@@ -30,7 +28,6 @@ export function ChatPermissionSetting({
   const { capability, settings: permissionSettings } = useChatPermissionSettings(settings)
   const supported = capability === 'supported'
   const modern = capability !== 'unsupported'
-  const openSettingsTarget = useAppStore((state) => state.openSettingsTarget)
   if (settings.nativeChatPermissionMode === undefined) {
     return null
   }
@@ -46,16 +43,7 @@ export function ChatPermissionSetting({
         label={entry.title}
         description={entry.description}
         control={
-          modern ? (
-            <Button
-              variant="link"
-              size="xs"
-              disabled={!supported}
-              onClick={() => openSettingsTarget({ pane: 'agents', repoId: null })}
-            >
-              {t('settings.chat.permissionsAgentsLink', 'Settings → Agents')}
-            </Button>
-          ) : (
+          modern ? null : (
             <NativeChatPermissionModePicker
               current={settings.nativeChatPermissionMode}
               modes={AGENT_CHAT_PERMISSION_MODES}

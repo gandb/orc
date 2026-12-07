@@ -39,7 +39,7 @@ export function normalizeRightSidebarRoute(
     }
     return { rightSidebarTab: tab, rightSidebarExplorerView: 'files' }
   }
-  if (isStaticRightSidebarTab(tab) && tab !== 'search') {
+  if (isStaticRightSidebarTab(tab) && tab !== 'search' && tab !== 'vault') {
     return {
       rightSidebarTab: tab,
       rightSidebarExplorerView:

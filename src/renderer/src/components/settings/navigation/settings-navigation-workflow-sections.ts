@@ -16,7 +16,6 @@ import {
   BookOpen,
   CalendarClock,
   Files,
-  History,
   GitBranch,
   Globe,
   Link,
@@ -93,25 +92,6 @@ export function buildWorkflowSettingsSections(
           }
         ]
       : []),
-    {
-      id: 'session-history',
-      title: t('sessionHistory.settings.title', 'Agent Session Search'),
-      description: t(
-        'sessionHistory.settings.description',
-        'Search everything your agents have said and done, on this computer and on any paired Orca server.'
-      ),
-      icon: History,
-      searchEntries: [
-        {
-          title: t('sessionHistory.settings.indexComputers', 'Search inside sessions'),
-          description: t(
-            'sessionHistory.settings.searchDescription',
-            'Turn on session search for this computer and paired servers, or clear search data.'
-          )
-        }
-      ],
-      group: 'workflows'
-    },
     {
       id: 'git',
       title: t('auto.hooks.useSettingsNavigationMetadata.09607cb0fe', 'Git & Source Control'),

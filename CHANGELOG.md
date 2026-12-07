@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Remove the Agents sidebar panel and bot navigation, and the Agents, Agent Session Search, Bots and Orchestration sections from Settings.
+
 - Connect Codex folder conversations to the native Todo through a local MCP server, with automatic approval scoped to the Todo tools.
 - Use the conversation folder as the Explorer root across terminal, editor, and browser tabs. The Explorer supports file actions, name and content search, clipboard and file manager actions, drag and drop, and undo and redo.
 - Add `orca todo help`, display-number shortcuts, and `orca todo advance` to the standard CLI. The bundled agent guide points to the detailed help for Todo work.

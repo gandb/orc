@@ -1,6 +1,5 @@
 import { useAppStore } from '@/store'
 import { SharedLinksSettingsPane } from '../bots/SharedLinksSettingsPane'
-import { SessionHistorySettingsPane } from '../session-history/SessionHistorySettingsPane'
 import { ArtifactsSettingsPane } from '../artifacts/ArtifactsSettingsPane'
 import { AutomationsSettingsPane } from '../automations/AutomationsSettingsPane'
 import { GeneralPane } from '../general/GeneralPane'
@@ -231,31 +230,6 @@ export function renderSharedLinksSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('shared-links')}
     >
       {view.isSectionMounted('shared-links') ? <SharedLinksSettingsPane /> : null}
-    </SettingsSection>
-  )
-}
-
-export function renderSessionHistorySettingsSection(
-  context: SettingsRenderContext,
-  t: Translate = translate
-): React.JSX.Element {
-  const { model, navigation, view } = context
-  return (
-    <SettingsSection
-      id="session-history"
-      title={t('sessionHistory.settings.title', 'Agent Session Search')}
-      description={t(
-        'sessionHistory.settings.description',
-        'Search everything your agents have said and done, on this computer and on any paired Orca server.'
-      )}
-      searchEntries={navigation.getSectionSearchEntries('session-history')}
-    >
-      {view.isSectionMounted('session-history') ? (
-        <SessionHistorySettingsPane
-          settings={model.settings}
-          updateSettings={model.updateSettingsOrThrow}
-        />
-      ) : null}
     </SettingsSection>
   )
 }

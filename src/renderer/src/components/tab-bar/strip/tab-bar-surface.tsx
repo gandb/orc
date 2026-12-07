@@ -10,7 +10,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ProjectedAgentMenuItems } from '../../agent/launch-menu/AgentMenuItems'
-import { OpenAgentSettingsMenuItem } from '../../agent/launch-menu/OpenAgentSettingsMenuItem'
 import { TabBarAgentPickerEntry } from '../create-entry/TabBarAgentPickerEntry'
 import { TabStripScrollIndicator } from './TabStripScrollIndicator'
 import { TabStripTooltipProvider } from './TabStripTooltipProvider'
@@ -312,12 +311,9 @@ export function renderTabBarSurface(
               }
             />
           ) : null}
-          {showStaticCreateMenuItems && showAgentLaunchItems && !botGroup ? (
+          {showStaticCreateMenuItems && showAgentLaunchItems && !botGroup && !bot ? (
             <>
               <DropdownMenuSeparator />
-              {bot ? (
-                <OpenAgentSettingsMenuItem variant="create" />
-              ) : (
                 <ProjectedAgentMenuItems
                   model={agentMenu}
                   pickerInventory={agentPickerInventory}
@@ -325,7 +321,7 @@ export function renderTabBarSurface(
                   hidePickerSearch={!terminalOnly && Boolean(onOpenEntry)}
                   runLaunch={launchAgentRow}
                 />
-              )}
+
             </>
           ) : null}
         </NewTabMenuContent>
