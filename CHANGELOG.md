@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Keep the open directory session connected when switching folders. Reuse its tab and terminal process when returning.
+- The previous `docs/TASKS.md` checklist is obsolete. Remove its completed items and use the native Orc Todo as the current backlog.
+
 - Keep open terminal sessions and the selected tab when switching between folders.
 
 - Name pasted image and text files with the orc- prefix.
