@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Name pasted image and text files with the orc- prefix.
+
+- Fix image paste on Electron 44 by adapting clipboard reads to its asynchronous API while retaining temporary image files.
+
 - Remove the Agents sidebar panel and bot navigation, and the Agents, Agent Session Search, Bots and Orchestration sections from Settings.
 
 - Connect Codex folder conversations to the native Todo through a local MCP server, with automatic approval scoped to the Todo tools.

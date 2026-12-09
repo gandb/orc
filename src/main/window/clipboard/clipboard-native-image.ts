@@ -5,13 +5,15 @@ import {
 } from '../../../shared/clipboard/clipboard-image'
 import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
 
-export function readClipboardNativeImage(): NativeImage {
-  const image = clipboard.readImage()
+export function readClipboardNativeImage(
+  reader: Pick<typeof clipboard, 'readImage' | 'readBuffer'> = clipboard
+): NativeImage {
+  const image = reader.readImage()
   if (!image.isEmpty() || process.platform !== 'darwin') {
     return image
   }
   // CleanShot can store JPEG bytes as public.png, which readImage decodes as PNG only.
-  const buffer = clipboard.readBuffer('public.png')
+  const buffer = reader.readBuffer('public.png')
   if (buffer.length === 0) {
     return image
   }

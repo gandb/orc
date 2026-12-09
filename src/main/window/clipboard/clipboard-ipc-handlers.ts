@@ -1,3 +1,4 @@
+import { readClipboardSnapshot } from './clipboard-read-snapshot'
 import { app, clipboard, ipcMain, nativeImage } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { open, stat } from 'node:fs/promises'
@@ -126,7 +127,10 @@ export function registerClipboardHandlers(
 
   ipcMain.handle('clipboard:readText', async (event, options?: ReadClipboardTextOptions) => {
     assertTrustedClipboardTextSender(event)
-    return assertClipboardTextWithinLimitWithYield(readClipboardPlainText(clipboard), options)
+    return assertClipboardTextWithinLimitWithYield(
+      readClipboardPlainText(await readClipboardSnapshot()),
+      options
+    )
   })
   // Rich-text copies keep their links only in the HTML flavor; skip shipping HTML that has none.
   ipcMain.handle('clipboard:readLinkHtml', (event): string => {
@@ -146,34 +150,38 @@ export function registerClipboardHandlers(
     return restoreNativeChatPastes(paths)
   })
   // Preview in memory so the composer responds before the slower save completes.
-  ipcMain.handle('clipboard:readImageThumbnail', (event): ClipboardImageThumbnail | null => {
-    assertTrustedClipboardSender(event)
-    try {
-      return buildClipboardImageThumbnail(readClipboardNativeImage())
-    } catch {
-      // The save call reports rejected source data; the preview is best effort.
-      return null
+  ipcMain.handle(
+    'clipboard:readImageThumbnail',
+    async (event): Promise<ClipboardImageThumbnail | null> => {
+      assertTrustedClipboardSender(event)
+      try {
+        return buildClipboardImageThumbnail(readClipboardNativeImage(await readClipboardSnapshot()))
+      } catch {
+        // The save call reports rejected source data; the preview is best effort.
+        return null
+      }
     }
-  })
-  ipcMain.handle('clipboard:hasImage', (event): boolean => {
+  )
+  ipcMain.handle('clipboard:hasImage', async (event): Promise<boolean> => {
     assertTrustedClipboardSender(event)
-    return readClipboardImageSource(clipboard) !== null
+    return readClipboardImageSource(await readClipboardSnapshot()) !== null
   })
   // File-manager copies include text labels that paste must not type.
-  ipcMain.handle('clipboard:readFilePaths', (event): string[] => {
+  ipcMain.handle('clipboard:readFilePaths', async (event): Promise<string[]> => {
     assertTrustedClipboardSender(event)
-    return readClipboardCopiedFilePaths(clipboard)
+    return readClipboardCopiedFilePaths(await readClipboardSnapshot())
   })
   // Give image-aware terminal tools a saved image path, or null when no image exists.
   ipcMain.handle(
     'clipboard:saveImageAsTempFile',
     async (event, args?: SaveClipboardImageAsTempFileArgs) => {
       assertTrustedClipboardSender(event)
-      const source = readClipboardImageSource(clipboard)
+      const snapshot = await readClipboardSnapshot()
+      const source = readClipboardImageSource(snapshot)
       if (!source) {
         return null
       }
-      const image = readClipboardNativeImage()
+      const image = readClipboardNativeImage(snapshot)
       let png: Buffer | null = null
       if (!image.isEmpty()) {
         png = await encodeClipboardNativeImagePng(image)
