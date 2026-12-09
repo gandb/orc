@@ -14,7 +14,10 @@ import { registerBrowserOverlaySlotViewport } from '@/components/browser-pane/ho
 import { DeferredBrowserContent } from '@/components/browser-pane/assemble-chrome/DeferredBrowserContent'
 import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { directoryConversationId } from '../../../../../shared/workspace/identity/directory-conversation-id'
+import {
+  directoryConversationId,
+  directoryFromConversationSelector
+} from '../../../../../shared/workspace/identity/directory-conversation-id'
 import {
   directoryConversationLabel,
   dismissDirectoryConversation,
@@ -55,6 +58,7 @@ export function DirectoryConversationPage(): React.JSX.Element | null {
   const tabs = useAppStore(
     (state) => (worktreeId && state.tabsByWorktree[worktreeId]) || NO_TERMINAL_TABS
   )
+  const folderTabs = useAppStore((state) => state.tabsByWorktree)
   const selectedTab = useAppStore((state) =>
     worktreeId ? state.activeTabIdByWorktree[worktreeId] : undefined
   )
@@ -77,7 +81,7 @@ export function DirectoryConversationPage(): React.JSX.Element | null {
   if (!conversation || !worktreeId) {
     return null
   }
-  const { directory, sessionId } = conversation
+  const { directory } = conversation
   const activeTabId = tabs.find((tab) => tab.id === selectedTab)?.id ?? tabs[0]?.id ?? null
   const activeBrowser = browserTabs?.find((tab) => tab.id === activeBrowserTabId)
   const activeTabType =
@@ -89,7 +93,8 @@ export function DirectoryConversationPage(): React.JSX.Element | null {
   const closeTerminal = (
     tabId: string,
     reason: TerminalTabCloseIntent,
-    lifecyclePtyId?: string
+    lifecyclePtyId?: string,
+    ownerId = worktreeId
   ): void => {
     closeTerminalTab(tabId, {
       reason,
@@ -98,11 +103,12 @@ export function DirectoryConversationPage(): React.JSX.Element | null {
       onClosed: () => {
         const state = useAppStore.getState()
         if (
+          ownerId === worktreeId &&
           !state.tabsByWorktree[worktreeId]?.length &&
           !state.browserTabsByWorktree[worktreeId]?.length &&
           !state.openFiles.some((file) => file.worktreeId === worktreeId)
         ) {
-          dismissDirectoryConversation(sessionId)
+          dismissDirectoryConversation(conversation.sessionId)
         }
       }
     })
@@ -191,24 +197,31 @@ export function DirectoryConversationPage(): React.JSX.Element | null {
         />
       </div>
       <div className="relative min-h-0 min-w-0 flex-1">
-        {tabs.map((tab) => {
-          const active = activeTabType === 'terminal' && tab.id === activeTabId
-          return (
-            <div key={tab.id} className={active ? 'absolute inset-0' : 'hidden'}>
-              <TerminalPane
-                key={tab.generation ?? 0}
-                tabId={tab.id}
-                worktreeId={worktreeId}
-                cwd={tab.startupCwd ?? directory}
-                isActive={active}
-                isVisible={active}
-                isWorktreeActive
-                showSplitButton={false}
-                onPtyExit={(ptyId) => closeTerminal(tab.id, 'pty-exit', ptyId)}
-                onCloseTab={(reason) => closeTerminal(tab.id, reason)}
-              />
-            </div>
-          )
+        {Object.entries(folderTabs).flatMap(([ownerId, ownerTabs]) => {
+          const ownerDirectory = directoryFromConversationSelector(ownerId)
+          if (!ownerDirectory) {
+            return []
+          }
+          return ownerTabs.map((tab) => {
+            const active =
+              ownerId === worktreeId && activeTabType === 'terminal' && tab.id === activeTabId
+            return (
+              <div key={tab.id} className={active ? 'absolute inset-0' : 'hidden'}>
+                <TerminalPane
+                  key={tab.generation ?? 0}
+                  tabId={tab.id}
+                  worktreeId={ownerId}
+                  cwd={tab.startupCwd ?? ownerDirectory}
+                  isActive={active}
+                  isVisible={active}
+                  isWorktreeActive={ownerId === worktreeId}
+                  showSplitButton={false}
+                  onPtyExit={(ptyId) => closeTerminal(tab.id, 'pty-exit', ptyId, ownerId)}
+                  onCloseTab={(reason) => closeTerminal(tab.id, reason, undefined, ownerId)}
+                />
+              </div>
+            )
+          })
         })}
         <Suspense fallback={null}>
           {activeTabType === 'editor' && (

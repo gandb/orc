@@ -1,6 +1,8 @@
-﻿# Changelog
+# Changelog
 
 ## Unreleased
+
+- Keep open terminal sessions and the selected tab when switching between folders.
 
 - Name pasted image and text files with the orc- prefix.
 

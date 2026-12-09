@@ -66,22 +66,28 @@ async function openDirectoryConversation(conversation: DirectoryConversation): P
     throw new Error('The selected folder is no longer available.')
   }
   const worktreeId = directoryConversationId(directory)
-  const command = await prepareDirectoryCodexLaunch(directory, worktreeId)
   const state = useAppStore.getState()
-  const tab = state.createTab(worktreeId, undefined, undefined, {
-    startupCwd: directory,
-    launchAgent: 'codex',
-    quickCommandLabel: 'Codex',
-    activate: false,
-    recordInteraction: false,
-    pendingStartup: {
-      command,
+  if (
+    !state.tabsByWorktree[worktreeId]?.length &&
+    !state.browserTabsByWorktree[worktreeId]?.length &&
+    !state.openFiles.some((file) => file.worktreeId === worktreeId)
+  ) {
+    const command = await prepareDirectoryCodexLaunch(directory)
+    const tab = state.createTab(worktreeId, undefined, undefined, {
+      startupCwd: directory,
       launchAgent: 'codex',
-      startupCommandDelivery: 'shell-ready'
-    }
-  })
-  state.setActiveTabForWorktree(worktreeId, tab.id)
-  state.setActiveTabType('terminal', worktreeId)
+      quickCommandLabel: 'Codex',
+      activate: false,
+      recordInteraction: false,
+      pendingStartup: {
+        command,
+        launchAgent: 'codex',
+        startupCommandDelivery: 'shell-ready'
+      }
+    })
+    state.setActiveTabForWorktree(worktreeId, tab.id)
+    state.setActiveTabType('terminal', worktreeId)
+  }
   setDirectoryConversationFlag(conversation.sessionId, 'sleeping', false)
   setDirectoryConversationFlag(conversation.sessionId, 'removed', false)
   const previousDirectory = selection.getState().active?.directory
