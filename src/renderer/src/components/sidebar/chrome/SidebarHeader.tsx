@@ -17,6 +17,7 @@ type SidebarHeaderProps = {
   activityOptionsTarget?: React.Ref<HTMLDivElement>
   /** Only with Bots above it, so the sidebar never folds down to nothing. */
   collapsible?: boolean
+  activityOnly?: boolean
   projectsCollapseTarget?: React.Ref<HTMLDivElement>
 }
 
@@ -25,6 +26,7 @@ const SidebarHeader = React.memo(function SidebarHeader({
   onWorkspaceBoardMenuOpenChange,
   activityOptionsTarget,
   collapsible = false,
+  activityOnly = false,
   projectsCollapseTarget
 }: SidebarHeaderProps) {
   const t = useTranslate()
@@ -51,8 +53,9 @@ const SidebarHeader = React.memo(function SidebarHeader({
     (s) => collapsible && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
   )
   const toggleCollapsedGroup = useAppStore((s) => s.toggleCollapsedGroup)
-  const sidebarTitle =
-    groupBy === 'repo'
+  const sidebarTitle = activityOnly
+    ? t('dashboard.sidebar.activity', 'Activity')
+    : groupBy === 'repo'
       ? t('dashboard.sidebar.projects', 'Projects')
       : t('dashboard.sidebar.workspaces', 'Workspaces')
   const activityLabel = t(
@@ -75,9 +78,9 @@ const SidebarHeader = React.memo(function SidebarHeader({
   return (
     <SidebarSectionHeader
       title={sidebarTitle}
-      sectionId={groupBy === 'repo' ? 'projects' : 'workspaces'}
+      sectionId={activityOnly ? 'activity' : groupBy === 'repo' ? 'projects' : 'workspaces'}
       fold={fold}
-      tourTarget={groupBy === 'repo' ? 'projects-collapse-all' : undefined}
+      tourTarget={!activityOnly && groupBy === 'repo' ? 'projects-collapse-all' : undefined}
       // WorktreeList portals the collapse-all toggle here; it owns the rendered project rows.
       titleAccessory={
         <div
@@ -164,11 +167,15 @@ const SidebarHeader = React.memo(function SidebarHeader({
               </div>
             </PopoverContent>
           </Popover>
-          <SidebarHeaderActions
-            onWorkspaceBoardMenuOpenChange={onWorkspaceBoardMenuOpenChange}
-            agentsViewActive={agentsViewActive}
-            activityOptionsTarget={activityOptionsTarget}
-          />
+          {activityOnly ? (
+            <div ref={activityOptionsTarget} className="empty:hidden" />
+          ) : (
+            <SidebarHeaderActions
+              onWorkspaceBoardMenuOpenChange={onWorkspaceBoardMenuOpenChange}
+              agentsViewActive={agentsViewActive}
+              activityOptionsTarget={activityOptionsTarget}
+            />
+          )}
         </>
       }
     />

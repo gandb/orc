@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Remove the Projects and Workspaces section from the left sidebar, including its workspace creation and project import controls.
+
 - Keep the open directory session connected when switching folders. Reuse its tab and terminal process when returning.
 - The previous `docs/TASKS.md` checklist is obsolete. Remove its completed items and use the native Orc Todo as the current backlog.
 

@@ -6,32 +6,21 @@ import SidebarHeader from './chrome/SidebarHeader'
 import SidebarNav from './chrome/SidebarNav'
 import { setSidebarLiveWidth } from './chrome/sidebar-live-width'
 import SetupScriptPromptCard from './setup-script-prompts/SetupScriptPromptCard'
-import WorktreeList from './worktree-list/listing/WorktreeList'
-import WslMovedProjectsSection from '../wsl-move/WslMovedProjectsSection'
-import HiddenProjectsSection from './hidden-projects/HiddenProjectsSection'
 import SidebarToolbar from './chrome/SidebarToolbar'
 import WorkspaceKanbanDrawer from './workspace-board/surface/WorkspaceKanbanDrawer'
-import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { cn } from '@/lib/class-names'
-import { FolderPlus, Loader2 } from 'lucide-react'
 import { ActivityThreadCollapseContext } from '@/components/activity/thread-list/activity-thread-collapse-context'
-import { useSidebarProjectDrop } from './project-admission/drop/useSidebarProjectDrop'
 import { useWorkspaceBoardPanel } from './workspace-board/surface/useWorkspaceBoardPanel'
 import { useWorkspaceRevealBodyRedirect } from './worktree-list/navigation/use-workspace-reveal-body-redirect'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
 import { SidebarBotsSection } from '@/components/bots/SidebarBotsSection'
-import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
+import { SidebarBotsSplit } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import { DirectoryConversationSidebar } from './directory-conversations/DirectoryConversations'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
 import { useBotsEnabled } from '@/lib/bot-catalog'
-import { StartupWorktreeRefreshStatus } from './worktree-list/listing/StartupWorktreeRefreshStatus'
-import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
-import { WorktreeCardsUpdateNotice } from './workspace-card/template/WorktreeCardsUpdateNotice'
 
 // Load the shared Activity badge/list pipeline after the sidebar shell.
 const SidebarAgentsList = lazyWithRetry(() => import('../activity/sidebar/SidebarAgentsList'))
@@ -68,15 +57,7 @@ const WORKTREE_SIDEBAR_RESIZE_HANDLE_UNDER_DRAWER_CLASS_NAME = '-right-1.5 w-3'
 export const WORKTREE_SIDEBAR_RESIZE_HANDLE_LINE_CLASS_NAME =
   'pointer-events-none absolute -right-px top-0 z-20 h-full w-px bg-transparent transition-colors peer-hover:bg-ring/50 peer-active:bg-ring'
 
-type SidebarProps = {
-  worktreeScrollOffsetRef: React.MutableRefObject<number>
-  worktreeScrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
-}
-
-function Sidebar({
-  worktreeScrollOffsetRef,
-  worktreeScrollAnchorRef
-}: SidebarProps): React.JSX.Element {
+function Sidebar(): React.JSX.Element {
   const sidebarOpen = useAppStore((s) => s.sidebarOpen)
   const sidebarWidth = useAppStore((s) => s.sidebarWidth)
   const setSidebarWidth = useAppStore((s) => s.setSidebarWidth)
@@ -94,9 +75,6 @@ function Sidebar({
   const setAgentGroupBy = useAppStore((s) => s.setAgentsGroupBy)
   const [agentQuery, setAgentQuery] = React.useState('')
   const [agentOptionsTarget, setAgentOptionsTarget] = React.useState<HTMLDivElement | null>(null)
-  const [projectsCollapseTarget, setProjectsCollapseTarget] = React.useState<HTMLDivElement | null>(
-    null
-  )
   const [agentBadgeTarget, setAgentBadgeTarget] = React.useState<HTMLSpanElement | null>(null)
   const agentsScrollTopRef = React.useRef(0)
   // Retain collapse state and scroll geometry across Agents-list unmounts.
@@ -123,7 +101,6 @@ function Sidebar({
   const activeModal = useAppStore((s) => s.activeModal)
   const statusBarVisible = useAppStore((s) => s.statusBarVisible)
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
-  const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
   const {
     workspaceBoardOpen,
     workspaceBoardRenderedOpen,
@@ -132,10 +109,7 @@ function Sidebar({
     toggleWorkspaceBoard,
     handleWorkspaceBoardOpenChange,
     setWorkspaceBoardMenuOpen,
-    closeWorkspaceBoard,
-    previewWorkspaceBoardFromDrag,
-    solidifyWorkspaceBoardFromDrag,
-    cancelWorkspaceBoardDragPreview
+    closeWorkspaceBoard
   } = useWorkspaceBoardPanel()
 
   const repoCount = repos.length
@@ -175,29 +149,16 @@ function Sidebar({
     workspaceBoardRenderedOpen || (showAgentDashboard && agentDashboardDrawerOpen)
 
   useWorkspaceRevealBodyRedirect(sidebarOpen && sidebarBody === 'agents')
-  // A collapsed sidebar takes no drops.
   const botsShown = sidebarBody !== 'agents' && botsEnabled
-  // Projects folds only under Bots, so turning bots off always brings the list back.
-  const projectsCollapsed = useAppStore(
-    (s) => botsShown && s.collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
-  )
-  const sidebarRef = React.useCallback(
-    (node: HTMLDivElement | null) => {
-      containerRef.current = node
-      dropOwnerRef(sidebarOpen ? node : null)
-    },
-    [containerRef, dropOwnerRef, sidebarOpen]
-  )
 
   return (
     <TooltipProvider>
       {/* Why: the handle lives outside the clipped sidebar so its outer half isn't cut off. */}
       <div className="relative flex min-h-0 flex-shrink-0 scrollbar-sleek-parent">
         <div
-          ref={sidebarRef}
+          ref={containerRef}
           className="relative min-h-0 flex-shrink-0 bg-worktree-sidebar flex flex-col overflow-hidden"
           style={leftSidebarStyle}
-          {...dropHandlers}
         >
           {sidebarOpen && (
             <>
@@ -206,7 +167,7 @@ function Sidebar({
                 <DirectoryConversationSidebar onOpen={closeWorkspaceBoard} />
                 {/* This computer's bots and each paired server's; a web window lists its server's. */}
                 {!botsShown ? null : (
-                  <SidebarBotsSplit projectsCollapsed={projectsCollapsed}>
+                  <SidebarBotsSplit projectsCollapsed>
                     <SidebarBotsSection onOpenBot={closeWorkspaceBoard} />
                   </SidebarBotsSplit>
                 )}
@@ -214,8 +175,7 @@ function Sidebar({
                   activityBadgeTarget={setAgentBadgeTarget}
                   onWorkspaceBoardMenuOpenChange={setWorkspaceBoardMenuOpen}
                   activityOptionsTarget={setAgentOptionsTarget}
-                  collapsible={botsShown}
-                  projectsCollapseTarget={setProjectsCollapseTarget}
+                  activityOnly
                 />
                 <SeveredTerminalDaemonBanner />
                 <StalledTerminalDaemonBanner />
@@ -237,32 +197,6 @@ function Sidebar({
                     />
                   </ActivityThreadCollapseContext.Provider>
                 </React.Suspense>
-                {sidebarBody !== 'agents' && (
-                  <>
-                    {projectsCollapsed ? null : (
-                      <>
-                        <LocalGitToolchainScanBanner />
-                        <StartupWorktreeRefreshStatus />
-                        <WorktreeCardsUpdateNotice />
-                        <WorktreeCardsIntroNotice />
-                      </>
-                    )}
-                    <SidebarProjectsListSlot botsShown={botsShown} collapsed={projectsCollapsed}>
-                      <WorktreeList
-                        scrollOffsetRef={worktreeScrollOffsetRef}
-                        scrollAnchorRef={worktreeScrollAnchorRef}
-                        workspaceBoardOpen={workspaceBoardOpen}
-                        onWorktreeCardClick={closeWorkspaceBoard}
-                        onWorkspaceBoardDragPreviewStart={previewWorkspaceBoardFromDrag}
-                        onWorkspaceBoardDragPreviewCommit={solidifyWorkspaceBoardFromDrag}
-                        onWorkspaceBoardDragPreviewCancel={cancelWorkspaceBoardDragPreview}
-                        projectsCollapseTarget={projectsCollapseTarget}
-                      />
-                    </SidebarProjectsListSlot>
-                    {projectsCollapsed ? null : <WslMovedProjectsSection />}
-                    {projectsCollapsed ? null : <HiddenProjectsSection />}
-                  </>
-                )}
               </SidebarContentViewport>
 
               {/* mt-auto keeps the toolbar at the bottom when both sections are folded and nothing grows. */}
@@ -277,25 +211,6 @@ function Sidebar({
               </div>
             </>
           )}
-
-          {sidebarOpen && affordance.visible ? (
-            <div
-              className={cn(
-                'pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center gap-1.5 rounded-md border bg-worktree-sidebar-accent/95 px-4 text-center text-worktree-sidebar-accent-foreground shadow-xs',
-                affordance.tone === 'blocked'
-                  ? 'border-destructive/70'
-                  : 'border-worktree-sidebar-ring/70'
-              )}
-            >
-              {affordance.tone === 'busy' ? (
-                <Loader2 className="size-5 animate-spin text-muted-foreground" />
-              ) : (
-                <FolderPlus className="size-5 text-muted-foreground" />
-              )}
-              <div className="text-sm font-medium">{affordance.label}</div>
-              <div className="text-xs text-muted-foreground">{affordance.description}</div>
-            </div>
-          ) : null}
         </div>
 
         {sidebarOpen && (
