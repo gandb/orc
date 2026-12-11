@@ -6,6 +6,70 @@ import { normalizeRuntimePathForComparison } from '../../shared/file-access/cros
 import SyncDatabase from '../sqlite/sync-database'
 import { createDirectoryTodoStore } from './directory-todo-store'
 
+test('updates a large tree atomically, retaining IDs and rejecting stale or invalid replacements', async () => {
+  const profile = await mkdtemp(join(tmpdir(), 'orc-todo-tree-'))
+  try {
+    const store = createDirectoryTodoStore(profile)
+    const directory = join(profile, 'project')
+    const other = join(profile, 'other')
+    const [foreign] = await store.mutate(other, { action: 'add', content: 'Other folder' })
+    const initial = await store.mutate(directory, {
+      action: 'update-tree',
+      expectedTasks: [],
+      tasks: Array.from({ length: 50 }, (_, index) => ({
+        content: `Task ${index + 1}`,
+        status: 'pending',
+        depth: 0
+      }))
+    })
+    expect(initial).toHaveLength(50)
+    const updated = await store.mutate(directory, {
+      action: 'update-tree',
+      expectedTasks: initial,
+      tasks: initial.toReversed().map((task, index) => ({
+        ...task,
+        content: `Updated ${index + 1}`,
+        depth: index === 1 ? 1 : 0,
+        status: index < 2 ? 'completed' : 'pending'
+      }))
+    })
+    expect(updated[0]).toEqual({
+      id: initial[49].id,
+      number: '1',
+      content: 'Updated 1',
+      status: 'completed'
+    })
+    expect(updated[1]).toEqual({
+      id: initial[48].id,
+      number: '1.1',
+      content: 'Updated 2',
+      status: 'completed'
+    })
+    const tasks = updated.map((task) => ({ ...task, depth: task.number.split('.').length - 1 }))
+    await expect(
+      store.mutate(directory, { action: 'update-tree', expectedTasks: initial, tasks })
+    ).rejects.toThrow('Todo changed')
+    for (const invalid of [
+      tasks.map((task, index) => (index === 0 ? { ...task, status: 'pending' as const } : task)),
+      [{ ...tasks[0], depth: 1 }],
+      [tasks[0], tasks[0]],
+      [{ ...tasks[0], id: foreign.id }]
+    ]) {
+      await expect(
+        store.mutate(directory, { action: 'update-tree', expectedTasks: updated, tasks: invalid })
+      ).rejects.toThrow()
+      expect(store.list(directory)).toEqual(updated)
+    }
+    expect(createDirectoryTodoStore(profile).list(directory)).toEqual(updated)
+    expect(store.list(other)).toEqual([foreign])
+    expect(
+      await store.mutate(directory, { action: 'update-tree', expectedTasks: updated, tasks: [] })
+    ).toEqual([])
+  } finally {
+    await rm(profile, { recursive: true, force: true })
+  }
+})
+
 test('creates and updates independent directory lists that survive reopening the store', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'orc-native-todo-'))
   try {

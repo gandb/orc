@@ -10,7 +10,7 @@ export async function prepareDirectoryCodexLaunch(directory: string): Promise<st
   ])
   return command.replace(
     /^codex\b/,
-    `codex -c mcp_servers.orc_todo.url=${todoUrl} -c mcp_servers.orc_todo.default_tools_approval_mode=approve`
+    `codex -c mcp_servers.orc_todo.url=${todoUrl} -c mcp_servers.orc_todo.default_tools_approval_mode=approve -c mcp_servers.orc_help.url=${todoUrl}/help -c mcp_servers.orc_help.default_tools_approval_mode=approve`
   )
 }
 

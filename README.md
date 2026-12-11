@@ -304,6 +304,10 @@ Pair with your desktop app to monitor and steer your agents from your phone.
 
 ## Developing
 
+### Directory Todo
+
+Agents can manage each folder's Todo through the native `orc_todo` MCP tools or the `orc todo` CLI. The independent `orc_help` MCP plugin provides detailed documentation on demand. Call its `help` tool without a topic to list topics, or with a topic such as `update-tree` for parameters, rules and examples. CLI users can run `orc todo help --topic update-tree` or `orc todo help` for the complete guide.
+
 Want to contribute or run locally? See our [CONTRIBUTING.md](.github/CONTRIBUTING.md) guide.
 
 <a href="https://github.com/stablyai/orca/graphs/contributors">

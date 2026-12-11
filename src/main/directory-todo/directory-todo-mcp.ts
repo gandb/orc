@@ -8,6 +8,8 @@ import {
 } from '../../shared/workspace/directory-todo'
 import { DirectoryTodoBlockedError } from './directory-todo-order'
 import type { createDirectoryTodoStore } from './directory-todo-store'
+import { createHelpPluginMcp } from '../help-plugin/help-plugin-mcp'
+import { directoryTodoHelpTopics } from '../../shared/workspace/directory-todo-help'
 
 function todoResult(tasks: SavedDirectoryTodoTask[]) {
   const result = { tasks }
@@ -27,7 +29,8 @@ export function createDirectoryTodoMcp(
 
   async function handle(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const address = listener.address()
-    const directory = directories.get(request.url ?? '')
+    const helpRequest = request.url?.endsWith('/help') === true
+    const directory = directories.get(helpRequest ? request.url!.slice(0, -5) : (request.url ?? ''))
     if (
       typeof address !== 'object' ||
       !address ||
@@ -39,41 +42,45 @@ export function createDirectoryTodoMcp(
       return
     }
 
-    const server = new McpServer(
-      { name: 'orc-todo', version: '1.0.0' },
-      {
-        instructions:
-          'Use this server to manage the Todo of the current Orc folder. List tasks first. Display numbers can change; use the stable id from the list when mutating a task.'
-      }
-    )
-    server.registerTool(
-      'list',
-      {
-        title: 'List Orc Todo tasks',
-        description: 'List the tasks in this Orc conversation folder.'
-      },
-      async () => todoResult(todo.list(await authorize(directory)))
-    )
-    server.registerTool(
-      'mutate',
-      {
-        title: 'Update Orc Todo tasks',
-        description:
-          'Add, rename, remove, import or set a task status in this Orc conversation folder.',
-        inputSchema: { operation: directoryTodoMutation }
-      },
-      async ({ operation }) => {
-        try {
-          return todoResult(await todo.mutate(await authorize(directory), operation))
-        } catch (error) {
-          const message =
-            error instanceof DirectoryTodoBlockedError
-              ? error.message
-              : 'Unable to update the Todo for this folder.'
-          return { isError: true, content: [{ type: 'text', text: message }] }
+    const server = helpRequest
+      ? createHelpPluginMcp(directoryTodoHelpTopics, () => authorize(directory))
+      : new McpServer(
+          { name: 'orc-todo', version: '1.0.0' },
+          {
+            instructions:
+              'Manage this folder Todo. List first and use stable IDs. Consult orc_help.help for documentation.'
+          }
+        )
+    if (!helpRequest) {
+      server.registerTool(
+        'list',
+        {
+          title: 'List Orc Todo tasks',
+          description: 'List the tasks in this Orc conversation folder.'
+        },
+        async () => todoResult(todo.list(await authorize(directory)))
+      )
+      server.registerTool(
+        'mutate',
+        {
+          title: 'Update Orc Todo tasks',
+          description:
+            'Add, rename, remove, import, change status, or replace this folder Todo tree. Consult orc_help.help for details.',
+          inputSchema: { operation: directoryTodoMutation }
+        },
+        async ({ operation }) => {
+          try {
+            return todoResult(await todo.mutate(await authorize(directory), operation))
+          } catch (error) {
+            const message =
+              error instanceof DirectoryTodoBlockedError
+                ? error.message
+                : 'Unable to update the Todo for this folder.'
+            return { isError: true, content: [{ type: 'text', text: message }] }
+          }
         }
-      }
-    )
+      )
+    }
 
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,

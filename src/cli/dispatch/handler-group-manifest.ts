@@ -31,7 +31,8 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'todo status',
       'todo remove',
       'todo advance',
-      'todo import'
+      'todo import',
+      'todo update-tree'
     ],
     load: async () => (await import('../directory-todo/directory-todo.js')).DIRECTORY_TODO_HANDLERS
   },

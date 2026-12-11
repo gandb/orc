@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add the independent Help MCP plugin with documentation by topic and a compact topic catalog. Keep Todo tool descriptions short and share detailed documentation with `orc todo help --topic <name>`. New folder Codex launches receive the Help server automatically.
+
+- Add atomic Todo tree updates through `orc todo update-tree <file>` and the native MCP API. Preserve existing task IDs, validate final task order and statuses, and reject concurrent changes using the caller's last list snapshot.
+
 - Remove the Projects and Workspaces section from the left sidebar, including its workspace creation and project import controls.
 
 - Keep the open directory session connected when switching folders. Reuse its tab and terminal process when returning.

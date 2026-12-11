@@ -70,6 +70,18 @@ function reject(request: string, blockers: readonly SavedDirectoryTodoTask[]): n
   )
 }
 
+export function validateDirectoryTodoTree(tasks: readonly SavedDirectoryTodoTask[]): void {
+  for (const [index, task] of tasks.entries()) {
+    const blockers = tasks.slice(0, index).filter((earlier) => conflicts(earlier, task))
+    if (blockers.length > 0) {
+      reject(
+        `Cannot update the tree with task ${reference(task)} in state ${task.status}.`,
+        blockers
+      )
+    }
+  }
+}
+
 function reference(task: SavedDirectoryTodoTask): string {
   return `${task.number} (id ${task.id})`
 }

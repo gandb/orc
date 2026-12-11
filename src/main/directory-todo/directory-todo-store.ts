@@ -11,6 +11,7 @@ import {
 import SyncDatabase from '../sqlite/sync-database'
 import { readDirectoryTodo } from './directory-todo'
 import { validateDirectoryTodoInsertion, validateDirectoryTodoStatus } from './directory-todo-order'
+import { updateDirectoryTodoTree } from './directory-todo-tree'
 
 type AddTask = Extract<DirectoryTodoMutation, { action: 'add' }>
 
@@ -45,7 +46,10 @@ export function createDirectoryTodoStore(profilePath: string) {
           'status TEXT NOT NULL, depth INTEGER NOT NULL, position INTEGER); ' +
           'CREATE INDEX IF NOT EXISTS directory_tasks_by_directory ON directory_tasks(directory, id)'
       )
-      if (mutation.action === 'add' && !taskColumns(db).some(({ name }) => name === 'position')) {
+      if (
+        (mutation.action === 'add' || mutation.action === 'update-tree') &&
+        !taskColumns(db).some(({ name }) => name === 'position')
+      ) {
         db.exec('ALTER TABLE directory_tasks ADD COLUMN position INTEGER')
       }
       if (mutation.action === 'import') {
@@ -163,6 +167,9 @@ function applyMutation(
   mutation: Exclude<DirectoryTodoMutation, { action: 'import' }>
 ): void {
   switch (mutation.action) {
+    case 'update-tree':
+      updateDirectoryTodoTree(db, key, readTasks(db, key), mutation)
+      return
     case 'add':
       addTask(db, key, mutation)
       return

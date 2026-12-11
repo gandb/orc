@@ -1,4 +1,5 @@
-import { mkdir, realpath } from 'node:fs/promises'
+import { mkdir, readFile, realpath } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import {
   directoryTodoMutation,
   type DirectoryTodoMutation,
@@ -16,6 +17,8 @@ import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { DIRECTORY_TODO_COMMAND_SPECS, DIRECTORY_TODO_HELP } from '../specs/directory-todo'
 import { advanceTodo, findTodoByNumber, type ListTodoTasks } from './directory-todo-workflow'
+import { readHelpTopic } from '../../shared/help-plugin/help-topics'
+import { directoryTodoHelpTopics } from '../../shared/workspace/directory-todo-help'
 
 const marks = { pending: ' ', in_progress: '~', completed: 'x', cancelled: '-' } as const
 
@@ -111,6 +114,29 @@ function addMutation(
 
 export const DIRECTORY_TODO_HANDLERS: Record<string, CommandHandler> = {
   'todo help': async (ctx) => {
+    const topic = getOptionalStringFlag(ctx.flags, 'topic')
+    if (topic !== undefined) {
+      const help = readHelpTopic(directoryTodoHelpTopics, topic)
+      if ('error' in help) {
+        throw new RuntimeClientError(
+          'invalid_argument',
+          `${help.error}. Topics: ${help.topics.join(', ')}`
+        )
+      }
+      console.log(
+        ctx.json || !('name' in help)
+          ? JSON.stringify(help, null, 2)
+          : [
+              help.name,
+              help.summary,
+              ...help.details,
+              ...help.examples.map((example) =>
+                typeof example === 'string' ? example : JSON.stringify(example, null, 2)
+              )
+            ].join('\n\n')
+      )
+      return
+    }
     if (ctx.json) {
       console.log(
         JSON.stringify({ ...DIRECTORY_TODO_HELP, commands: DIRECTORY_TODO_COMMAND_SPECS }, null, 2)
@@ -135,6 +161,12 @@ export const DIRECTORY_TODO_HANDLERS: Record<string, CommandHandler> = {
     })),
   'todo remove': (ctx) => run(ctx, (list) => ({ action: 'remove', id: taskId(ctx, list) })),
   'todo import': (ctx) => run(ctx, () => ({ action: 'import' })),
+  'todo update-tree': async (ctx) => {
+    const file = resolve(ctx.cwd, getRequiredStringFlag(ctx.flags, 'file'))
+    const input = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
+    const todo = await openTodo(ctx)
+    print(await todo.mutate({ ...input, action: 'update-tree' }), ctx.json)
+  },
   'todo advance': async (ctx) => {
     const number = getRequiredStringFlag(ctx.flags, 'task-number')
     const result = await advanceTodo(number, await openTodo(ctx))
